@@ -94,6 +94,7 @@ El pack `chaos_lab/packs/redes.json` (imagen `images/redes` → `localhost/chaos
 - **Interfaces deterministas**: la red i-ésima de la lista `redes` de un nodo es siempre `eth{i}` (arranca en la 1ª y se conecta a las demás en orden). Un nodo sin `redes` va a la 1ª red del escenario.
 - `ips` (`design_ips` en el motor) son las IPs «de diseño» por red, solo para el esquema, `/etc/chaos_nodes.env` (`IP_<ROL>`, `IP_<ROL>_<RED>`) y el panel: con redes manuales `inspect` no da IPs. Muestra siempre el diseño correcto, nunca la avería (la IP equivocada va en el `preparar`). En una tarea, las IPs del enunciado se pueden enseñar; en una avería, nunca la que arregla el fallo (ni en briefing ni en etiquetas).
 - `sysctl_rw: true` añade `--security-opt systempaths=unconfined` (necesario para `sysctl -w net.ipv4.ip_forward=1` en un router; deja `/proc/sys` escribible en ese contenedor). Los nodos con `ip addr` necesitan `caps` `NET_ADMIN` y `NET_RAW`.
+- `tun: true` en un nodo añade `--device /dev/net/tun` (OpenVPN). Solo ese dispositivo; con `caps` `NET_ADMIN`.
 - Sin ruta por defecto: lo que no tiene ruta falla con «Network is unreachable», no se escapa por ninguna puerta trasera.
 - Prueba sin servidor: `tests/e2e/redes_seco.sh [id]` (redes y contenedores `redseco-*`; despliega, comprueba ✘ antes y ✔ después de `tests/e2e/soluciones/<id>.sh`). Ids con prefijo `red-`.
 

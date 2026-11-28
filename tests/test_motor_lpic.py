@@ -205,8 +205,8 @@ def test_workdir_en_el_exec_del_pty():
 
 def test_pack_lpic1_carga_27_escenarios():
     from chaos_lab.scenarios import SCENARIO_CATALOG, instantiate_scenario
-    pack = [s for s in SCENARIO_CATALOG if s["category"] == "LPIC-1 · 102-500"]
-    assert len(pack) == 27 and all(s["id"].startswith("lpic1-") for s in pack)
+    pack = [s for s in SCENARIO_CATALOG if s["id"].startswith("lpic1-") and s["category"] == "LPIC-1 · 102-500"]
+    assert len(pack) == 27
     assert len({s["id"] for s in SCENARIO_CATALOG}) == len(SCENARIO_CATALOG), "ids únicos en todo el catálogo"
     for s in pack:
         assert s["tipo"] in ("averia", "tarea") and s["category"] == "LPIC-1 · 102-500" and s["certs"] == ["LPIC-1"]
@@ -337,8 +337,8 @@ def test_corrector_multinodo_bloque_auxiliar_sin_sondas_no_cuenta(monkeypatch):
 
 def test_pack_lpic2_ldap_dos_nodos_y_corrector_en_bloques():
     from chaos_lab.scenarios import SCENARIO_CATALOG, instantiate_scenario
-    pack = [s for s in SCENARIO_CATALOG if s["category"] == "LPIC-2 · 202-450"]
-    assert pack and all(s["id"].startswith("lpic2-ldap-") and s["certs"] == ["LPIC-2"] for s in pack)
+    pack = [s for s in SCENARIO_CATALOG if s["id"].startswith("lpic2-ldap-")]
+    assert len(pack) == 10 and all(s["category"] == "LPIC-2 · 202-450" and s["certs"] == ["LPIC-2"] for s in pack)
     for s in pack:
         inst = instantiate_scenario(s["id"], 1)
         assert [n["role"] for n in inst["nodes"]] == ["ldap-srv", "ldap-cli"]

@@ -97,18 +97,23 @@ def test_escenario_de_redes_coherente(sid):
         assert n["distro"] == "redes" and {"NET_ADMIN", "NET_RAW"} <= set(n["caps"])
         assert n["networks"] and set(n["networks"]) <= set(declared)
         # IP de diseño en cada red del nodo, dentro de una subred /24 propia de esa red
+        # (salvo un switch de capa 2: sin `ips` y sin ningún `ip addr add` en su setup)
+        if not n.get("design_ips"):
+            assert "ip addr add" not in n["setup_sh"], n["role"]
+            continue
         assert set(n["design_ips"]) == set(n["networks"])
     por_red = {}
     for n in inst["nodes"]:
-        for red, ip in n["design_ips"].items():
+        for red, ip in n.get("design_ips", {}).items():
             por_red.setdefault(red, set()).add(ip.rsplit(".", 1)[0])
     assert all(len(v) == 1 for v in por_red.values()), por_red
     _, per_node = _plan_networks(inst)
     assert all(len(v) == len(inst["nodes"][i]["networks"]) for i, v in enumerate(per_node.values()))
-    # el esquema enseña las redes y el router aparece en dos
+    # el esquema enseña las redes y, si hay más de una, el router aparece en dos
     m = _networks_map(inst)
     assert set(m) == set(declared)
-    assert sum(len(v) for v in m.values()) > len(inst["nodes"])
+    if len(declared) > 1:
+        assert sum(len(v) for v in m.values()) > len(inst["nodes"])
     assert "networks" in _public_topology(inst["topology"], blind=True, networks=m)
 
 
@@ -116,11 +121,16 @@ def test_escenario_de_redes_coherente(sid):
 def test_setup_usa_la_interfaz_que_toca(sid):
     """Los `ip addr add … dev ethN` del setup deben caer en una interfaz que el nodo tiene (eth0..eth{n-1})."""
     inst = instantiate_scenario(sid, 1)
+    dhcp = "DHCP" in inst.get("briefing", "") or any(re.search(r"\b(dhcpd|dnsmasq)\b", n["setup_sh"]) for n in inst["nodes"])
     for n in inst["nodes"]:
         for dev in re.findall(r"dev (eth\d+)", n["setup_sh"]):
             assert int(dev[3:]) < len(n["networks"]), (n["role"], dev)
-        for red, ip in n["design_ips"].items():
+        for red, ip in n.get("design_ips", {}).items():
             i = n["networks"].index(red)
+            # Cliente DHCP (algún nodo del escenario sirve DHCP) o tarea en la que la IP la pone el alumno:
+            # el setup no pone ninguna IP en esa interfaz
+            if (dhcp or inst.get("tipo") == "tarea") and not re.search(rf"ip addr add \S+ dev eth{i}\b", n["setup_sh"]):
+                continue
             assert re.search(rf"ip addr add {re.escape(ip)}/\d+ dev eth{i}\b", n["setup_sh"]), (n["role"], red)
 
 
@@ -147,3 +157,11 @@ def test_sysctl_rw_solo_en_routers():
 
     sc = json.loads(Path("chaos_lab/packs/redes.json").read_text(encoding="utf-8"))[0]
     assert {n["role"] for n in sc["nodos"] if n.get("sysctl_rw")} == {"r1", "r2"}
+
+
+def test_tun_solo_ese_dispositivo():
+    base = {"role": "vpn", "caps": ["NET_ADMIN"]}
+    assert "--device" not in _build_run_cmd(base, "c", "img", ["chaoslab-a"])
+    cmd = _build_run_cmd({**base, "tun": True}, "c", "img", ["chaoslab-a"])
+    i = cmd.index("--device")
+    assert cmd[i + 1] == "/dev/net/tun" and cmd.count("--device") == 1

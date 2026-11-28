@@ -171,6 +171,7 @@ def _build_run_cmd(n: dict[str, Any], cname: str, image: str, nets: list[str]) -
 
     `sysctl_rw: true` en el nodo → `--security-opt systempaths=unconfined` (deja /proc/sys escribible: `sysctl -w
     net.ipv4.ip_forward=1` en un router). Quita una protección del contenedor: solo para nodos que lo necesiten.
+    `tun: true` → `--device /dev/net/tun` (OpenVPN/WireGuard en espacio de usuario); solo ese dispositivo.
     """
     role = n["role"]
     cmd = [RUNTIME, "run", "-d", "--rm", "--user", "root", "--name", cname,
@@ -183,6 +184,8 @@ def _build_run_cmd(n: dict[str, Any], cname: str, image: str, nets: list[str]) -
         cmd.extend(["--sysctl", f"{sk}={sv}"])
     if n.get("sysctl_rw"):
         cmd.extend(["--security-opt", "systempaths=unconfined"])
+    if n.get("tun"):
+        cmd.extend(["--device", "/dev/net/tun"])
     cmd.extend([image, "sh", "-c", "trap : TERM INT; while true; do sleep 30; done"])
     return cmd
 

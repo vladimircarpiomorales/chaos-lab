@@ -28,7 +28,7 @@
       "routing",
       "/etc/hosts"
     ],
-    "category": "LPIC-2 · 201-450 · Redes",
+    "category": "LPIC-2 · 201-450",
     "blind_alert": "INCIDENTE [RED] · Un puesto de la lan no consigue abrir la web interna; el servidor parece levantado.",
     "redes": [
       "lan",
@@ -202,7 +202,7 @@
       "ip_forward",
       "sysctl"
     ],
-    "category": "LPIC-1 · 102-500 · Redes",
+    "category": "LPIC-1 · 102-500",
     "blind_alert": "PETICIÓN [RED] · Configurar enrutamiento entre dos LAN a través de un router Linux.",
     "redes": [
       "lan_c",
@@ -337,7 +337,7 @@
       "masquerade",
       "firewall"
     ],
-    "category": "LPIC-2 · 202-450 · Redes",
+    "category": "LPIC-2 · 202-450",
     "blind_alert": "PETICIÓN [RED] · Configurar NAT y firewall para que una LAN salga a Internet solo por HTTP.",
     "redes": [
       "lan",
@@ -691,7 +691,7 @@
       "routing /32",
       "curl"
     ],
-    "category": "LPIC-2 · 201-450 · Redes",
+    "category": "LPIC-2 · 201-450",
     "blind_alert": "PETICIÓN [RED] · Hacer accesible un servicio que solo escucha en la IP de gestión desde la red corporativa.",
     "redes": [
       "corp",
@@ -787,6 +787,1159 @@
         "node": "app",
         "marca": "node:app",
         "script": "comprueba \"app sigue sin reenviar (ip_forward=0)\" bash -c '[ \"$(cat /proc/sys/net/ipv4/ip_forward)\" = 0 ]'\ncomprueba \"app conserva su IP de gestión en la interfaz de gestión\" bash -c 'ip -4 -o addr show dev eth1 | grep -q \" 10.9.2.10/24\" && ! ip -4 -o addr show dev eth0 | grep -q \" 10.9.2.10/\"'\ncomprueba \"las métricas de app siguen escuchando solo en la IP de gestión\" bash -c 's=$(ss -H -ltn \"sport = :9100\" | awk \"{print \\$4}\"); [ -n \"$s\" ] && [ \"$(echo \"$s\" | sort -u)\" = \"10.9.2.10:9100\" ]'"
+      }
+    ]
+  },
+  {
+    "id": "red-dnsmasq",
+    "reto": "red-dnsmasq",
+    "title": "DHCP y DNS de la red pequeña con dnsmasq",
+    "briefing": "La red `lan` (10.13.1.0/24) se ha quedado sin DHCP y sin DNS. En `srv` (10.13.1.1) hay que levantar un solo servicio que haga las dos cosas: repartir direcciones del rango `10.13.1.100`-`10.13.1.150` (máscara /24, concesión de una hora) anunciando como puerta de enlace y como servidor DNS la propia `srv`, y resolver el nombre `srv.lab.local` a `10.13.1.1`. El puesto `pc1` tiene que recibir siempre la dirección `10.13.1.20` (reserva por su MAC); `pc2` recibirá una cualquiera del rango. Los dos puestos arrancan sin dirección: pídesela con el cliente DHCP de Debian. Abre la terminal en `srv`; `pc1` y `pc2` son los dos puestos de la red.",
+    "hints": [
+      "Un solo programa hace las dos tareas: servidor DHCP y DNS. Antes de arrancarlo, comprueba que la configuración es válida y que atiende solo a la interfaz de la lan.",
+      "`dnsmasq --test` valida el fichero de configuración. Necesitas las directivas `interface=`, `bind-interfaces`, `dhcp-range=`, `dhcp-option=option:router`, `dhcp-option=option:dns-server` y `dhcp-host=` para la reserva (la MAC de `pc1` se mira en `pc1` con `ip link show eth0`). El cliente DHCP de Debian es `dhclient -v eth0`.",
+      "En `/etc/dnsmasq.conf` de `srv`: `interface=eth0`, `bind-interfaces`, `domain=lab.local`, `expand-hosts`, `no-hosts`, `dhcp-range=10.13.1.100,10.13.1.150,255.255.255.0,1h`, `dhcp-option=option:router,10.13.1.1`, `dhcp-option=option:dns-server,10.13.1.1`, `dhcp-host=<MAC de pc1>,10.13.1.20` y `address=/srv.lab.local/10.13.1.1`. Después, `dnsmasq` en `srv` y `dhclient -1 eth0` en `pc1` y en `pc2`."
+    ],
+    "solution_summary": "dnsmasq hace DHCP y DNS con un solo proceso y un solo fichero de configuración: `dhcp-range` define el rango y la duración de la concesión; `dhcp-option` reparte la puerta de enlace y el servidor DNS (opciones 3 y 6 de DHCP); `dhcp-host` reserva una dirección a una MAC concreta, lo único que identifica al cliente antes de tener IP; y `address=` responde un nombre fijo sin montar una zona. `no-hosts` evita que dnsmasq lea el `/etc/hosts` del contenedor, donde el motor mete direcciones que no son de la lan. El cliente recibe dirección, ruta por defecto y DNS en un solo intercambio.",
+    "difficulty": "Intermedio",
+    "points": 220,
+    "estimated_min": 25,
+    "tipo": "tarea",
+    "certs": [
+      "LPIC-2"
+    ],
+    "objetivos_lpi": [
+      "210.1"
+    ],
+    "tags": [
+      "dnsmasq",
+      "DHCP",
+      "DNS",
+      "lease",
+      "reserva por MAC"
+    ],
+    "category": "LPIC-2 · 202-450",
+    "blind_alert": "PETICIÓN [DHCP] · Dar DHCP y DNS a una red pequeña con un solo servicio.",
+    "redes": [
+      "lan"
+    ],
+    "red_modo": "manual",
+    "nodos": [
+      {
+        "role": "srv",
+        "distro": "redes",
+        "redes": [
+          "lan"
+        ],
+        "ips": {
+          "lan": "10.13.1.1"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip addr add 10.13.1.1/24 dev eth0\nmkdir -p /var/lib/misc",
+        "runs": "Servidor DHCP y DNS (dnsmasq) · red lan",
+        "look": [
+          "el proceso que atiende los puertos 53 y 67",
+          "el registro de concesiones",
+          "la configuración del servicio"
+        ]
+      },
+      {
+        "role": "pc1",
+        "distro": "redes",
+        "redes": [
+          "lan"
+        ],
+        "ips": {
+          "lan": "10.13.1.20"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip link set dev eth0 up",
+        "runs": "Puesto de trabajo · pide IP por DHCP",
+        "look": [
+          "la dirección y la ruta que ha recibido",
+          "la configuración del cliente DHCP"
+        ]
+      },
+      {
+        "role": "pc2",
+        "distro": "redes",
+        "redes": [
+          "lan"
+        ],
+        "ips": {
+          "lan": "10.13.1.100"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip link set dev eth0 up",
+        "runs": "Segundo puesto · pide IP por DHCP",
+        "look": [
+          "la dirección y la ruta que ha recibido",
+          "la configuración del cliente DHCP"
+        ]
+      }
+    ],
+    "enlaces": [
+      {
+        "from": "pc1",
+        "to": "srv",
+        "via": "ethernet lan"
+      },
+      {
+        "from": "srv",
+        "to": "pc2",
+        "via": "ethernet lan"
+      }
+    ],
+    "comprobar": [
+      {
+        "node": "srv",
+        "marca": "node:srv",
+        "script": "comprueba \"srv tiene en marcha el servicio DHCP y DNS\" pgrep -x dnsmasq\ncomprueba \"srv conserva la dirección de la lan\" bash -c 'ip -4 -o addr show dev eth0 | grep -q \"inet 10.13.1.1/\"'\ncomprueba \"srv ha apuntado la concesión de la dirección reservada\" bash -c 'grep -q \" 10.13.1.20 \" /var/lib/misc/dnsmasq.leases'"
+      },
+      {
+        "node": "pc1",
+        "marca": "node:pc1",
+        "script": "comprueba \"pc1 ha recibido una dirección de la lan por DHCP\" bash -c 'ip -4 -o addr show dev eth0 | grep -q \"inet 10.13.1.\"'\ncomprueba \"pc1 sale por srv como puerta de enlace\" bash -c 'ip route show default | grep -q \"via 10.13.1.1 \"'\ncomprueba \"pc1 ha recibido la dirección que le estaba reservada\" bash -c 'ip -4 -o addr show dev eth0 | grep -q \"inet 10.13.1.20/\"'\ncomprueba \"el DNS de srv resuelve el nombre del servidor para el puesto\" bash -c '[ \"$(dig +short @10.13.1.1 srv.lab.local)\" = 10.13.1.1 ]'"
+      },
+      {
+        "node": "pc2",
+        "marca": "node:pc2",
+        "script": "comprueba \"pc2 ha recibido una dirección del rango por DHCP\" bash -c 'ip -4 -o addr show dev eth0 | grep -q \"inet 10.13.1.1[0-5][0-9]/\"'"
+      }
+    ]
+  },
+  {
+    "id": "red-dhcp-relay",
+    "reto": "red-dhcp-relay",
+    "title": "DHCP para dos redes a través de un relay",
+    "briefing": "El servidor `srv` (10.17.1.1) tiene que dar servicio DHCP a dos redes: la suya, `lan` (10.17.1.0/24), y la remota `remota` (10.17.2.0/24). En cada una reparte direcciones del rango `.100`-`.150` con concesión de diez minutos; en `lan` la puerta de enlace es `r1` por su lado de la lan (10.17.1.254) y en `remota` es `r1` por ese otro lado (10.17.2.1). `pc1`, en la lan, tiene que recibir siempre `10.17.1.20` (reserva por su MAC). El broadcast de DHCP no cruza un router: en `r1` hay que levantar el relay que lleva las peticiones de la red remota hasta el servidor. `pc1` y `pc2` arrancan sin dirección: pídesela con el cliente DHCP. Abre la terminal en `srv`; `r1` une las dos redes y `pc1`/`pc2` son los clientes, uno en cada red.",
+    "hints": [
+      "El servidor tiene que declarar las dos subredes: si no conoce la red de la que viene la petición, no puede darle dirección. Y los clientes de la red remota no ven al servidor: su Discover por broadcast muere en el router.",
+      "En `srv`, `/etc/dhcp/dhcpd.conf` con dos bloques `subnet` (cada uno con su `range` y su `option routers`) y un bloque `host` para la reserva; valida con `dhcpd -t -cf /etc/dhcp/dhcpd.conf` y arráncalo con `dhcpd -4 eth0`. En `r1`, el relay del paquete `isc-dhcp-relay` es `dhcrelay -i <interfaz> -i <interfaz> <ip del servidor>`. Los clientes piden IP con `dhclient -1 -v eth0`.",
+      "srv: `subnet 10.17.1.0 netmask 255.255.255.0 { range 10.17.1.100 10.17.1.150; option routers 10.17.1.254; }`, `subnet 10.17.2.0 netmask 255.255.255.0 { range 10.17.2.100 10.17.2.150; option routers 10.17.2.1; }` y `host pc1 { hardware ethernet <MAC de pc1>; fixed-address 10.17.1.20; }`; arranque: `dhcpd -4 eth0`. En r1: `dhcrelay -i eth0 -i eth1 10.17.1.1`. Después, `dhclient -1 eth0` en pc1 y en pc2."
+    ],
+    "solution_summary": "dhcpd elige la subred de la que debe dar la dirección según la interfaz por la que recibe la petición o, si viene de un relay, según el campo `giaddr`. `dhcrelay` escucha los Discover de la red donde no está el servidor y se los manda por unicast con su IP en `giaddr`, con lo que dhcpd sabe que debe dar una dirección de la red remota; la respuesta vuelve por el mismo camino. La reserva por MAC da siempre la misma dirección al mismo cliente y cada subred reparte su propia puerta de enlace con la opción `routers`.",
+    "difficulty": "Intermedio",
+    "points": 230,
+    "estimated_min": 25,
+    "tipo": "tarea",
+    "certs": [
+      "LPIC-2"
+    ],
+    "objetivos_lpi": [
+      "210.1"
+    ],
+    "tags": [
+      "dhcpd",
+      "dhcrelay",
+      "relay",
+      "giaddr",
+      "lease",
+      "reserva por MAC"
+    ],
+    "category": "LPIC-2 · 202-450",
+    "blind_alert": "PETICIÓN [DHCP] · Dar servicio DHCP a una red remota sin llevar el servidor hasta ella.",
+    "redes": [
+      "lan",
+      "remota"
+    ],
+    "red_modo": "manual",
+    "nodos": [
+      {
+        "role": "srv",
+        "distro": "redes",
+        "redes": [
+          "lan"
+        ],
+        "ips": {
+          "lan": "10.17.1.1"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip addr add 10.17.1.1/24 dev eth0\nip route add 10.17.2.0/24 via 10.17.1.254\nmkdir -p /var/lib/dhcp\ntouch /var/lib/dhcp/dhcpd.leases",
+        "runs": "Servidor DHCP (ISC dhcpd) · red lan",
+        "look": [
+          "las subredes declaradas y las concesiones",
+          "el estado del servicio DHCP"
+        ]
+      },
+      {
+        "role": "r1",
+        "distro": "redes",
+        "redes": [
+          "lan",
+          "remota"
+        ],
+        "ips": {
+          "lan": "10.17.1.254",
+          "remota": "10.17.2.1"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "sysctl_rw": true,
+        "preparar": "ip addr add 10.17.1.254/24 dev eth0\nip addr add 10.17.2.1/24 dev eth1\nsysctl -w net.ipv4.ip_forward=1 >/dev/null",
+        "runs": "Router y relay DHCP · une lan y remota",
+        "look": [
+          "el proceso que reenvía las peticiones DHCP",
+          "las dos interfaces y sus direcciones"
+        ]
+      },
+      {
+        "role": "pc1",
+        "distro": "redes",
+        "redes": [
+          "lan"
+        ],
+        "ips": {
+          "lan": "10.17.1.20"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip link set dev eth0 up",
+        "runs": "Cliente · red lan",
+        "look": [
+          "la dirección y la ruta que ha recibido",
+          "la configuración del cliente DHCP"
+        ]
+      },
+      {
+        "role": "pc2",
+        "distro": "redes",
+        "redes": [
+          "remota"
+        ],
+        "ips": {
+          "remota": "10.17.2.100"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip link set dev eth0 up",
+        "runs": "Cliente · red remota",
+        "look": [
+          "la dirección y la ruta que ha recibido",
+          "la configuración del cliente DHCP"
+        ]
+      }
+    ],
+    "enlaces": [
+      {
+        "from": "pc1",
+        "to": "r1",
+        "via": "ethernet lan"
+      },
+      {
+        "from": "r1",
+        "to": "srv",
+        "via": "ethernet lan"
+      },
+      {
+        "from": "r1",
+        "to": "pc2",
+        "via": "ethernet remota"
+      }
+    ],
+    "comprobar": [
+      {
+        "node": "srv",
+        "marca": "node:srv",
+        "script": "comprueba \"srv tiene en marcha el servidor DHCP\" pgrep -x dhcpd\ncomprueba \"srv ha apuntado la concesión del cliente de la red remota\" bash -c 'grep -q \"lease 10.17.2.\" /var/lib/dhcp/dhcpd.leases'"
+      },
+      {
+        "node": "r1",
+        "marca": "node:r1",
+        "script": "comprueba \"r1 tiene en marcha el relay de DHCP\" pgrep -x dhcrelay"
+      },
+      {
+        "node": "pc1",
+        "marca": "node:pc1",
+        "script": "comprueba \"pc1 ha recibido una dirección de su red por DHCP\" bash -c 'ip -4 -o addr show dev eth0 | grep -q \"inet 10.17.1.\"'\ncomprueba \"pc1 ha recibido la dirección que tiene reservada\" bash -c 'ip -4 -o addr show dev eth0 | grep -q \"inet 10.17.1.20/\"'\ncomprueba \"pc1 sale por la puerta de enlace de su red\" bash -c 'ip route show default | grep -q \"via 10.17.1.254 \"'"
+      },
+      {
+        "node": "pc2",
+        "marca": "node:pc2",
+        "script": "comprueba \"pc2 ha recibido una dirección de la red remota a través del relay\" bash -c 'ip -4 -o addr show dev eth0 | grep -q \"inet 10.17.2.\"'\ncomprueba \"pc2 sale por la puerta de enlace de su propia red\" bash -c 'ip route show default | grep -q \"via 10.17.2.1 \"'"
+      }
+    ]
+  },
+  {
+    "id": "red-bind-dns",
+    "reto": "red-bind-dns",
+    "title": "Zona propia y secundario con BIND",
+    "briefing": "El dominio `lab.local` tiene que existir en la red `lan` (10.18.1.0/24). En `ns1` (10.18.1.1) va el servidor primario con la zona directa `lab.local` y su inversa; en `ns2` (10.18.1.2), un secundario que copie las dos zonas. Registros que hay que publicar: `ns1` y `ns2` con sus direcciones, `pc` → `10.18.1.10`, `www` → `10.18.1.1`, `mail` → `10.18.1.1` con un registro `MX` de preferencia 10, y el alias `intranet` (CNAME) de `www`. La zona inversa tiene que devolver el nombre de las tres máquinas. Solo `ns2` puede llevarse la zona entera: a cualquier otro equipo se le niega la transferencia. BIND está instalado y parado y no hay systemd: arráncalo a mano. Abre la terminal en `ns1`; `ns2` es el secundario y `pc` el puesto que consulta.",
+    "hints": [
+      "Empieza por el primario: sin zona válida no hay nada que transferir. Comprueba los ficheros antes de arrancar (`named-checkconf`, `named-checkzone`) y no olvides la zona inversa: se llama como la red al revés más `.in-addr.arpa`.",
+      "El primario declara las zonas con `type primary`, `file` y `allow-transfer` (solo la dirección de `ns2`); el secundario, con `type secondary` y `primaries`. Cada cambio de zona exige subir el serial del SOA. Arranca con `named -4 -u bind -L /tmp/named.log`; `rndc reload` relee las zonas y `rndc status` cuenta cómo está.",
+      "`/etc/bind/db.lab.local`: cabecera SOA (`@ IN SOA ns1.lab.local. admin.lab.local. ( <serial> 3600 600 86400 300 )`), los dos `NS`, el `MX 10 mail.lab.local.`, las `A` y `intranet IN CNAME www`. `/etc/bind/db.10.18.1`: SOA, los dos `NS` y los `PTR` de `.1`, `.2` y `.10`. En `ns1`, `/etc/bind/named.conf.local` con `zone \"lab.local\" { type primary; file \"/etc/bind/db.lab.local\"; allow-transfer { 10.18.1.2; }; };` y otro `zone \"1.18.10.in-addr.arpa\"` igual. En `ns2`: esas dos zonas con `type secondary; primaries { 10.18.1.1; };` y el `file` dentro de `/var/cache/bind/`."
+    ],
+    "solution_summary": "BIND sirve una zona desde un fichero con su SOA (que lleva el serial: el secundario solo copia la zona si el serial del primario es mayor) y sus registros. La zona inversa traduce IP a nombre y se nombra con la red al revés. El secundario no escribe la zona: pide una transferencia completa (AXFR) al primario, que se la entrega solo a la IP indicada en `allow-transfer`, y desde ahí también responde como autoritativo. El flag `aa` de la respuesta significa que contesta el servidor que tiene la zona, no una caché.",
+    "difficulty": "Avanzado",
+    "points": 280,
+    "estimated_min": 30,
+    "tipo": "tarea",
+    "certs": [
+      "LPIC-2"
+    ],
+    "objetivos_lpi": [
+      "207.1",
+      "207.2"
+    ],
+    "tags": [
+      "BIND",
+      "named",
+      "zona",
+      "SOA",
+      "AXFR",
+      "secundario"
+    ],
+    "category": "LPIC-2 · 202-450",
+    "blind_alert": "PETICIÓN [DNS] · Publicar un dominio propio con primario y secundario.",
+    "redes": [
+      "lan"
+    ],
+    "red_modo": "manual",
+    "nodos": [
+      {
+        "role": "ns1",
+        "distro": "redes",
+        "redes": [
+          "lan"
+        ],
+        "ips": {
+          "lan": "10.18.1.1"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip addr add 10.18.1.1/24 dev eth0\nmkdir -p /run/named",
+        "runs": "Servidor DNS primario · red lan",
+        "look": [
+          "la configuración de las zonas",
+          "la respuesta a las consultas"
+        ]
+      },
+      {
+        "role": "ns2",
+        "distro": "redes",
+        "redes": [
+          "lan"
+        ],
+        "ips": {
+          "lan": "10.18.1.2"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip addr add 10.18.1.2/24 dev eth0\nmkdir -p /run/named",
+        "runs": "Servidor DNS secundario · red lan",
+        "look": [
+          "de dónde copia las zonas",
+          "los ficheros que deja la transferencia"
+        ]
+      },
+      {
+        "role": "pc",
+        "distro": "redes",
+        "redes": [
+          "lan"
+        ],
+        "ips": {
+          "lan": "10.18.1.10"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip addr add 10.18.1.10/24 dev eth0",
+        "runs": "Puesto cliente · dig, host, nslookup",
+        "look": [
+          "las respuestas de los dos servidores",
+          "los flags de la respuesta"
+        ]
+      }
+    ],
+    "enlaces": [
+      {
+        "from": "pc",
+        "to": "ns1",
+        "via": "ethernet lan"
+      },
+      {
+        "from": "ns1",
+        "to": "ns2",
+        "via": "ethernet lan"
+      }
+    ],
+    "comprobar": [
+      {
+        "node": "pc",
+        "marca": "node:pc",
+        "script": "comprueba \"el primario resuelve el nombre del sitio web\" bash -c '[ \"$(dig +short @10.18.1.1 www.lab.local)\" = 10.18.1.1 ]'\ncomprueba \"el primario resuelve el alias de la intranet\" bash -c '[ \"$(dig +short @10.18.1.1 intranet.lab.local | tail -1)\" = 10.18.1.1 ]'\ncomprueba \"el dominio declara su servidor de correo\" bash -c '[ \"$(dig +short @10.18.1.1 lab.local MX)\" = \"10 mail.lab.local.\" ]'\ncomprueba \"el primario responde a la consulta inversa del puesto\" bash -c '[ \"$(dig +short @10.18.1.1 -x 10.18.1.10)\" = \"pc.lab.local.\" ]'\ncomprueba \"el primario marca sus respuestas como autoritativas\" bash -c 'dig @10.18.1.1 lab.local SOA +noall +comments | grep -q \"flags:.* aa\"'\ncomprueba \"el primario no entrega la zona entera a un equipo que no es el secundario\" bash -c 'dig @10.18.1.1 lab.local AXFR +time=3 +tries=1 2>&1 | grep -qi \"transfer failed\"'"
+      },
+      {
+        "node": "pc",
+        "marca": "link:1",
+        "script": "for i in $(seq 1 20); do [ \"$(dig +short @10.18.1.2 www.lab.local 2>/dev/null)\" = 10.18.1.1 ] && break; sleep 1; done\ncomprueba \"el secundario sirve la zona directa que ha copiado\" bash -c '[ \"$(dig +short @10.18.1.2 www.lab.local)\" = 10.18.1.1 ]'\ncomprueba \"el secundario sirve la zona inversa que ha copiado\" bash -c '[ \"$(dig +short @10.18.1.2 -x 10.18.1.10)\" = \"pc.lab.local.\" ]'"
+      }
+    ]
+  },
+  {
+    "id": "red-web-proxy",
+    "reto": "red-web-proxy",
+    "title": "Dos sitios en Apache detrás de un proxy inverso",
+    "briefing": "La red `lan` (10.19.1.0/24) tiene que servir dos intranets desde el mismo Apache y repartir la tienda entre dos backends. En `web1` (10.19.1.11), Apache con dos virtual host por nombre: `a.lab` sirve `/var/www/a.lab` (su página dice `sitio A`) y `b.lab` sirve `/var/www/b.lab` (su página dice `sitio B`). El directorio `/privado/` de `a.lab` tiene que pedir usuario y contraseña (usuario `ana`, contraseña `clave`) y su página dice `zona privada`. En `px` (10.19.1.20), nginx como proxy inverso de `tienda.lab` que reparte las peticiones entre `web1` y `web2` (10.19.1.12, que ya sirve su página `soy web2`) en round robin. El puesto `pc` (10.19.1.100) ya tiene los nombres en `/etc/hosts` y se usa para probar. Abre la terminal en `web1`; `px` es el proxy, `web2` el segundo backend y `pc` el cliente.",
+    "hints": [
+      "Apache elige el sitio por el nombre que manda el cliente en la cabecera `Host`, así que dos virtual host pueden compartir IP y puerto. El proxy inverso es transparente para el cliente: él pide `tienda.lab` a `px` y `px` decide a qué backend va cada petición.",
+      "En `web1`: `a2ensite`, `apachectl configtest`, `apachectl -S` para ver qué sitio atiende cada nombre, `htpasswd -bc` para el fichero de contraseñas y `apachectl start` (no hay systemd). En `px`: un bloque `upstream` con los dos `server` y un `server { listen 80; server_name …; location / { proxy_pass …; } }`; valida con `nginx -t` y arranca con `nginx`.",
+      "web1: crea `/var/www/a.lab/privado` y `/var/www/b.lab` con sus páginas; `/etc/apache2/sites-available/a.lab.conf` con `ServerName a.lab`, `DocumentRoot /var/www/a.lab` y un `<Directory /var/www/a.lab/privado>` con `AuthType Basic`, `AuthUserFile /etc/apache2/.htpasswd` y `Require valid-user`; otro igual para `b.lab`; `htpasswd -bc /etc/apache2/.htpasswd ana clave`, `a2ensite a.lab b.lab`, `apachectl configtest && apachectl start`. En px, `/etc/nginx/conf.d/tienda.conf` con `upstream backends { server 10.19.1.11; server 10.19.1.12; }`, `location / { proxy_pass http://backends; proxy_set_header Host $host; }`; `nginx -t && nginx`."
+    ],
+    "solution_summary": "Apache distingue los sitios por la cabecera `Host` de la petición (virtual host por nombre): mismo puerto y distinto `DocumentRoot`. La autenticación básica se resuelve con un fichero de usuarios y contraseñas cifradas (`htpasswd`) y la directiva `Require valid-user` dentro del directorio. Delante, nginx reparte las peticiones entre los `server` del bloque `upstream` en round robin; el cliente solo conoce `px` y los backends ven como cliente al proxy (la IP real del puesto viaja en `X-Forwarded-For`).",
+    "difficulty": "Intermedio",
+    "points": 250,
+    "estimated_min": 25,
+    "tipo": "tarea",
+    "certs": [
+      "LPIC-2"
+    ],
+    "objetivos_lpi": [
+      "208.1",
+      "208.4"
+    ],
+    "tags": [
+      "Apache",
+      "virtual host",
+      "htpasswd",
+      "nginx",
+      "proxy inverso",
+      "upstream"
+    ],
+    "category": "LPIC-2 · 202-450",
+    "blind_alert": "PETICIÓN [WEB] · Publicar dos intranets en un Apache y repartir la tienda con un proxy inverso.",
+    "redes": [
+      "lan"
+    ],
+    "red_modo": "manual",
+    "nodos": [
+      {
+        "role": "web1",
+        "distro": "redes",
+        "redes": [
+          "lan"
+        ],
+        "ips": {
+          "lan": "10.19.1.11"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip addr add 10.19.1.11/24 dev eth0\nmkdir -p /var/run/apache2\necho \"soy web1\" > /var/www/html/index.html",
+        "runs": "Servidor web (Apache) · red lan",
+        "look": [
+          "los sitios configurados y el que atiende por defecto",
+          "el registro de accesos"
+        ]
+      },
+      {
+        "role": "web2",
+        "distro": "redes",
+        "redes": [
+          "lan"
+        ],
+        "ips": {
+          "lan": "10.19.1.12"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip addr add 10.19.1.12/24 dev eth0\necho \"soy web2\" > /var/www/html/index.html\nnginx",
+        "runs": "Segundo backend (nginx) · ya sirve su página",
+        "look": [
+          "la página que sirve"
+        ]
+      },
+      {
+        "role": "px",
+        "distro": "redes",
+        "redes": [
+          "lan"
+        ],
+        "ips": {
+          "lan": "10.19.1.20"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip addr add 10.19.1.20/24 dev eth0",
+        "runs": "Proxy inverso y balanceador (nginx) · red lan",
+        "look": [
+          "la configuración del proxy y del reparto",
+          "la prueba de sintaxis antes de arrancar"
+        ]
+      },
+      {
+        "role": "pc",
+        "distro": "redes",
+        "redes": [
+          "lan"
+        ],
+        "ips": {
+          "lan": "10.19.1.100"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip addr add 10.19.1.100/24 dev eth0\nprintf '10.19.1.11 a.lab b.lab\\n10.19.1.20 tienda.lab\\n' >> /etc/hosts",
+        "runs": "Puesto cliente · curl",
+        "look": [
+          "las respuestas de cada nombre",
+          "los códigos de estado de las peticiones"
+        ]
+      }
+    ],
+    "enlaces": [
+      {
+        "from": "pc",
+        "to": "px",
+        "via": "ethernet lan"
+      },
+      {
+        "from": "px",
+        "to": "web1",
+        "via": "ethernet lan"
+      },
+      {
+        "from": "px",
+        "to": "web2",
+        "via": "ethernet lan"
+      }
+    ],
+    "comprobar": [
+      {
+        "node": "pc",
+        "marca": "node:pc",
+        "script": "comprueba \"el primer sitio virtual sirve su página\" bash -c 'curl -s -m5 http://a.lab/ | grep -qx \"sitio A\"'\ncomprueba \"el segundo sitio virtual sirve su página\" bash -c 'curl -s -m5 http://b.lab/ | grep -qx \"sitio B\"'\ncomprueba \"la zona privada del primer sitio pide credenciales\" bash -c '[ \"$(curl -s -m5 -o /dev/null -w \"%{http_code}\" http://a.lab/privado/)\" = 401 ]'\ncomprueba \"con el usuario del directorio, la zona privada sirve su página\" bash -c 'curl -s -m5 -u ana:clave http://a.lab/privado/ | grep -qx \"zona privada\"'\ncomprueba \"el proxy inverso reparte las peticiones entre los dos servidores\" bash -c 'r=$(curl -s -m5 http://tienda.lab/ http://tienda.lab/ http://tienda.lab/); echo \"$r\" | grep -q \"soy web2\" && echo \"$r\" | grep -q -e \"soy web1\" -e \"sitio A\"'"
+      },
+      {
+        "node": "web1",
+        "marca": "node:web1",
+        "script": "comprueba \"el servidor de detrás ve al proxy como cliente, no al puesto\" bash -c 'grep -rhq \"^10.19.1.20 \" /var/log/apache2/'"
+      }
+    ]
+  },
+  {
+    "id": "red-samba-ftp",
+    "reto": "red-samba-ftp",
+    "title": "Compartir ficheros por SMB y FTP",
+    "briefing": "El equipo de soporte necesita un servidor de ficheros para el aula. En `srv` (10.20.1.1) configura Samba con dos shares: `publico`, de solo lectura y accesible como invitado, y `equipo`, donde solo `ana` puede escribir con su contraseña de Samba. Configura también vsftpd con acceso anónimo a `/srv/ftp`, usuarios locales encerrados en su home y modo pasivo entre los puertos 40000 y 40010. El usuario `ana` ya existe en el sistema con la contraseña `clave`; su home es `/home/ana`. Los contenidos ya están creados: `leeme.txt` en el share público e `info.txt` en el FTP anónimo. Trabaja en `srv` como root y prueba desde `pc` (10.20.1.10). El otro nodo es el cliente.",
+    "hints": [
+      "Samba y vsftpd son servicios independientes: Samba usa sus propias contraseñas (`smbpasswd`) y vsftpd reutiliza los usuarios del sistema. Revisa que cada configuración tenga los shares y las opciones de acceso que pide el enunciado, y arranca los dos demonios.",
+      "Para Samba, `smb.conf` necesita un bloque `[global]` con `map to guest = Bad User` y los shares `[publico]` y `[equipo]`. Para vsftpd, las opciones clave son `anonymous_enable`, `anon_root`, `local_enable`, `chroot_local_user`, `allow_writeable_chroot` y el rango `pasv_min_port`/`pasv_max_port`. Comprueba Samba con `testparm -s` y que vsftpd escucha en el 21 con `ss -ltnp`.",
+      "Órdenes concretas: en `smb.conf`, `[publico]` con `path = /srv/samba/publico`, `guest ok = yes` y `read only = yes`; `[equipo]` con `path = /srv/samba/equipo`, `valid users = ana` y `read only = no`. Añade `ana` a Samba con `smbpasswd -a ana` (contraseña `clave`). Arranca `smbd -D`. En `/etc/vsftpd.conf` pon `anonymous_enable=YES`, `anon_root=/srv/ftp`, `local_enable=YES`, `chroot_local_user=YES`, `allow_writeable_chroot=YES`, `pasv_min_port=40000` y `pasv_max_port=40010`; crea `/var/run/vsftpd/empty` y arranca `vsftpd /etc/vsftpd.conf &`."
+    ],
+    "solution_summary": "En Samba, los shares se definen en `smb.conf`; `map to guest = Bad User` convierte un usuario desconocido en invitado, `guest ok` permite el acceso anónimo y `valid users` restringe `[equipo]` a `ana`. Samba no usa `/etc/shadow`: hay que dar de alta a `ana` con `smbpasswd` para que tenga contraseña SMB. En vsftpd, `chroot_local_user` cambia la raíz del usuario a su home (por eso no ve `/etc/passwd`), `anon_root` publica `/srv/ftp` para el anónimo y el rango `pasv_*` fija los puertos de datos del modo pasivo.",
+    "difficulty": "Intermedio",
+    "points": 240,
+    "estimated_min": 30,
+    "tipo": "tarea",
+    "certs": [
+      "LPIC-2"
+    ],
+    "objetivos_lpi": [
+      "209.1",
+      "212.2"
+    ],
+    "tags": [
+      "Samba",
+      "smb.conf",
+      "smbpasswd",
+      "vsftpd",
+      "FTP pasivo",
+      "chroot"
+    ],
+    "category": "LPIC-2 · 202-450",
+    "blind_alert": "PETICIÓN [SERVICIOS] · Montar un servidor de ficheros con Samba y FTP para el aula.",
+    "redes": [
+      "lan"
+    ],
+    "red_modo": "manual",
+    "nodos": [
+      {
+        "role": "srv",
+        "distro": "redes",
+        "redes": [
+          "lan"
+        ],
+        "ips": {
+          "lan": "10.20.1.1"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip addr add 10.20.1.1/24 dev eth0\nuseradd -m ana 2>/dev/null || true\necho 'ana:clave' | chpasswd\nmkdir -p /srv/samba/publico /srv/samba/equipo /srv/ftp /var/run/vsftpd/empty\necho \"hola a todos\" > /srv/samba/publico/leeme.txt\necho \"fichero publico\" > /srv/ftp/info.txt\nchown ana:ana /srv/samba/equipo",
+        "runs": "Servidor de ficheros · Samba y vsftpd",
+        "look": [
+          "la configuración de Samba y vsftpd",
+          "los sockets en escucha",
+          "los permisos de las carpetas compartidas"
+        ]
+      },
+      {
+        "role": "pc",
+        "distro": "redes",
+        "redes": [
+          "lan"
+        ],
+        "ips": {
+          "lan": "10.20.1.10"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip addr add 10.20.1.10/24 dev eth0",
+        "runs": "Puesto de trabajo · cliente SMB y FTP",
+        "look": [
+          "la respuesta de los servicios de srv",
+          "los errores de acceso"
+        ]
+      }
+    ],
+    "enlaces": [
+      {
+        "from": "srv",
+        "to": "pc",
+        "via": "ethernet lan"
+      }
+    ],
+    "comprobar": [
+      {
+        "node": "pc",
+        "marca": "node:pc",
+        "script": "comprueba \"srv anuncia el recurso publico sin usuario\" bash -c 'smbclient -L //10.20.1.1 -N 2>/dev/null | grep -qw publico'\ncomprueba \"un invitado lee leeme.txt de publico\" bash -c 'd=$(mktemp -d); smbclient //10.20.1.1/publico -N -c \"get leeme.txt $d/l.txt\" >/dev/null 2>&1 && grep -qx \"hola a todos\" $d/l.txt; r=$?; rm -rf $d; exit $r'\ncomprueba \"un invitado no puede escribir en publico\" bash -c 'smbclient //10.20.1.1/publico -N -c \"put /etc/hostname x.txt\" 2>&1 | grep -q ACCESS_DENIED'\ncomprueba \"ana entra en equipo con su contraseña de Samba\" bash -c 'smbclient //10.20.1.1/equipo -U ana%clave -c \"ls\" >/dev/null 2>&1'\ncomprueba \"un invitado no entra en equipo\" bash -c 'smbclient //10.20.1.1/equipo -N -c \"ls\" 2>&1 | grep -q ACCESS_DENIED'\ncomprueba \"FTP anónimo descarga info.txt\" bash -c 'curl -s -m5 ftp://10.20.1.1/info.txt | grep -qx \"fichero publico\"'\ncomprueba \"ana entra por FTP y está encerrada en su home (no ve el resto del sistema)\" bash -c 'curl -s -m5 -u ana:clave ftp://10.20.1.1/ >/dev/null && ! curl -s -m5 -u ana:clave -o /dev/null ftp://10.20.1.1/etc/passwd'\ncomprueba \"el modo pasivo abre un puerto entre 40000 y 40010\" bash -c 'curl -s -m5 --disable-epsv -v ftp://10.20.1.1/ 2>&1 | grep -qE \"227 .*,156,(6[4-9]|7[0-4])\\)\"'"
+      }
+    ]
+  },
+  {
+    "id": "red-correo",
+    "reto": "red-correo",
+    "title": "Dos dominios de correo con Postfix y Dovecot",
+    "briefing": "Monta el correo de dos dominios en una sola LAN: `mx1` (10.21.1.1) gestiona `uno.lab` y `mx2` (10.21.1.2) gestiona `dos.lab`. Configura Postfix en ambos para que se entreguen el correo local y para que se pasen el correo del otro dominio sin DNS, usando un transport map. En `mx1`, configura Dovecot para que `ana` pueda leer su buzón por IMAP con la contraseña `clave`, y un filtro Sieve para `marta` que mueva a la carpeta `Facturas` los mensajes cuyo asunto contenga `factura`. Los usuarios ya existen: `ana` y `marta` en `mx1`, `luis` en `mx2`; todos con la contraseña `clave`. Los buzones son Maildir en el home de cada usuario. Trabaja como root en los tres nodos: `mx1`, `mx2` y `pc` (10.21.1.10), que hace de cliente de correo.",
+    "hints": [
+      "Postfix necesita saber para quién es local (`mydestination`), cómo entregar en Maildir (`home_mailbox`) y a qué servidor mandar el correo del otro dominio (`transport_maps`). Dovecot necesita leer ese mismo Maildir y ofrecer IMAP. Sieve se ejecuta en la entrega, así que Postfix tiene que pasar el mensaje por el LDA de Dovecot.",
+      "En Postfix, `postconf -e` cambia parámetros; el transport map se compila con `postmap`. Para Dovecot, revisa `mail_driver`, `mail_path` y `mail_inbox_path` (Dovecot 2.4). El plugin Sieve se carga en `protocol lda` y el script de `marta` se valida con `sievec`.",
+      "Órdenes: en `mx1`, `postconf -e \"myhostname = mx1.uno.lab\"`, `mydomain = uno.lab`, `mydestination = $myhostname, $mydomain, localhost`, `home_mailbox = Maildir/`, `maillog_file = /var/log/mail.log`, `mynetworks = 127.0.0.0/8 10.21.1.0/24`. Crea `/etc/postfix/transport` con `dos.lab smtp:[10.21.1.2]`, ejecuta `postmap /etc/postfix/transport` y `postconf -e \"transport_maps = hash:/etc/postfix/transport\"`. Haz lo simétrico en `mx2` con `uno.lab smtp:[10.21.1.1]`. En `mx1`, escribe `/etc/dovecot/conf.d/99-lab.conf` con `mail_driver = maildir`, `mail_path = ~/Maildir`, `mail_inbox_path = ~/Maildir`, `auth_allow_cleartext = yes` y `ssl = no`; pon `mailbox_command = /usr/lib/dovecot/dovecot-lda -f \"$SENDER\" -a \"$RECIPIENT\"` y arranca `postfix start` y `dovecot`. Para Sieve, crea `/home/marta/.dovecot.sieve` con `require [\"fileinto\", \"mailbox\"]; if header :contains \"subject\" \"factura\" { fileinto :create \"Facturas\"; }` y asegúrate de que el plugin `sieve` está en `protocol lda`."
+    ],
+    "solution_summary": "Cada Postfix debe declarar su dominio en `mydestination` para aceptar el correo local y entregarlo en el Maildir del usuario. Como no hay DNS, el `transport_maps` dice a qué IP entregar el correo del otro dominio. Dovecot lee el mismo Maildir (`mail_path` y `mail_inbox_path`) y publica IMAP. Para que Sieve se aplique, Postfix no escribe el buzón directamente: ejecuta `dovecot-lda`, que carga el plugin `sieve` y ejecuta el script de `marta`; `fileinto :create` crea la carpeta `Facturas` al vuelo.",
+    "difficulty": "Avanzado",
+    "points": 300,
+    "estimated_min": 35,
+    "tipo": "tarea",
+    "certs": [
+      "LPIC-2"
+    ],
+    "objetivos_lpi": [
+      "211.1",
+      "211.2",
+      "211.3"
+    ],
+    "tags": [
+      "Postfix",
+      "Dovecot",
+      "IMAP",
+      "Sieve",
+      "transport map",
+      "Maildir"
+    ],
+    "category": "LPIC-2 · 202-450",
+    "blind_alert": "PETICIÓN [CORREO] · Montar dos dominios de correo con Postfix, Dovecot y un filtro Sieve.",
+    "redes": [
+      "lan"
+    ],
+    "red_modo": "manual",
+    "nodos": [
+      {
+        "role": "mx1",
+        "distro": "redes",
+        "redes": [
+          "lan"
+        ],
+        "ips": {
+          "lan": "10.21.1.1"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip addr add 10.21.1.1/24 dev eth0\nuseradd -m ana 2>/dev/null || true\necho 'ana:clave' | chpasswd\nuseradd -m marta 2>/dev/null || true\necho 'marta:clave' | chpasswd\n[ -f /etc/postfix/main.cf ] || cp /usr/share/postfix/main.cf.debian /etc/postfix/main.cf\n[ -f /etc/aliases ] || echo \"postmaster: root\" > /etc/aliases\nnewaliases",
+        "runs": "Servidor de correo · dominio uno.lab, Postfix y Dovecot",
+        "look": [
+          "la configuración de Postfix y Dovecot",
+          "los logs de entrega",
+          "el buzón de cada usuario"
+        ]
+      },
+      {
+        "role": "mx2",
+        "distro": "redes",
+        "redes": [
+          "lan"
+        ],
+        "ips": {
+          "lan": "10.21.1.2"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip addr add 10.21.1.2/24 dev eth0\nuseradd -m luis 2>/dev/null || true\necho 'luis:clave' | chpasswd\n[ -f /etc/postfix/main.cf ] || cp /usr/share/postfix/main.cf.debian /etc/postfix/main.cf\n[ -f /etc/aliases ] || echo \"postmaster: root\" > /etc/aliases\nnewaliases",
+        "runs": "Servidor de correo · dominio dos.lab, solo Postfix",
+        "look": [
+          "la configuración de Postfix",
+          "los logs de entrega",
+          "el buzón de luis"
+        ]
+      },
+      {
+        "role": "pc",
+        "distro": "redes",
+        "redes": [
+          "lan"
+        ],
+        "ips": {
+          "lan": "10.21.1.10"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip addr add 10.21.1.10/24 dev eth0",
+        "runs": "Cliente de correo · swaks y curl IMAP",
+        "look": [
+          "la conversación SMTP",
+          "la respuesta de IMAP"
+        ]
+      }
+    ],
+    "enlaces": [
+      {
+        "from": "mx1",
+        "to": "pc",
+        "via": "ethernet lan"
+      },
+      {
+        "from": "mx2",
+        "to": "pc",
+        "via": "ethernet lan"
+      },
+      {
+        "from": "mx1",
+        "to": "mx2",
+        "via": "ethernet lan"
+      }
+    ],
+    "comprobar": [
+      {
+        "node": "mx1",
+        "marca": "node:mx1",
+        "script": "rm -rf /home/ana/Maildir /home/marta/Maildir\ntrue"
+      },
+      {
+        "node": "mx2",
+        "marca": "node:mx2",
+        "script": "rm -rf /home/luis/Maildir\ntrue"
+      },
+      {
+        "node": "mx1",
+        "marca": "node:mx1",
+        "script": "swaks --server 127.0.0.1 --to ana@uno.lab --header \"Subject: corrector-local\" >/dev/null 2>&1 || true\nswaks --server 127.0.0.1 --from ana@uno.lab --to luis@dos.lab --header \"Subject: corrector-relay\" >/dev/null 2>&1 || true\nswaks --server 127.0.0.1 --from luis@dos.lab --to marta@uno.lab --header \"Subject: corrector-factura\" >/dev/null 2>&1 || true\nswaks --server 127.0.0.1 --from luis@dos.lab --to marta@uno.lab --header \"Subject: corrector-normal\" >/dev/null 2>&1 || true\nsleep 4"
+      },
+      {
+        "node": "mx1",
+        "marca": "node:mx1",
+        "script": "comprueba \"mx1 entrega en local el correo para ana\" bash -c 'doveadm search -u ana subject corrector-local | grep -q .'\ncomprueba \"el correo con «factura» para marta acaba en la carpeta Facturas\" bash -c 'doveadm search -u marta mailbox Facturas subject corrector-factura | grep -q .'\ncomprueba \"otro correo para marta se queda en INBOX\" bash -c 'doveadm search -u marta mailbox INBOX subject corrector-normal | grep -q .'\ncomprueba \"el script Sieve de marta existe y compila\" sievec /home/marta/.dovecot.sieve /tmp/corrector.svbin"
+      },
+      {
+        "node": "mx2",
+        "marca": "node:mx2",
+        "script": "sleep 2\ncomprueba \"el correo entre dominios llega al buzón de luis en mx2\" bash -c 'grep -R -q \"Subject: corrector-relay\" /home/luis/Maildir'"
+      },
+      {
+        "node": "pc",
+        "marca": "node:pc",
+        "script": "comprueba \"por IMAP, ana entra en mx1 y ve su INBOX\" bash -c 'curl -s -m5 -u ana:clave imap://10.21.1.1/ | grep -q INBOX'"
+      }
+    ]
+  },
+  {
+    "id": "red-ssh-vpn",
+    "reto": "red-ssh-vpn",
+    "title": "Bastión SSH, fail2ban y VPN a la red interna",
+    "briefing": "La red interna (10.22.2.0/24) está detrás de `bastion` (10.22.1.1 en `fuera` y 10.22.2.1 en `interna`), que no reenvía tráfico de `fuera` a `interna`. `pc` (10.22.1.10) necesita administrar `interno` (10.22.2.10) sin abrir el firewall. Configura el acceso con clave SSH desde `pc` a `bastion` y, saltando por él, a `interno`; deja en `~/.ssh/config` un alias `interno` que use `ProxyJump bastion`. Configura fail2ban en `bastion` para que banee durante 10 minutos a quien falle 3 contraseñas de SSH, leyendo `/var/log/auth.log`. Monta además una VPN con OpenVPN entre `pc` y `bastion` en la red 10.22.9.0/24, con el servidor en 10.22.9.1 y el cliente en 10.22.9.2, y que el servidor empuje la ruta a la red interna. El usuario `ana` existe en los tres nodos con la contraseña `clave`. Trabaja como root en `pc`, `bastion` e `interno`; `pc` es el cliente y `interno` el servidor al que hay que llegar.",
+    "hints": [
+      "SSH con clave evita contraseñas: genera un par en `pc`, copia la pública a `~ana/.ssh/authorized_keys` de `bastion` y de `interno` (a este último se llega con `-J`). fail2ban lee el log de sshd y mete una regla de firewall; sin `backend = polling` en un contenedor no verá `/var/log/auth.log`. OpenVPN necesita una CA, un certificado de servidor y otro de cliente, y una interfaz `tun`.",
+      "Para SSH, `ssh-keygen -t ed25519`, `ssh-copy-id` y `~/.ssh/config` con `Host interno`, `HostName`, `User` y `ProxyJump`. Para fail2ban, `jail.local` con `[sshd]`, `backend = polling`, `logpath = /var/log/auth.log`, `maxretry = 3` y `bantime = 10m`. Para OpenVPN, `easy-rsa` crea la PKI; el servidor usa `server 10.22.9.0 255.255.255.0` y `push \"route 10.22.2.0 255.255.255.0\"`.",
+      "Órdenes: en `pc`, `ssh-keygen -t ed25519 -N \"\"`, `ssh-copy-id ana@10.22.1.1` y `ssh-copy-id -o ProxyJump=ana@10.22.1.1 ana@10.22.2.10`. Escribe `/root/.ssh/config` con los bloques `Host bastion` (HostName 10.22.1.1, User ana) y `Host interno` (HostName 10.22.2.10, User ana, ProxyJump bastion). En `bastion`, crea `/etc/fail2ban/jail.local` con `[sshd]`, `enabled = true`, `backend = polling`, `logpath = /var/log/auth.log`, `maxretry = 3`, `bantime = 10m` y `banaction = nftables-multiport`; arranca `fail2ban-client start`. Para OpenVPN, en `bastion`: `make-cadir /root/ca`, `cd /root/ca`, `./easyrsa init-pki`, `./easyrsa build-ca nopass`, `./easyrsa build-server-full servidor nopass`, `./easyrsa build-client-full cliente nopass`; copia `ca.crt`, `servidor.crt` y `servidor.key` a `/etc/openvpn/server/`, escribe `server.conf` con `dev tun`, `proto udp`, `server 10.22.9.0 255.255.255.0`, `push \"route 10.22.2.0 255.255.255.0\"` y los certificados; arranca `openvpn --config /etc/openvpn/server/server.conf --daemon`. En `pc`, crea `cliente.ovpn` con `<ca>`, `<cert>` y `<key>` y arranca `openvpn --config cliente.ovpn --daemon`."
+    ],
+    "solution_summary": "La clave SSH se instala en `authorized_keys` de `bastion` y de `interno`; `ProxyJump` abre una conexión SSH al bastión y, dentro de ella, otra hasta interno, de extremo a extremo. fail2ban lee `/var/log/auth.log` con `backend = polling` (en un contenedor no hay journal), cuenta los fallos por IP y aplica una regla de nftables durante `bantime`. OpenVPN usa una PKI propia: la CA firma el certificado del servidor y el del cliente; el servidor crea `tun0`, asigna 10.22.9.1 y empuja la ruta a la red interna. El firewall de `bastion` deja pasar solo lo que entra por `tun0` hacia `eth1` y las conexiones ya establecidas.",
+    "difficulty": "Avanzado",
+    "points": 300,
+    "estimated_min": 30,
+    "tipo": "tarea",
+    "certs": [
+      "LPIC-2"
+    ],
+    "objetivos_lpi": [
+      "212.3",
+      "212.4",
+      "212.5"
+    ],
+    "tags": [
+      "SSH",
+      "ProxyJump",
+      "fail2ban",
+      "OpenVPN",
+      "tun0",
+      "easy-rsa"
+    ],
+    "category": "LPIC-2 · 202-450",
+    "blind_alert": "PETICIÓN [SEGURIDAD] · Acceso SSH por bastión, fail2ban y una VPN a la red interna.",
+    "redes": [
+      "fuera",
+      "interna"
+    ],
+    "red_modo": "manual",
+    "nodos": [
+      {
+        "role": "pc",
+        "distro": "redes",
+        "redes": [
+          "fuera"
+        ],
+        "ips": {
+          "fuera": "10.22.1.10"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip addr add 10.22.1.10/24 dev eth0\nuseradd -m ana 2>/dev/null || true\necho 'ana:clave' | chpasswd",
+        "runs": "Cliente · SSH y OpenVPN",
+        "look": [
+          "las claves y la configuración de SSH",
+          "la interfaz del túnel",
+          "la tabla de rutas"
+        ],
+        "tun": true
+      },
+      {
+        "role": "bastion",
+        "distro": "redes",
+        "redes": [
+          "fuera",
+          "interna"
+        ],
+        "ips": {
+          "fuera": "10.22.1.1",
+          "interna": "10.22.2.1"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "sysctl_rw": true,
+        "preparar": "ip addr add 10.22.1.1/24 dev eth0\nip addr add 10.22.2.1/24 dev eth1\nsysctl -w net.ipv4.ip_forward=1 >/dev/null\nuseradd -m ana 2>/dev/null || true\necho 'ana:clave' | chpasswd\nrsyslogd 2>/dev/null || true\nmkdir -p /run/sshd\n/usr/sbin/sshd\nnft flush ruleset\nnft add table inet filtro\nnft add chain inet filtro forward '{ type filter hook forward priority filter; policy drop; }'\nnft add rule inet filtro forward ct state established,related accept\nnft add rule inet filtro forward iifname \"tun0\" oifname \"eth1\" accept",
+        "runs": "Bastión · sshd, firewall y servidor OpenVPN",
+        "look": [
+          "la configuración de sshd y fail2ban",
+          "las reglas de nftables",
+          "la interfaz tun0 y los certificados"
+        ],
+        "tun": true
+      },
+      {
+        "role": "interno",
+        "distro": "redes",
+        "redes": [
+          "interna"
+        ],
+        "ips": {
+          "interna": "10.22.2.10"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip addr add 10.22.2.10/24 dev eth0\nip route add 10.22.1.0/24 via 10.22.2.1\nip route add 10.22.9.0/24 via 10.22.2.1\nuseradd -m ana 2>/dev/null || true\necho 'ana:clave' | chpasswd\nrsyslogd 2>/dev/null || true\nmkdir -p /run/sshd\n/usr/sbin/sshd\nprintf 'server { listen 127.0.0.1:8080; location / { return 200 \"interno OK\"; } }\\n' > /etc/nginx/conf.d/interno.conf\nnginx",
+        "runs": "Servidor interno · sshd y una web solo local",
+        "look": [
+          "la configuración de sshd",
+          "la tabla de rutas",
+          "los sockets en escucha"
+        ]
+      }
+    ],
+    "enlaces": [
+      {
+        "from": "pc",
+        "to": "bastion",
+        "via": "ethernet fuera"
+      },
+      {
+        "from": "bastion",
+        "to": "interno",
+        "via": "ethernet interna"
+      }
+    ],
+    "comprobar": [
+      {
+        "node": "pc",
+        "marca": "node:pc",
+        "script": "comprueba \"entra en bastion como ana con clave, sin contraseña\" ssh -o BatchMode=yes -o ConnectTimeout=4 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null ana@10.22.1.1 true"
+      },
+      {
+        "node": "pc",
+        "marca": "node:pc",
+        "script": "comprueba \"salta por bastion hasta interno con clave (ProxyJump)\" ssh -o BatchMode=yes -o ConnectTimeout=4 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ProxyCommand=\"ssh -W %h:%p -o BatchMode=yes -o ConnectTimeout=4 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null ana@10.22.1.1\" ana@10.22.2.10 true"
+      },
+      {
+        "node": "pc",
+        "marca": "node:pc",
+        "script": "comprueba \"~/.ssh/config permite «ssh interno»\" ssh -o BatchMode=yes -o ConnectTimeout=4 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null interno true"
+      },
+      {
+        "node": "pc",
+        "marca": "node:pc",
+        "script": "comprueba \"cuatro contraseñas malas banean a pc en bastion\" bash -c 'ssh -o BatchMode=yes -o ConnectTimeout=4 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null ana@10.22.1.1 true && { for i in 1 2 3 4; do sshpass -p mala ssh -o ConnectTimeout=4 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o PubkeyAuthentication=no ana@10.22.1.1 true >/dev/null 2>&1; done; sleep 4; ! ssh -o BatchMode=yes -o ConnectTimeout=4 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null ana@10.22.1.1 true >/dev/null 2>&1; }'"
+      },
+      {
+        "node": "bastion",
+        "marca": "node:bastion",
+        "script": "fail2ban-client set sshd unbanip 10.22.1.10 >/dev/null 2>&1 || true"
+      },
+      {
+        "node": "bastion",
+        "marca": "node:bastion",
+        "script": "for i in $(seq 1 40); do ip -br addr show tun0 2>/dev/null | grep -q 10.22.9.1 && break; sleep 1; done\ncomprueba \"el servidor OpenVPN tiene su extremo del túnel en 10.22.9.1\" bash -c 'ip -br addr show tun0 | grep -q 10.22.9.1'"
+      },
+      {
+        "node": "pc",
+        "marca": "node:pc",
+        "script": "for i in $(seq 1 40); do ip -br addr show tun0 2>/dev/null | grep -q 10.22.9.2 && break; sleep 1; done\ncomprueba \"el cliente OpenVPN tiene su extremo del túnel en 10.22.9.2\" bash -c 'ip -br addr show tun0 | grep -q 10.22.9.2'\ncomprueba \"la red interna se alcanza por el túnel y hay ping a interno\" bash -c 'ip route get 10.22.2.10 | grep -q \"dev tun0\" && ping -c1 -W3 10.22.2.10 >/dev/null'"
+      },
+      {
+        "node": "pc",
+        "marca": "node:pc",
+        "script": "comprueba \"ssh directo a interno por el túnel, sin saltar por bastion, con clave\" ssh -o BatchMode=yes -o ConnectTimeout=4 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null ana@10.22.2.10 true"
+      }
+    ]
+  },
+  {
+    "id": "red-vlan-trunk",
+    "reto": "red-vlan-trunk",
+    "title": "Router-on-a-stick: dos VLAN, un trunk y un puesto que se muda",
+    "briefing": "El switch `sw` es un bridge de Linux con VLAN filtering: cuatro puertos repartidos en dos VLAN. `pcA` y `pcB` están en la VLAN 10 (10.16.10.0/24) y `pcC` en la VLAN 20 (10.16.20.0/24). Los puertos del switch son `eth0` → `pcA`, `eth1` → `pcB`, `eth2` → `pcC` y `eth3` → el trunk hacia `r1`, por donde solo viajan tramas etiquetadas 802.1Q de las dos VLAN. En `r1` ese cable es `eth0` y no tiene ninguna configuración de VLAN; el reenvío de paquetes ya está activado. Los tres puestos ya tienen su dirección y su ruta, y la puerta de enlace de cada VLAN es la `.1` de su red: 10.16.10.1 y 10.16.20.1, ambas en `r1`. Se pide, primero, que las dos VLAN se vean entre sí pasando por `r1`; después, mudar `pcB` a la VLAN 20 con la dirección 10.16.20.12/24 y su ruta por 10.16.20.1, de forma que siga viendo a `pcA` y comparta VLAN con `pcC`. Cada nodo tiene su terminal como root: `sw` para el switch, `r1` para el router y cada `pc` para su puesto.",
+    "hints": [
+      "Cada VLAN es un dominio de broadcast aparte: dentro se ven, y de una a otra solo se pasa por un router. Por el cable hasta `r1` no baja ninguna trama sin etiqueta, así que pregúntate cómo puede un router con una sola tarjeta estar en dos VLAN a la vez. La mudanza de `pcB` toca dos sitios a la vez, el switch y el propio puesto: si uno de los dos no se entera, no funciona.",
+      "En `r1`, `ip link add link eth0 name … type vlan id …` crea una interfaz virtual por VLAN, `ip -d link show` enseña su etiqueta y `ip -4 addr show` sus direcciones. En `sw`, `bridge vlan show` lista la VLAN de cada puerto y `bridge vlan del/add … vid … pvid untagged` convierte un puerto en acceso de otra VLAN. En `pcB`, `ip addr del/add` y `ip route`. Para distinguir «misma VLAN» de «pasa por el router», mira el TTL del ping (`ping -t 1`).",
+      "En `r1`: `ip link add link eth0 name eth0.10 type vlan id 10`, `ip link add link eth0 name eth0.20 type vlan id 20`, `ip addr add 10.16.10.1/24 dev eth0.10`, `ip addr add 10.16.20.1/24 dev eth0.20`, `ip link set eth0.10 up` y `ip link set eth0.20 up`. En `sw`: `bridge vlan del dev eth1 vid 10` y `bridge vlan add dev eth1 vid 20 pvid untagged`. En `pcB`: `ip addr del 10.16.10.12/24 dev eth0`, `ip addr add 10.16.20.12/24 dev eth0` y `ip route replace 10.16.0.0/16 via 10.16.20.1`."
+    ],
+    "solution_summary": "El trunk entre `sw` y `r1` solo lleva tramas etiquetadas: para que el router participe en cada VLAN necesita una interfaz virtual por VLAN (`ip link add … type vlan`), con la IP de puerta de enlace y levantada. El kernel entrega a cada subinterfaz las tramas que llevan su etiqueta y descarta el resto, así que el router queda «conectado» a las dos VLAN por un solo cable (router-on-a-stick). Con `ip_forward` activo enruta entre las dos subinterfaces igual que entre dos tarjetas. Mudar `pcB` son dos cambios coordinados: en el switch, el puerto de acceso pasa a la VLAN 20 (`pvid` asigna esa VLAN a lo que entra sin etiqueta y `untagged` le quita la etiqueta al salir); en el puesto, dirección y ruta de la nueva red. Si solo se cambia un lado, pcB se queda sin vecinos.",
+    "difficulty": "Intermedio",
+    "points": 230,
+    "estimated_min": 25,
+    "tipo": "tarea",
+    "certs": [
+      "LPIC-2"
+    ],
+    "objetivos_lpi": [
+      "205.1",
+      "205.2"
+    ],
+    "tags": [
+      "VLAN",
+      "802.1Q",
+      "router-on-a-stick",
+      "bridge vlan",
+      "trunk"
+    ],
+    "category": "LPIC-2 · 201-450",
+    "blind_alert": "PETICIÓN [RED] · Dos VLAN en un switch y un solo cable hasta el router: hay que darles salida y mudar un puesto de VLAN.",
+    "redes": [
+      "v10a",
+      "v10b",
+      "v20",
+      "trunk"
+    ],
+    "red_modo": "manual",
+    "nodos": [
+      {
+        "role": "sw",
+        "distro": "redes",
+        "redes": [
+          "v10a",
+          "v10b",
+          "v20",
+          "trunk"
+        ],
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip link add br0 type bridge vlan_filtering 1\nip link set br0 up\nfor i in eth0 eth1 eth2 eth3; do\n  ip link set $i master br0\n  ip link set $i up\n  bridge vlan del dev $i vid 1 2>/dev/null || true\ndone\nbridge vlan add dev eth0 vid 10 pvid untagged\nbridge vlan add dev eth1 vid 10 pvid untagged\nbridge vlan add dev eth2 vid 20 pvid untagged\nbridge vlan add dev eth3 vid 10\nbridge vlan add dev eth3 vid 20",
+        "runs": "Switch · bridge de Linux con VLAN filtering, dos accesos y un trunk",
+        "look": [
+          "la tabla de VLAN de cada puerto del bridge",
+          "qué puertos están unidos al bridge"
+        ]
+      },
+      {
+        "role": "r1",
+        "distro": "redes",
+        "redes": [
+          "trunk"
+        ],
+        "ips": {
+          "trunk": "10.16.10.1"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "sysctl_rw": true,
+        "preparar": "ip link set eth0 up\nsysctl -w net.ipv4.ip_forward=1 >/dev/null",
+        "runs": "Router · un solo cable (trunk) hacia el switch",
+        "look": [
+          "las interfaces del equipo y sus etiquetas",
+          "la tabla de rutas"
+        ]
+      },
+      {
+        "role": "pcA",
+        "distro": "redes",
+        "redes": [
+          "v10a"
+        ],
+        "ips": {
+          "v10a": "10.16.10.11"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip addr add 10.16.10.11/24 dev eth0\nip route add 10.16.0.0/16 via 10.16.10.1",
+        "runs": "Puesto de trabajo · VLAN 10",
+        "look": [
+          "la tabla de rutas",
+          "la conectividad con la otra VLAN"
+        ]
+      },
+      {
+        "role": "pcB",
+        "distro": "redes",
+        "redes": [
+          "v10b"
+        ],
+        "ips": {
+          "v10b": "10.16.10.12"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip addr add 10.16.10.12/24 dev eth0\nip route add 10.16.0.0/16 via 10.16.10.1",
+        "runs": "Puesto de trabajo · cambia de la VLAN 10 a la 20",
+        "look": [
+          "la dirección de la interfaz",
+          "la tabla de rutas",
+          "la respuesta del ping"
+        ]
+      },
+      {
+        "role": "pcC",
+        "distro": "redes",
+        "redes": [
+          "v20"
+        ],
+        "ips": {
+          "v20": "10.16.20.13"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip addr add 10.16.20.13/24 dev eth0\nip route add 10.16.0.0/16 via 10.16.20.1",
+        "runs": "Puesto de trabajo · VLAN 20",
+        "look": [
+          "la tabla de rutas",
+          "la conectividad con la otra VLAN"
+        ]
+      }
+    ],
+    "enlaces": [
+      {
+        "from": "pcA",
+        "to": "sw",
+        "via": "ethernet · acceso VLAN 10"
+      },
+      {
+        "from": "pcB",
+        "to": "sw",
+        "via": "ethernet · acceso VLAN 10"
+      },
+      {
+        "from": "pcC",
+        "to": "sw",
+        "via": "ethernet · acceso VLAN 20"
+      },
+      {
+        "from": "r1",
+        "to": "sw",
+        "via": "ethernet · trunk 802.1Q"
+      }
+    ],
+    "comprobar": [
+      {
+        "node": "pcA",
+        "marca": "node:pcA",
+        "script": "comprueba \"pcA se comunica con pcC, que está en la otra VLAN, pasando por r1\" ping -c1 -W2 10.16.20.13\ncomprueba \"pcA se comunica con pcB después de mudarlo a la VLAN 20\" ping -c1 -W2 10.16.20.12"
+      },
+      {
+        "node": "r1",
+        "marca": "node:r1",
+        "script": "comprueba \"r1 tiene la puerta de enlace de la VLAN 10 en una interfaz etiquetada 802.1Q\" bash -c 'd=$(ip -4 -o addr show | awk \"/inet 10.16.10.1\\\\//{print \\$2; exit}\"); [ -n \"$d\" ] && ip -d link show dev \"$d\" | grep -q \"802.1Q id 10\"'\ncomprueba \"r1 tiene la puerta de enlace de la VLAN 20 en otra interfaz etiquetada 802.1Q\" bash -c 'd=$(ip -4 -o addr show | awk \"/inet 10.16.20.1\\\\//{print \\$2; exit}\"); [ -n \"$d\" ] && ip -d link show dev \"$d\" | grep -q \"802.1Q id 20\"'"
+      },
+      {
+        "node": "pcB",
+        "marca": "node:pcB",
+        "script": "comprueba \"pcB tiene su dirección en la red de la VLAN 20\" bash -c 'ip -4 -o addr show dev eth0 | grep -q \"inet 10.16.20.12/24\"'\ncomprueba \"pcB y pcC se ven dentro de la VLAN 20 sin pasar por el router\" bash -c 'ping -c1 -W2 -t 1 10.16.20.13'\ncomprueba \"pcB alcanza a pcA, en la VLAN 10, a través del router\" ping -c1 -W2 10.16.10.11"
+      },
+      {
+        "node": "sw",
+        "marca": "node:sw",
+        "script": "comprueba \"el puerto de pcB en el switch ya lleva la VLAN 20 y sin etiqueta (acceso)\" bash -c 'bridge vlan show dev eth1 | grep -qE \"^eth1[[:space:]]+20[[:space:]]+PVID\"'"
       }
     ]
   }

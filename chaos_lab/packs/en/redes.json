@@ -255,5 +255,417 @@
       "ethernet corp",
       "ethernet management"
     ]
+  },
+  "red-dnsmasq": {
+    "title": "DHCP and DNS for a small network with dnsmasq",
+    "briefing": "The `lan` network (10.13.1.0/24) has been left without DHCP and DNS. On `srv` (10.13.1.1) you must bring up a single service that does both: hand out addresses from the range `10.13.1.100`-`10.13.1.150` (/24 mask, one-hour lease) advertising `srv` itself as both gateway and DNS server, and resolve the name `srv.lab.local` to `10.13.1.1`. Workstation `pc1` must always receive the address `10.13.1.20` (reservation by its MAC); `pc2` will receive any address from the range. Both workstations boot without an address: request one with Debian's DHCP client. Open the terminal on `srv`; `pc1` and `pc2` are the two workstations on the network.",
+    "blind_alert": "REQUEST [DHCP] · Provide DHCP and DNS to a small network with a single service.",
+    "hints": [
+      "One program does both jobs: DHCP and DNS server. Before starting it, check that the configuration is valid and that it listens only on the lan interface.",
+      "`dnsmasq --test` validates the configuration file. You need the directives `interface=`, `bind-interfaces`, `dhcp-range=`, `dhcp-option=option:router`, `dhcp-option=option:dns-server`, and `dhcp-host=` for the reservation (the MAC of `pc1` is checked on `pc1` with `ip link show eth0`). Debian's DHCP client is `dhclient -v eth0`.",
+      "On `srv`'s `/etc/dnsmasq.conf`: `interface=eth0`, `bind-interfaces`, `domain=lab.local`, `expand-hosts`, `no-hosts`, `dhcp-range=10.13.1.100,10.13.1.150,255.255.255.0,1h`, `dhcp-option=option:router,10.13.1.1`, `dhcp-option=option:dns-server,10.13.1.1`, `dhcp-host=<MAC de pc1>,10.13.1.20`, and `address=/srv.lab.local/10.13.1.1`. Then, `dnsmasq` on `srv` and `dhclient -1 eth0` on `pc1` and on `pc2`."
+    ],
+    "solution_summary": "dnsmasq does DHCP and DNS with a single process and a single configuration file: `dhcp-range` defines the range and lease duration; `dhcp-option` hands out the gateway and DNS server (DHCP options 3 and 6); `dhcp-host` reserves an address for a specific MAC, the only thing that identifies the client before it has an IP; and `address=` answers for a fixed name without setting up a zone. `no-hosts` prevents dnsmasq from reading the container's `/etc/hosts`, where the engine puts addresses that are not on the lan. The client receives an address, default route, and DNS in a single exchange.",
+    "checks": {
+      "srv tiene en marcha el servicio DHCP y DNS": "srv has the DHCP and DNS service running",
+      "srv conserva la dirección de la lan": "srv keeps its lan address",
+      "srv ha apuntado la concesión de la dirección reservada": "srv has recorded the lease for the reserved address",
+      "pc1 ha recibido una dirección de la lan por DHCP": "pc1 has received a lan address via DHCP",
+      "pc1 sale por srv como puerta de enlace": "pc1 goes out through srv as gateway",
+      "pc1 ha recibido la dirección que le estaba reservada": "pc1 has received the address reserved for it",
+      "el DNS de srv resuelve el nombre del servidor para el puesto": "srv's DNS resolves the server name for the workstation",
+      "pc2 ha recibido una dirección del rango por DHCP": "pc2 has received an address from the range via DHCP"
+    },
+    "nodes": {
+      "srv": {
+        "runs": "DHCP and DNS server (dnsmasq) · lan",
+        "look": [
+          "the process listening on ports 53 and 67",
+          "the lease file",
+          "the service configuration"
+        ]
+      },
+      "pc1": {
+        "runs": "Workstation · requests an IP via DHCP",
+        "look": [
+          "the address and route it has received",
+          "the DHCP client configuration"
+        ]
+      },
+      "pc2": {
+        "runs": "Second workstation · requests an IP via DHCP",
+        "look": [
+          "the address and route it has received",
+          "the DHCP client configuration"
+        ]
+      }
+    },
+    "links": [
+      "ethernet lan",
+      "ethernet lan"
+    ]
+  },
+  "red-dhcp-relay": {
+    "title": "DHCP for two networks through a relay",
+    "briefing": "Server `srv` (10.17.1.1) must provide DHCP service to two networks: its own, `lan` (10.17.1.0/24), and the remote `remota` (10.17.2.0/24). On each it hands out addresses from the range `.100`-`.150` with a ten-minute lease; on `lan` the gateway is `r1` on its lan side (10.17.1.254), and on `remota` it is `r1` on that other side (10.17.2.1). `pc1`, on the lan, must always receive `10.17.1.20` (reservation by its MAC). DHCP broadcast does not cross a router: on `r1` you must bring up the relay that carries requests from the remote network to the server. `pc1` and `pc2` boot without an address: request one with the DHCP client. Open the terminal on `srv`; `r1` joins the two networks, and `pc1`/`pc2` are the clients, one on each network.",
+    "blind_alert": "REQUEST [DHCP] · Provide DHCP service to a remote network without moving the server there.",
+    "hints": [
+      "The server must declare both subnets: if it does not know the network the request comes from, it cannot give it an address. And clients on the remote network cannot see the server: their broadcast Discover dies at the router.",
+      "On `srv`, `/etc/dhcp/dhcpd.conf` with two `subnet` blocks (each with its `range` and `option routers`) and one `host` block for the reservation; validate with `dhcpd -t -cf /etc/dhcp/dhcpd.conf` and start it with `dhcpd -4 eth0`. On `r1`, the relay from the `isc-dhcp-relay` package is `dhcrelay -i <interfaz> -i <interfaz> <ip del servidor>`. Clients request an IP with `dhclient -1 -v eth0`.",
+      "srv: `subnet 10.17.1.0 netmask 255.255.255.0 { range 10.17.1.100 10.17.1.150; option routers 10.17.1.254; }`, `subnet 10.17.2.0 netmask 255.255.255.0 { range 10.17.2.100 10.17.2.150; option routers 10.17.2.1; }`, and `host pc1 { hardware ethernet <MAC de pc1>; fixed-address 10.17.1.20; }`; start: `dhcpd -4 eth0`. On r1: `dhcrelay -i eth0 -i eth1 10.17.1.1`. Then, `dhclient -1 eth0` on pc1 and on pc2."
+    ],
+    "solution_summary": "dhcpd chooses the subnet from which to assign the address based on the interface on which it receives the request or, if it comes from a relay, based on the `giaddr` field. `dhcrelay` listens for Discover messages on the network where the server is not located and sends them by unicast with its IP in `giaddr`, so dhcpd knows it must assign an address from the remote network; the reply returns along the same path. The MAC reservation always gives the same client the same address, and each subnet hands out its own gateway with the `routers` option.",
+    "checks": {
+      "srv tiene en marcha el servidor DHCP": "srv has the DHCP server running",
+      "srv ha apuntado la concesión del cliente de la red remota": "srv has recorded the lease for the remote-network client",
+      "r1 tiene en marcha el relay de DHCP": "r1 has the DHCP relay running",
+      "pc1 ha recibido una dirección de su red por DHCP": "pc1 has received an address from its network via DHCP",
+      "pc1 ha recibido la dirección que tiene reservada": "pc1 has received the address reserved for it",
+      "pc1 sale por la puerta de enlace de su red": "pc1 goes out through its network's gateway",
+      "pc2 ha recibido una dirección de la red remota a través del relay": "pc2 has received an address from the remote network through the relay",
+      "pc2 sale por la puerta de enlace de su propia red": "pc2 goes out through its own network's gateway"
+    },
+    "nodes": {
+      "srv": {
+        "runs": "DHCP server (ISC dhcpd) · lan",
+        "look": [
+          "the declared subnets and leases",
+          "the DHCP service status"
+        ]
+      },
+      "r1": {
+        "runs": "Router and DHCP relay · joins lan and remota",
+        "look": [
+          "the process forwarding DHCP requests",
+          "the two interfaces and their addresses"
+        ]
+      },
+      "pc1": {
+        "runs": "Client · lan",
+        "look": [
+          "the address and route it has received",
+          "the DHCP client configuration"
+        ]
+      },
+      "pc2": {
+        "runs": "Client · remote network",
+        "look": [
+          "the address and route it has received",
+          "the DHCP client configuration"
+        ]
+      }
+    },
+    "links": [
+      "ethernet lan",
+      "ethernet lan",
+      "ethernet remota"
+    ]
+  },
+  "red-bind-dns": {
+    "title": "Custom zone and secondary with BIND",
+    "briefing": "The domain `lab.local` must exist on the `lan` network (10.18.1.0/24). `ns1` (10.18.1.1) hosts the primary server with the forward zone `lab.local` and its reverse zone; `ns2` (10.18.1.2) hosts a secondary that copies both zones. Records to publish: `ns1` and `ns2` with their addresses, `pc` → `10.18.1.10`, `www` → `10.18.1.1`, `mail` → `10.18.1.1` with an `MX` record of preference 10, and the alias `intranet` (CNAME) for `www`. The reverse zone must return the names of the three machines. Only `ns2` may take the entire zone: any other host is denied the transfer. BIND is installed and stopped, and there is no systemd: start it by hand. Open the terminal on `ns1`; `ns2` is the secondary and `pc` is the workstation that queries.",
+    "blind_alert": "REQUEST [DNS] · Publish a custom domain with a primary and a secondary.",
+    "hints": [
+      "Start with the primary: without a valid zone there is nothing to transfer. Check the files before starting (`named-checkconf`, `named-checkzone`) and do not forget the reverse zone: it is named after the network reversed plus `.in-addr.arpa`.",
+      "The primary declares the zones with `type primary`, `file`, and `allow-transfer` (only `ns2`'s address); the secondary with `type secondary` and `primaries`. Every zone change requires increasing the SOA serial. Start with `named -4 -u bind -L /tmp/named.log`; `rndc reload` rereads the zones and `rndc status` reports how it is doing.",
+      "`/etc/bind/db.lab.local`: SOA header (`@ IN SOA ns1.lab.local. admin.lab.local. ( <serial> 3600 600 86400 300 )`), the two `NS`, the `MX 10 mail.lab.local.`, the `A` records, and `intranet IN CNAME www`. `/etc/bind/db.10.18.1`: SOA, the two `NS`, and the `PTR` records for `.1`, `.2`, and `.10`. On `ns1`, `/etc/bind/named.conf.local` with `zone \"lab.local\" { type primary; file \"/etc/bind/db.lab.local\"; allow-transfer { 10.18.1.2; }; };` and another `zone \"1.18.10.in-addr.arpa\"` the same. On `ns2`: those two zones with `type secondary; primaries { 10.18.1.1; };` and the `file` inside `/var/cache/bind/`."
+    ],
+    "solution_summary": "BIND serves a zone from a file with its SOA (which carries the serial: the secondary only copies the zone if the primary's serial is higher) and its records. The reverse zone translates IP to name and is named with the network reversed. The secondary does not write the zone: it requests a full transfer (AXFR) from the primary, which hands it over only to the IP listed in `allow-transfer`, and from then on it also answers as authoritative. The `aa` flag in the response means the server that has the zone is answering, not a cache.",
+    "checks": {
+      "el primario resuelve el nombre del sitio web": "the primary resolves the website name",
+      "el primario resuelve el alias de la intranet": "the primary resolves the intranet alias",
+      "el dominio declara su servidor de correo": "the domain declares its mail server",
+      "el primario responde a la consulta inversa del puesto": "the primary answers the workstation's reverse query",
+      "el primario marca sus respuestas como autoritativas": "the primary marks its responses as authoritative",
+      "el primario no entrega la zona entera a un equipo que no es el secundario": "the primary does not transfer the entire zone to a host that is not the secondary",
+      "el secundario sirve la zona directa que ha copiado": "the secondary serves the forward zone it has copied",
+      "el secundario sirve la zona inversa que ha copiado": "the secondary serves the reverse zone it has copied"
+    },
+    "nodes": {
+      "ns1": {
+        "runs": "Primary DNS server · lan",
+        "look": [
+          "the zone configuration",
+          "the response to queries"
+        ]
+      },
+      "ns2": {
+        "runs": "Secondary DNS server · lan",
+        "look": [
+          "where it copies the zones from",
+          "the files left by the transfer"
+        ]
+      },
+      "pc": {
+        "runs": "Client workstation · dig, host, nslookup",
+        "look": [
+          "the responses from both servers",
+          "the response flags"
+        ]
+      }
+    },
+    "links": [
+      "ethernet lan",
+      "ethernet lan"
+    ]
+  },
+  "red-web-proxy": {
+    "title": "Two sites on Apache behind a reverse proxy",
+    "briefing": "The `lan` network (10.19.1.0/24) must serve two intranets from the same Apache and split the store between two backends. On `web1` (10.19.1.11), Apache with two name-based virtual hosts: `a.lab` serves `/var/www/a.lab` (its page says `sitio A`) and `b.lab` serves `/var/www/b.lab` (its page says `sitio B`). The `/privado/` directory of `a.lab` must ask for a username and password (user `ana`, password `clave`) and its page says `zona privada`. On `px` (10.19.1.20), nginx as a reverse proxy for `tienda.lab` that distributes requests between `web1` and `web2` (10.19.1.12, which already serves its page `soy web2`) in round robin. Workstation `pc` (10.19.1.100) already has the names in `/etc/hosts` and is used for testing. Open the terminal on `web1`; `px` is the proxy, `web2` the second backend, and `pc` the client.",
+    "blind_alert": "REQUEST [WEB] · Publish two intranets on one Apache and split the store with a reverse proxy.",
+    "hints": [
+      "Apache chooses the site by the name the client sends in the `Host` header, so two virtual hosts can share an IP and port. The reverse proxy is transparent to the client: it asks `px` for `tienda.lab`, and `px` decides which backend each request goes to.",
+      "On `web1`: `a2ensite`, `apachectl configtest`, `apachectl -S` to see which site answers each name, `htpasswd -bc` for the password file, and `apachectl start` (there is no systemd). On `px`: an `upstream` block with the two `server` entries and a `server { listen 80; server_name …; location / { proxy_pass …; } }`; validate with `nginx -t` and start with `nginx`.",
+      "web1: create `/var/www/a.lab/privado` and `/var/www/b.lab` with their pages; `/etc/apache2/sites-available/a.lab.conf` with `ServerName a.lab`, `DocumentRoot /var/www/a.lab`, and a `<Directory /var/www/a.lab/privado>` with `AuthType Basic`, `AuthUserFile /etc/apache2/.htpasswd`, and `Require valid-user`; another the same for `b.lab`; `htpasswd -bc /etc/apache2/.htpasswd ana clave`, `a2ensite a.lab b.lab`, `apachectl configtest && apachectl start`. On px, `/etc/nginx/conf.d/tienda.conf` with `upstream backends { server 10.19.1.11; server 10.19.1.12; }`, `location / { proxy_pass http://backends; proxy_set_header Host $host; }`; `nginx -t && nginx`."
+    ],
+    "solution_summary": "Apache distinguishes sites by the request's `Host` header (name-based virtual host): same port and different `DocumentRoot`. Basic authentication is handled with a file of users and encrypted passwords (`htpasswd`) and the `Require valid-user` directive inside the directory. In front, nginx distributes requests among the `server` entries in the `upstream` block in round robin; the client only knows `px`, and the backends see the proxy as the client (the workstation's real IP travels in `X-Forwarded-For`).",
+    "checks": {
+      "el primer sitio virtual sirve su página": "the first virtual host serves its page",
+      "el segundo sitio virtual sirve su página": "the second virtual host serves its page",
+      "la zona privada del primer sitio pide credenciales": "the first site's private area asks for credentials",
+      "con el usuario del directorio, la zona privada sirve su página": "with the directory's user, the private area serves its page",
+      "el proxy inverso reparte las peticiones entre los dos servidores": "the reverse proxy distributes requests between the two servers",
+      "el servidor de detrás ve al proxy como cliente, no al puesto": "the server behind sees the proxy as the client, not the workstation"
+    },
+    "nodes": {
+      "web1": {
+        "runs": "Web server (Apache) · lan",
+        "look": [
+          "the configured sites and which one answers by default",
+          "the access log"
+        ]
+      },
+      "web2": {
+        "runs": "Second backend (nginx) · already serves its page",
+        "look": [
+          "the page it serves"
+        ]
+      },
+      "px": {
+        "runs": "Reverse proxy and load balancer (nginx) · lan",
+        "look": [
+          "the proxy and load-balancing configuration",
+          "the syntax check before starting"
+        ]
+      },
+      "pc": {
+        "runs": "Client workstation · curl",
+        "look": [
+          "the responses for each name",
+          "the request status codes"
+        ]
+      }
+    },
+    "links": [
+      "ethernet lan",
+      "ethernet lan",
+      "ethernet lan"
+    ]
+  },
+  "red-samba-ftp": {
+    "title": "Share files over SMB and FTP",
+    "briefing": "The support team needs a file server for the classroom. On `srv` (10.20.1.1), configure Samba with two shares: `publico`, read-only and accessible as guest, and `equipo`, where only `ana` can write with her Samba password. Also configure vsftpd with anonymous access to `/srv/ftp`, local users jailed in their home, and passive mode between ports 40000 and 40010. User `ana` already exists on the system with password `clave`; her home is `/home/ana`. The contents are already created: `leeme.txt` in the public share and `info.txt` in the anonymous FTP. Work on `srv` as root and test from `pc` (10.20.1.10). The other node is the client.",
+    "blind_alert": "REQUEST [SERVICES] · Set up a file server with Samba and FTP for the classroom.",
+    "hints": [
+      "Samba and vsftpd are independent services: Samba uses its own passwords (`smbpasswd`) and vsftpd reuses system users. Check that each configuration has the shares and access options the task asks for, and start both daemons.",
+      "For Samba, `smb.conf` needs a `[global]` block with `map to guest = Bad User` and the shares `[publico]` and `[equipo]`. For vsftpd, the key options are `anonymous_enable`, `anon_root`, `local_enable`, `chroot_local_user`, `allow_writeable_chroot`, and the `pasv_min_port`/`pasv_max_port` range. Check Samba with `testparm -s` and that vsftpd listens on 21 with `ss -ltnp`.",
+      "Concrete commands: in `smb.conf`, `[publico]` with `path = /srv/samba/publico`, `guest ok = yes`, and `read only = yes`; `[equipo]` with `path = /srv/samba/equipo`, `valid users = ana`, and `read only = no`. Add `ana` to Samba with `smbpasswd -a ana` (password `clave`). Start `smbd -D`. In `/etc/vsftpd.conf` set `anonymous_enable=YES`, `anon_root=/srv/ftp`, `local_enable=YES`, `chroot_local_user=YES`, `allow_writeable_chroot=YES`, `pasv_min_port=40000`, and `pasv_max_port=40010`; create `/var/run/vsftpd/empty` and start `vsftpd /etc/vsftpd.conf &`."
+    ],
+    "solution_summary": "In Samba, shares are defined in `smb.conf`; `map to guest = Bad User` turns an unknown user into a guest, `guest ok` allows anonymous access, and `valid users` restricts `[equipo]` to `ana`. Samba does not use `/etc/shadow`: you must register `ana` with `smbpasswd` so she has an SMB password. In vsftpd, `chroot_local_user` changes the user's root to their home (that is why they do not see `/etc/passwd`), `anon_root` publishes `/srv/ftp` for the anonymous user, and the `pasv_*` range fixes the passive-mode data ports.",
+    "checks": {
+      "srv anuncia el recurso publico sin usuario": "srv advertises the publico share without a user",
+      "un invitado lee leeme.txt de publico": "a guest reads leeme.txt from publico",
+      "un invitado no puede escribir en publico": "a guest cannot write to publico",
+      "ana entra en equipo con su contraseña de Samba": "ana logs into equipo with her Samba password",
+      "un invitado no entra en equipo": "a guest cannot log into equipo",
+      "FTP anónimo descarga info.txt": "anonymous FTP downloads info.txt",
+      "ana entra por FTP y está encerrada en su home (no ve el resto del sistema)": "ana logs in over FTP and is jailed in her home (she cannot see the rest of the system)",
+      "el modo pasivo abre un puerto entre 40000 y 40010": "passive mode opens a port between 40000 and 40010"
+    },
+    "nodes": {
+      "srv": {
+        "runs": "File server · Samba and vsftpd",
+        "look": [
+          "the Samba and vsftpd configuration",
+          "the listening sockets",
+          "the permissions on the shared directories"
+        ]
+      },
+      "pc": {
+        "runs": "Workstation · SMB and FTP client",
+        "look": [
+          "the response from srv's services",
+          "access errors"
+        ]
+      }
+    },
+    "links": [
+      "ethernet lan"
+    ]
+  },
+  "red-correo": {
+    "title": "Two mail domains with Postfix and Dovecot",
+    "briefing": "Set up mail for two domains on a single LAN: `mx1` (10.21.1.1) manages `uno.lab`, and `mx2` (10.21.1.2) manages `dos.lab`. Configure Postfix on both so they deliver local mail and pass mail for the other domain without DNS, using a transport map. On `mx1`, configure Dovecot so `ana` can read her mailbox over IMAP with password `clave`, and a Sieve filter for `marta` that moves messages whose subject contains `factura` to the `Facturas` folder. The users already exist: `ana` and `marta` on `mx1`, `luis` on `mx2`; all with password `clave`. The mailboxes are Maildir in each user's home. Work as root on all three nodes: `mx1`, `mx2`, and `pc` (10.21.1.10), which acts as the mail client.",
+    "blind_alert": "REQUEST [MAIL] · Set up two mail domains with Postfix, Dovecot, and a Sieve filter.",
+    "hints": [
+      "Postfix needs to know who is local (`mydestination`), how to deliver to Maildir (`home_mailbox`), and which server to send mail for the other domain to (`transport_maps`). Dovecot needs to read that same Maildir and offer IMAP. Sieve runs at delivery time, so Postfix must pass the message through Dovecot's LDA.",
+      "In Postfix, `postconf -e` changes parameters; the transport map is compiled with `postmap`. For Dovecot, check `mail_driver`, `mail_path`, and `mail_inbox_path` (Dovecot 2.4). The Sieve plugin is loaded in `protocol lda`, and `marta`'s script is validated with `sievec`.",
+      "Commands: on `mx1`, `postconf -e \"myhostname = mx1.uno.lab\"`, `mydomain = uno.lab`, `mydestination = $myhostname, $mydomain, localhost`, `home_mailbox = Maildir/`, `maillog_file = /var/log/mail.log`, `mynetworks = 127.0.0.0/8 10.21.1.0/24`. Create `/etc/postfix/transport` with `dos.lab smtp:[10.21.1.2]`, run `postmap /etc/postfix/transport`, and `postconf -e \"transport_maps = hash:/etc/postfix/transport\"`. Do the symmetric thing on `mx2` with `uno.lab smtp:[10.21.1.1]`. On `mx1`, write `/etc/dovecot/conf.d/99-lab.conf` with `mail_driver = maildir`, `mail_path = ~/Maildir`, `mail_inbox_path = ~/Maildir`, `auth_allow_cleartext = yes`, and `ssl = no`; set `mailbox_command = /usr/lib/dovecot/dovecot-lda -f \"$SENDER\" -a \"$RECIPIENT\"` and start `postfix start` and `dovecot`. For Sieve, create `/home/marta/.dovecot.sieve` with `require [\"fileinto\", \"mailbox\"]; if header :contains \"subject\" \"factura\" { fileinto :create \"Facturas\"; }` and make sure the `sieve` plugin is in `protocol lda`."
+    ],
+    "solution_summary": "Each Postfix must declare its domain in `mydestination` to accept local mail and deliver it to the user's Maildir. Since there is no DNS, `transport_maps` says which IP to deliver mail for the other domain to. Dovecot reads the same Maildir (`mail_path` and `mail_inbox_path`) and publishes IMAP. For Sieve to be applied, Postfix does not write the mailbox directly: it runs `dovecot-lda`, which loads the `sieve` plugin and executes `marta`'s script; `fileinto :create` creates the `Facturas` folder on the fly.",
+    "checks": {
+      "mx1 entrega en local el correo para ana": "mx1 delivers mail for ana locally",
+      "el correo con «factura» para marta acaba en la carpeta Facturas": "mail with “factura” for marta ends up in the Facturas folder",
+      "otro correo para marta se queda en INBOX": "other mail for marta stays in INBOX",
+      "el script Sieve de marta existe y compila": "marta's Sieve script exists and compiles",
+      "el correo entre dominios llega al buzón de luis en mx2": "cross-domain mail reaches luis's mailbox on mx2",
+      "por IMAP, ana entra en mx1 y ve su INBOX": "over IMAP, ana logs into mx1 and sees her INBOX"
+    },
+    "nodes": {
+      "mx1": {
+        "runs": "Mail server · uno.lab domain, Postfix and Dovecot",
+        "look": [
+          "the Postfix and Dovecot configuration",
+          "the delivery logs",
+          "each user's mailbox"
+        ]
+      },
+      "mx2": {
+        "runs": "Mail server · dos.lab domain, Postfix only",
+        "look": [
+          "the Postfix configuration",
+          "the delivery logs",
+          "luis's mailbox"
+        ]
+      },
+      "pc": {
+        "runs": "Mail client · swaks and curl IMAP",
+        "look": [
+          "the SMTP conversation",
+          "the IMAP response"
+        ]
+      }
+    },
+    "links": [
+      "ethernet lan",
+      "ethernet lan",
+      "ethernet lan"
+    ]
+  },
+  "red-ssh-vpn": {
+    "title": "SSH bastion, fail2ban, and VPN to the internal network",
+    "briefing": "The internal network (10.22.2.0/24) sits behind `bastion` (10.22.1.1 on `fuera` and 10.22.2.1 on `interna`), which does not forward traffic from `fuera` to `interna`. `pc` (10.22.1.10) needs to administer `interno` (10.22.2.10) without opening the firewall. Configure SSH key access from `pc` to `bastion` and, jumping through it, to `interno`; leave an `interno` alias in `~/.ssh/config` that uses `ProxyJump bastion`. Configure fail2ban on `bastion` to ban for 10 minutes anyone who fails 3 SSH passwords, reading `/var/log/auth.log`. Also set up an OpenVPN VPN between `pc` and `bastion` on network 10.22.9.0/24, with the server at 10.22.9.1 and the client at 10.22.9.2, and have the server push the route to the internal network. User `ana` exists on all three nodes with password `clave`. Work as root on `pc`, `bastion`, and `interno`; `pc` is the client and `interno` the server you need to reach.",
+    "blind_alert": "REQUEST [SECURITY] · SSH access through a bastion, fail2ban, and a VPN to the internal network.",
+    "hints": [
+      "SSH with keys avoids passwords: generate a pair on `pc`, copy the public key to `bastion`'s and `interno`'s `~ana/.ssh/authorized_keys` (the latter is reached with `-J`). fail2ban reads the sshd log and inserts a firewall rule; without `backend = polling` in a container it will not see `/var/log/auth.log`. OpenVPN needs a CA, a server certificate, a client certificate, and a `tun` interface.",
+      "For SSH, `ssh-keygen -t ed25519`, `ssh-copy-id`, and `~/.ssh/config` with `Host interno`, `HostName`, `User`, and `ProxyJump`. For fail2ban, `jail.local` with `[sshd]`, `backend = polling`, `logpath = /var/log/auth.log`, `maxretry = 3`, and `bantime = 10m`. For OpenVPN, `easy-rsa` creates the PKI; the server uses `server 10.22.9.0 255.255.255.0` and `push \"route 10.22.2.0 255.255.255.0\"`.",
+      "Commands: on `pc`, `ssh-keygen -t ed25519 -N \"\"`, `ssh-copy-id ana@10.22.1.1`, and `ssh-copy-id -o ProxyJump=ana@10.22.1.1 ana@10.22.2.10`. Write `/root/.ssh/config` with the blocks `Host bastion` (HostName 10.22.1.1, User ana) and `Host interno` (HostName 10.22.2.10, User ana, ProxyJump bastion). On `bastion`, create `/etc/fail2ban/jail.local` with `[sshd]`, `enabled = true`, `backend = polling`, `logpath = /var/log/auth.log`, `maxretry = 3`, `bantime = 10m`, and `banaction = nftables-multiport`; start `fail2ban-client start`. For OpenVPN, on `bastion`: `make-cadir /root/ca`, `cd /root/ca`, `./easyrsa init-pki`, `./easyrsa build-ca nopass`, `./easyrsa build-server-full servidor nopass`, `./easyrsa build-client-full cliente nopass`; copy `ca.crt`, `servidor.crt`, and `servidor.key` to `/etc/openvpn/server/`, write `server.conf` with `dev tun`, `proto udp`, `server 10.22.9.0 255.255.255.0`, `push \"route 10.22.2.0 255.255.255.0\"`, and the certificates; start `openvpn --config /etc/openvpn/server/server.conf --daemon`. On `pc`, create `cliente.ovpn` with `<ca>`, `<cert>`, and `<key>` and start `openvpn --config cliente.ovpn --daemon`."
+    ],
+    "solution_summary": "The SSH key is installed in `bastion`'s and `interno`'s `authorized_keys`; `ProxyJump` opens an SSH connection to the bastion and, inside it, another one to interno, end to end. fail2ban reads `/var/log/auth.log` with `backend = polling` (in a container there is no journal), counts failures per IP, and applies an nftables rule for `bantime`. OpenVPN uses its own PKI: the CA signs the server and client certificates; the server creates `tun0`, assigns 10.22.9.1, and pushes the route to the internal network. `bastion`'s firewall lets through only what enters via `tun0` toward `eth1` and already established connections.",
+    "checks": {
+      "entra en bastion como ana con clave, sin contraseña": "logs into bastion as ana with a key, without a password",
+      "salta por bastion hasta interno con clave (ProxyJump)": "jumps through bastion to interno with a key (ProxyJump)",
+      "~/.ssh/config permite «ssh interno»": "~/.ssh/config allows “ssh interno”",
+      "cuatro contraseñas malas banean a pc en bastion": "four bad passwords get pc banned on bastion",
+      "el servidor OpenVPN tiene su extremo del túnel en 10.22.9.1": "the OpenVPN server has its tunnel endpoint at 10.22.9.1",
+      "el cliente OpenVPN tiene su extremo del túnel en 10.22.9.2": "the OpenVPN client has its tunnel endpoint at 10.22.9.2",
+      "la red interna se alcanza por el túnel y hay ping a interno": "the internal network is reachable through the tunnel and interno can be pinged",
+      "ssh directo a interno por el túnel, sin saltar por bastion, con clave": "direct SSH to interno over the tunnel, without jumping through bastion, using a key"
+    },
+    "nodes": {
+      "pc": {
+        "runs": "Client · SSH and OpenVPN",
+        "look": [
+          "the SSH keys and configuration",
+          "the tunnel interface",
+          "the routing table"
+        ]
+      },
+      "bastion": {
+        "runs": "Bastion · sshd, firewall, and OpenVPN server",
+        "look": [
+          "the sshd and fail2ban configuration",
+          "the nftables rules",
+          "the tun0 interface and certificates"
+        ]
+      },
+      "interno": {
+        "runs": "Internal server · sshd and a local-only web server",
+        "look": [
+          "the sshd configuration",
+          "the routing table",
+          "the listening sockets"
+        ]
+      }
+    },
+    "links": [
+      "ethernet fuera",
+      "ethernet interna"
+    ]
+  },
+  "red-vlan-trunk": {
+    "title": "Router-on-a-stick: two VLANs, one trunk, and a workstation that moves",
+    "briefing": "Switch `sw` is a Linux bridge with VLAN filtering: four ports split across two VLANs. `pcA` and `pcB` are on VLAN 10 (10.16.10.0/24), and `pcC` is on VLAN 20 (10.16.20.0/24). The switch ports are `eth0` → `pcA`, `eth1` → `pcB`, `eth2` → `pcC`, and `eth3` → the trunk toward `r1`, which carries only 802.1Q-tagged frames for the two VLANs. On `r1` that cable is `eth0` and has no VLAN configuration; packet forwarding is already enabled. The three workstations already have their address and route, and the gateway for each VLAN is the `.1` of its network: 10.16.10.1 and 10.16.20.1, both on `r1`. The task is, first, to make the two VLANs see each other through `r1`; then, move `pcB` to VLAN 20 with address 10.16.20.12/24 and its route via 10.16.20.1, so that it still sees `pcA` and shares a VLAN with `pcC`. Each node has its own root terminal: `sw` for the switch, `r1` for the router, and each `pc` for its workstation.",
+    "blind_alert": "REQUEST [NETWORK] · Two VLANs on a switch and a single cable to the router: you must give them a way out and move a workstation between VLANs.",
+    "hints": [
+      "Each VLAN is a separate broadcast domain: hosts see each other inside it, and traffic between VLANs only passes through a router. No untagged frame goes down the cable to `r1`, so ask yourself how a router with a single NIC can be on two VLANs at once. Moving `pcB` touches two places at once, the switch and the workstation itself: if one of the two does not notice, it will not work.",
+      "On `r1`, `ip link add link eth0 name … type vlan id …` creates a virtual interface per VLAN, `ip -d link show` shows its tag, and `ip -4 addr show` its addresses. On `sw`, `bridge vlan show` lists each port's VLAN, and `bridge vlan del/add … vid … pvid untagged` turns a port into an access port for another VLAN. On `pcB`, `ip addr del/add` and `ip route`. To distinguish “same VLAN” from “passes through the router,” look at the ping TTL (`ping -t 1`).",
+      "On `r1`: `ip link add link eth0 name eth0.10 type vlan id 10`, `ip link add link eth0 name eth0.20 type vlan id 20`, `ip addr add 10.16.10.1/24 dev eth0.10`, `ip addr add 10.16.20.1/24 dev eth0.20`, `ip link set eth0.10 up`, and `ip link set eth0.20 up`. On `sw`: `bridge vlan del dev eth1 vid 10` and `bridge vlan add dev eth1 vid 20 pvid untagged`. On `pcB`: `ip addr del 10.16.10.12/24 dev eth0`, `ip addr add 10.16.20.12/24 dev eth0`, and `ip route replace 10.16.0.0/16 via 10.16.20.1`."
+    ],
+    "solution_summary": "The trunk between `sw` and `r1` carries only tagged frames: for the router to participate in each VLAN it needs a virtual interface per VLAN (`ip link add … type vlan`), with the gateway IP and brought up. The kernel delivers to each subinterface the frames carrying its tag and discards the rest, so the router ends up “connected” to both VLANs over a single cable (router-on-a-stick). With `ip_forward` enabled it routes between the two subinterfaces just as it would between two NICs. Moving `pcB` is two coordinated changes: on the switch, the access port moves to VLAN 20 (`pvid` assigns that VLAN to untagged ingress and `untagged` strips the tag on egress); on the workstation, the address and route for the new network. If only one side is changed, pcB is left without neighbors.",
+    "checks": {
+      "pcA se comunica con pcC, que está en la otra VLAN, pasando por r1": "pcA communicates with pcC, which is on the other VLAN, through r1",
+      "pcA se comunica con pcB después de mudarlo a la VLAN 20": "pcA communicates with pcB after moving it to VLAN 20",
+      "r1 tiene la puerta de enlace de la VLAN 10 en una interfaz etiquetada 802.1Q": "r1 has the VLAN 10 gateway on an 802.1Q-tagged interface",
+      "r1 tiene la puerta de enlace de la VLAN 20 en otra interfaz etiquetada 802.1Q": "r1 has the VLAN 20 gateway on another 802.1Q-tagged interface",
+      "pcB tiene su dirección en la red de la VLAN 20": "pcB has its address on the VLAN 20 network",
+      "pcB y pcC se ven dentro de la VLAN 20 sin pasar por el router": "pcB and pcC see each other inside VLAN 20 without going through the router",
+      "pcB alcanza a pcA, en la VLAN 10, a través del router": "pcB reaches pcA, on VLAN 10, through the router",
+      "el puerto de pcB en el switch ya lleva la VLAN 20 y sin etiqueta (acceso)": "pcB's port on the switch already carries VLAN 20 untagged (access)"
+    },
+    "nodes": {
+      "sw": {
+        "runs": "Switch · Linux bridge with VLAN filtering, two access ports, and a trunk",
+        "look": [
+          "the VLAN table for each bridge port",
+          "which ports are attached to the bridge"
+        ]
+      },
+      "r1": {
+        "runs": "Router · a single cable (trunk) to the switch",
+        "look": [
+          "the host's interfaces and their tags",
+          "the routing table"
+        ]
+      },
+      "pcA": {
+        "runs": "Workstation · VLAN 10",
+        "look": [
+          "the routing table",
+          "connectivity with the other VLAN"
+        ]
+      },
+      "pcB": {
+        "runs": "Workstation · moves from VLAN 10 to 20",
+        "look": [
+          "the interface address",
+          "the routing table",
+          "the ping response"
+        ]
+      },
+      "pcC": {
+        "runs": "Workstation · VLAN 20",
+        "look": [
+          "the routing table",
+          "connectivity with the other VLAN"
+        ]
+      }
+    },
+    "links": [
+      "ethernet · VLAN 10 access",
+      "ethernet · VLAN 10 access",
+      "ethernet · VLAN 20 access",
+      "ethernet · 802.1Q trunk"
+    ]
   }
 }
