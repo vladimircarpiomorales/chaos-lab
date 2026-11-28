@@ -1,13 +1,12 @@
 """i18n: traducciones inglesas de los escenarios (paso al catálogo y a la vista activa SIN spoilers) y diccionarios de la interfaz."""
+import importlib.util
 import json
 import re
 import sys
 import types
 from pathlib import Path
 
-try:
-    import fastapi  # noqa: F401
-except ImportError:  # entorno sin FastAPI: basta un sustituto
+if importlib.util.find_spec("fastapi") is None:  # entorno sin FastAPI: basta un sustituto
     _fake = types.ModuleType("fastapi")
     _fake.WebSocket = _fake.WebSocketDisconnect = object
     sys.modules["fastapi"] = _fake

@@ -50,10 +50,8 @@ async def stream_container_pty(
 ) -> None:
     await websocket.accept()
 
-    container = node_info["container"]
     role = node_info["role"]
     shell = node_info.get("shell", "/bin/sh")
-    user = node_info.get("default_user", "root")
 
     master_fd, slave_fd = pty.openpty()
     _set_winsize(master_fd, 28, 110)
@@ -101,12 +99,12 @@ async def stream_container_pty(
             else:
                 out_queue.put_nowait(data)
         except BlockingIOError:
-            pass
+            pass  # sin datos aún en el PTY no bloqueante: se reintenta en el siguiente aviso
         except OSError:
             try:
                 loop.remove_reader(master_fd)
             except Exception:
-                pass
+                pass  # el lector ya estaba quitado
             out_queue.put_nowait(None)
 
     loop.add_reader(master_fd, _on_master_readable)
@@ -168,7 +166,7 @@ async def stream_container_pty(
                     if proc.poll() is None:
                         os.killpg(os.getpgid(proc.pid), signal.SIGWINCH)
                 except Exception:
-                    pass
+                    pass  # el proceso pudo terminar entre poll() y killpg: no pasa nada
 
     sender_task = asyncio.create_task(_pty_to_ws())
     receiver_task = asyncio.create_task(_ws_to_pty())
@@ -181,16 +179,16 @@ async def stream_container_pty(
         for task in pending:
             task.cancel()
     except WebSocketDisconnect:
-        pass
+        pass  # el navegador cerró la terminal: se limpia en finally
     finally:
         try:
             loop.remove_reader(master_fd)
         except Exception:
-            pass
+            pass  # el lector ya estaba quitado
         try:
             os.close(master_fd)
         except OSError:
-            pass
+            pass  # el descriptor ya estaba cerrado
         if proc.poll() is None:
             try:
                 os.killpg(os.getpgid(proc.pid), signal.SIGTERM)

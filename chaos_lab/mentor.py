@@ -204,7 +204,7 @@ def ask_socratic_mentor(active: dict[str, Any], user_question: str = "", lang: s
                     "advice": answer,
                 }
         except Exception:
-            pass
+            pass  # Ollama falló o no respondió: se usa el consejo heurístico de abajo
 
     # Fallback heurístico inteligente cuando Ollama está apagado
     tried_str = " ".join(t["cmd"] for t in transcript)

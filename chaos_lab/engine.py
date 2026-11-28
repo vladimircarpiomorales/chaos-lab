@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import datetime
 import json
-import os
+import logging
 import random
 import re
 import shlex
@@ -21,6 +21,8 @@ from typing import Any
 from .mentor import collect_timeline, en_check_labels
 from .scenarios import SCENARIO_CATALOG, SCENARIOS_BY_ID, instantiate_scenario
 from .runtime import RUNTIME
+
+logger = logging.getLogger(__name__)
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 STATE_FILE = BASE_DIR / "data" / "state.json"
@@ -89,8 +91,11 @@ def _run_cmd(args: list[str], timeout: int = 30, input_text: str | None = None) 
         return proc.returncode, out.strip()
     except subprocess.TimeoutExpired:
         return 124, f"Timeout ({timeout}s) ejecutando: {' '.join(args[:4])}"
+    except FileNotFoundError:
+        return 127, f"No se encontró el programa: {args[0]}"
     except Exception as exc:
-        return 1, str(exc)
+        logger.warning("Fallo ejecutando %s: %r", args[:4], exc)
+        return 1, f"Error ejecutando {args[0]} ({type(exc).__name__})"
 
 
 
@@ -328,7 +333,8 @@ def sanitize_progress(data: Any) -> dict[str, Any]:
             })
         total_xp = _int_ge0(data.get("total_xp", 0))
     except (ValueError, TypeError) as e:
-        raise ValueError(f"Progreso no válido: {e}") from None
+        logger.info("Progreso importado no válido: %r", e)
+        raise ValueError("Progreso no válido: estructura o valores incorrectos.") from None
     return {"solved": solved, "history": history, "total_xp": total_xp}
 
 

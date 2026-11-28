@@ -1,4 +1,5 @@
 """Pruebas del motor ampliado (pack LPIC): redes múltiples, tipo, workdir y check_script. Sin contenedores."""
+import importlib.util
 import json
 import sys
 import types
@@ -6,9 +7,7 @@ from pathlib import Path
 
 import pytest
 
-try:
-    import fastapi  # noqa: F401
-except ImportError:  # entorno sin FastAPI: basta un sustituto, solo probamos build_exec_cmd
+if importlib.util.find_spec("fastapi") is None:  # entorno sin FastAPI: basta un sustituto, solo probamos build_exec_cmd
     _fake = types.ModuleType("fastapi")
     _fake.WebSocket = _fake.WebSocketDisconnect = object
     sys.modules["fastapi"] = _fake
