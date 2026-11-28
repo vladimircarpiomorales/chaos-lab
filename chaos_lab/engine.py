@@ -53,9 +53,9 @@ IMAGE_CANDIDATES: dict[str, list[str]] = {
     "ldap-cli": [
         "localhost/chaos-ldap-cli:1",
     ],
-    # Pack de redes (images/redes): iproute2, nftables, nginx, FRR parado…
+    # Pack de redes (images/redes, versión en images/redes/VERSION): iproute2, nftables, FRR y servicios parados…
     "redes": [
-        "localhost/chaos-redes:1",
+        "localhost/chaos-redes:2",
         "docker.io/library/debian:trixie",
     ],
     "rocky": [

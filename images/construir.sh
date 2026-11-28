@@ -5,7 +5,8 @@
 # Si no existen, Chaos Lab usa las imágenes oficiales (sin nano/vim/ss/dig).
 set -euo pipefail
 DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
-VERSION=1
+# Versión de cada imagen: images/<nombre>/VERSION (si no existe, 1). Subirla obliga a reconstruir en arrancar.sh.
+ver() { cat "${DIR}/$1/VERSION" 2>/dev/null || echo 1; }
 # Motor de contenedores: CHAOS_RUNTIME=podman|docker, o el primero que haya (podman → docker)
 RT="${CHAOS_RUNTIME:-}"
 [ -z "$RT" ] && { command -v podman >/dev/null 2>&1 && RT=podman || RT=docker; }
@@ -17,8 +18,8 @@ construir_ldap() {
     "${DIR}/ldap-pki.sh" "${ctx}/pki"
     cp -r "${DIR}/ldap-srv" "${DIR}/ldap-cli" "$ctx/"
     for n in ldap-srv ldap-cli; do
-        echo "→ localhost/chaos-${n}:${VERSION}"
-        "$RT" build -f "${DIR}/${n}/Containerfile" -t "localhost/chaos-${n}:${VERSION}" "$ctx"
+        echo "→ localhost/chaos-${n}:$(ver "$n")"
+        "$RT" build -f "${DIR}/${n}/Containerfile" -t "localhost/chaos-${n}:$(ver "$n")" "$ctx"
     done
 }
 LDAP_HECHO=0
@@ -29,8 +30,8 @@ for nombre in "${@:-debian lpic-debian lpic-fedora rocky nginx redis ldap-srv re
                 [ "$LDAP_HECHO" = 1 ] || construir_ldap
                 LDAP_HECHO=1;;
             *)
-                echo "→ localhost/chaos-${n}:${VERSION}"
-                "$RT" build -f "${DIR}/${n}/Containerfile" -t "localhost/chaos-${n}:${VERSION}" "${DIR}/${n}";;
+                echo "→ localhost/chaos-${n}:$(ver "$n")"
+                "$RT" build -f "${DIR}/${n}/Containerfile" -t "localhost/chaos-${n}:$(ver "$n")" "${DIR}/${n}";;
         esac
     done
 done

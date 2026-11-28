@@ -67,7 +67,8 @@ if ! vivo; then
     fi
     # Primera vez: construir las imágenes propias (herramientas de serie, sin apt al desplegar). Necesita internet una vez.
     for img in debian rocky nginx redis lpic-debian lpic-fedora ldap-srv ldap-cli redes; do
-        if ! "$RT" image inspect "localhost/chaos-${img}:1" >/dev/null 2>&1; then
+        ver="$(cat "${RAIZ}/images/${img}/VERSION" 2>/dev/null || echo 1)"
+        if ! "$RT" image inspect "localhost/chaos-${img}:${ver}" >/dev/null 2>&1; then
             echo "🧱 Construyendo imagen chaos-${img} (solo la primera vez)..."
             "${RAIZ}/images/construir.sh" "$img" >> "$LOG_FILE" 2>&1 \
                 || echo "⚠ No se pudo construir chaos-${img}: se usará la imagen oficial (ver ${LOG_FILE})"

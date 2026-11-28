@@ -73,7 +73,7 @@ Los escenarios repetitivos (retos de práctica con el mismo molde) no se escribe
 
 ## Redes «manuales» (pack de redes, estilo containerlab)
 
-El pack `chaos_lab/packs/redes.json` (imagen `images/redes` → `localhost/chaos-redes:1`, `images/construir.sh redes`; trae iproute2, nftables, tcpdump, nmap, nginx y FRR parado) monta la red **a mano**: el motor no reparte IPs ni rutas, las pone el `preparar` de cada nodo con `ip addr add` / `ip route add`, como en containerlab. Formato del escenario (pack multinodo, ver `chaos_lab/packs/__init__.py`):
+El pack `chaos_lab/packs/redes.json` (imagen `images/redes` → `localhost/chaos-redes:2`, `images/construir.sh redes`; trae iproute2, nftables, tcpdump, nmap, nginx y FRR parado) monta la red **a mano**: el motor no reparte IPs ni rutas, las pone el `preparar` de cada nodo con `ip addr add` / `ip route add`, como en containerlab. Formato del escenario (pack multinodo, ver `chaos_lab/packs/__init__.py`):
 
 ```json
 {
