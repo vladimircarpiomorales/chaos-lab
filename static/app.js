@@ -662,20 +662,24 @@ function topoLayout(topo, dims) {
   const cols = [];
   const chunk = (arr, n) => { const o = []; for (let i = 0; i < arr.length; i += n) o.push(arr.slice(i, i + n)); return o; };
   if (netNames.length) {
-    // Cada red = su(s) columna(s) de máquinas; los routers (2+ redes) van en una columna entre cajas
+    // Cada red = su(s) columna(s) de máquinas; los routers (2+ redes) van en columnas entre cajas.
+    // Todo se ordena por profundidad de flujo (no por el orden de las redes en el escenario), y los
+    // routers a la misma profundidad comparten columna: así un triángulo de routers sale como triángulo.
     const isRouter = (r) => netsOf(r).length > 1;
-    const placed = new Set();
+    const items = [];   // {d, k, cols}
     netNames.forEach((n, i) => {
-      const own = nets[n].filter((r) => !isRouter(r) && !placed.has(r)).sort(byDepth);
-      own.forEach((r) => placed.add(r));
-      chunk(own, 3).forEach((c, k) => cols.push({ roles: c, extra: k === 0 && i > 0 ? 34 : 0 }));
+      const own = nets[n].filter((r) => !isRouter(r)).sort(byDepth);
+      if (own.length) items.push({ d: Math.min(...own.map((r) => depth[r])), k: i, cols: chunk(own, 3) });
       // Red solo con routers: columna con un hijo invisible para que su caja se dibuje igualmente
-      if (!own.length && dims.node["__net:" + n]) cols.push({ roles: ["__net:" + n], extra: i > 0 ? 34 : 0 });
-      const rs = roles.filter((r) => isRouter(r) && !placed.has(r) && netsOf(r)[0] === n);
-      if (rs.length) { rs.forEach((r) => placed.add(r)); cols.push({ roles: rs.sort(byDepth), extra: 34 }); }
+      else if (dims.node["__net:" + n]) items.push({ d: Math.max(...nets[n].map((r) => depth[r])) - 0.5, k: i, cols: [["__net:" + n]] });
     });
-    const rest = roles.filter((r) => !placed.has(r)).sort(byDepth);
-    if (rest.length) cols.push({ roles: rest, extra: 0 });
+    const byD = {};
+    roles.filter(isRouter).forEach((r) => { (byD[depth[r]] = byD[depth[r]] || []).push(r); });
+    Object.entries(byD).forEach(([d, rs]) => items.push({ d: Number(d), k: 1e3, cols: [rs.sort(byDepth)] }));
+    const rest = roles.filter((r) => !netsOf(r).length).sort(byDepth);
+    if (rest.length) items.push({ d: Infinity, k: 0, cols: [rest] });
+    items.sort((a, b) => (a.d - b.d) || (a.k - b.k));
+    items.forEach((it, i) => it.cols.forEach((c, k) => cols.push({ roles: c, extra: k === 0 && i > 0 ? 34 : 0 })));
   } else {
     const min = Math.min(...roles.map((r) => depth[r]));
     const groups = {};
@@ -731,9 +735,11 @@ function drawTopology(container, topo, opts = {}) {
       ? { w: Math.max(120, Math.min(190, Math.ceil(longest * 7.6 + 24))), h: 14 + lines * 16, runs }
       : { w: Math.max(150, Math.min(290, Math.ceil(longest * 6.4 + 30))), h: 16 + lines * 15, runs };
   });
-  // Redes sin ninguna máquina propia (solo routers): hijo invisible para que la caja exista
+  // Redes sin ninguna máquina propia (solo routers): hijo invisible para que la caja exista.
+  // Si ya hay un enlace entre dos de sus routers (tránsito punto a punto), la caja sobra: el enlace la nombra.
   const ghostNets = Object.entries(topo.networks || {}).filter(([, rs]) => {
     const mine = rs.filter((q) => roles.includes(q));
+    if (mine.length > 1 && links.some((l) => l.from !== l.to && mine.includes(l.from) && mine.includes(l.to))) return false;
     return mine.length && mine.every((q) => Object.values(topo.networks).filter((x) => x.includes(q)).length > 1);
   }).map(([n]) => n);
   ghostNets.forEach((n) => { dims.node["__net:" + n] = { w: 110, h: 30, runs: "" }; });
