@@ -260,7 +260,14 @@ async def api_progress_import(request: Request) -> JSONResponse:
         data = _json.loads(body)
         summary = engine.import_progress(data)
     except (ValueError, UnicodeDecodeError) as e:
-        msg = str(e) if str(e).startswith(("El fichero", "Progreso")) else "El fichero no es un JSON válido."
+        # Mensajes fijos: nunca se reenvía el texto de la excepción al navegador.
+        texto = str(e)
+        if texto.startswith("El fichero no es un progreso"):
+            msg = "El fichero no es un progreso de Chaos Lab."
+        elif texto.startswith("Progreso"):
+            msg = "Progreso no válido: estructura o valores incorrectos."
+        else:
+            msg = "El fichero no es un JSON válido."
         return JSONResponse({"ok": False, "error": msg}, status_code=400)
     return JSONResponse({"ok": True, **summary})
 
