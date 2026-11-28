@@ -809,7 +809,8 @@
       "LPIC-2"
     ],
     "objetivos_lpi": [
-      "210.1"
+      "210.1",
+      "207.1"
     ],
     "tags": [
       "dnsmasq",
@@ -908,12 +909,12 @@
       {
         "node": "pc1",
         "marca": "node:pc1",
-        "script": "comprueba \"pc1 ha recibido una dirección de la lan por DHCP\" bash -c 'ip -4 -o addr show dev eth0 | grep -q \"inet 10.13.1.\"'\ncomprueba \"pc1 sale por srv como puerta de enlace\" bash -c 'ip route show default | grep -q \"via 10.13.1.1 \"'\ncomprueba \"pc1 ha recibido la dirección que le estaba reservada\" bash -c 'ip -4 -o addr show dev eth0 | grep -q \"inet 10.13.1.20/\"'\ncomprueba \"el DNS de srv resuelve el nombre del servidor para el puesto\" bash -c '[ \"$(dig +short @10.13.1.1 srv.lab.local)\" = 10.13.1.1 ]'"
+        "script": "comprueba \"pc1 ha recibido una dirección de la lan por DHCP\" bash -c 'ip -4 -o addr show dev eth0 | grep -q \"inet 10.13.1.\" && grep -q \"dhcp-server-identifier 10.13.1.1;\" /var/lib/dhcp/dhclient*.leases'\ncomprueba \"pc1 sale por srv como puerta de enlace\" bash -c 'ip route show default | grep -q \"via 10.13.1.1 \"'\ncomprueba \"pc1 ha recibido la dirección que le estaba reservada\" bash -c 'ip -4 -o addr show dev eth0 | grep -q \"inet 10.13.1.20/\"'\ncomprueba \"el DNS de srv resuelve el nombre del servidor para el puesto\" bash -c '[ \"$(dig +short @10.13.1.1 srv.lab.local)\" = 10.13.1.1 ]'"
       },
       {
         "node": "pc2",
         "marca": "node:pc2",
-        "script": "comprueba \"pc2 ha recibido una dirección del rango por DHCP\" bash -c 'ip -4 -o addr show dev eth0 | grep -q \"inet 10.13.1.1[0-5][0-9]/\"'"
+        "script": "comprueba \"pc2 ha recibido una dirección del rango por DHCP\" bash -c 'ip -4 -o addr show dev eth0 | grep -qE \"inet 10\\.13\\.1\\.(1[0-4][0-9]|150)/\" && grep -q \"dhcp-server-identifier 10.13.1.1;\" /var/lib/dhcp/dhclient*.leases'"
       }
     ]
   },
@@ -1069,12 +1070,12 @@
       {
         "node": "pc1",
         "marca": "node:pc1",
-        "script": "comprueba \"pc1 ha recibido una dirección de su red por DHCP\" bash -c 'ip -4 -o addr show dev eth0 | grep -q \"inet 10.17.1.\"'\ncomprueba \"pc1 ha recibido la dirección que tiene reservada\" bash -c 'ip -4 -o addr show dev eth0 | grep -q \"inet 10.17.1.20/\"'\ncomprueba \"pc1 sale por la puerta de enlace de su red\" bash -c 'ip route show default | grep -q \"via 10.17.1.254 \"'"
+        "script": "comprueba \"pc1 ha recibido una dirección de su red por DHCP\" bash -c 'ip -4 -o addr show dev eth0 | grep -q \"inet 10.17.1.\" && grep -q \"dhcp-server-identifier 10.17.1.1;\" /var/lib/dhcp/dhclient*.leases'\ncomprueba \"pc1 ha recibido la dirección que tiene reservada\" bash -c 'ip -4 -o addr show dev eth0 | grep -q \"inet 10.17.1.20/\"'\ncomprueba \"pc1 sale por la puerta de enlace de su red\" bash -c 'ip route show default | grep -q \"via 10.17.1.254 \"'"
       },
       {
         "node": "pc2",
         "marca": "node:pc2",
-        "script": "comprueba \"pc2 ha recibido una dirección de la red remota a través del relay\" bash -c 'ip -4 -o addr show dev eth0 | grep -q \"inet 10.17.2.\"'\ncomprueba \"pc2 sale por la puerta de enlace de su propia red\" bash -c 'ip route show default | grep -q \"via 10.17.2.1 \"'"
+        "script": "comprueba \"pc2 ha recibido una dirección del rango de la red remota a través del relay\" bash -c 'ip -4 -o addr show dev eth0 | grep -qE \"inet 10\\.17\\.2\\.(1[0-4][0-9]|150)/\" && grep -q \"dhcp-server-identifier 10.17.1.1;\" /var/lib/dhcp/dhclient*.leases'\ncomprueba \"pc2 sale por la puerta de enlace de su propia red\" bash -c 'ip route show default | grep -q \"via 10.17.2.1 \"'"
       }
     ]
   },
@@ -1192,7 +1193,7 @@
       {
         "node": "pc",
         "marca": "node:pc",
-        "script": "comprueba \"el primario resuelve el nombre del sitio web\" bash -c '[ \"$(dig +short @10.18.1.1 www.lab.local)\" = 10.18.1.1 ]'\ncomprueba \"el primario resuelve el alias de la intranet\" bash -c '[ \"$(dig +short @10.18.1.1 intranet.lab.local | tail -1)\" = 10.18.1.1 ]'\ncomprueba \"el dominio declara su servidor de correo\" bash -c '[ \"$(dig +short @10.18.1.1 lab.local MX)\" = \"10 mail.lab.local.\" ]'\ncomprueba \"el primario responde a la consulta inversa del puesto\" bash -c '[ \"$(dig +short @10.18.1.1 -x 10.18.1.10)\" = \"pc.lab.local.\" ]'\ncomprueba \"el primario marca sus respuestas como autoritativas\" bash -c 'dig @10.18.1.1 lab.local SOA +noall +comments | grep -q \"flags:.* aa\"'\ncomprueba \"el primario no entrega la zona entera a un equipo que no es el secundario\" bash -c 'dig @10.18.1.1 lab.local AXFR +time=3 +tries=1 2>&1 | grep -qi \"transfer failed\"'"
+        "script": "comprueba \"el primario resuelve el nombre del sitio web\" bash -c '[ \"$(dig +short @10.18.1.1 www.lab.local)\" = 10.18.1.1 ]'\ncomprueba \"el primario resuelve los nombres de las máquinas y del correo\" bash -c '[ \"$(dig +short @10.18.1.1 ns1.lab.local)\" = 10.18.1.1 ] && [ \"$(dig +short @10.18.1.1 ns2.lab.local)\" = 10.18.1.2 ] && [ \"$(dig +short @10.18.1.1 pc.lab.local)\" = 10.18.1.10 ] && [ \"$(dig +short @10.18.1.1 mail.lab.local)\" = 10.18.1.1 ]'\ncomprueba \"el primario resuelve el alias de la intranet\" bash -c '[ \"$(dig +short @10.18.1.1 intranet.lab.local | tail -1)\" = 10.18.1.1 ]'\ncomprueba \"el dominio declara su servidor de correo\" bash -c '[ \"$(dig +short @10.18.1.1 lab.local MX)\" = \"10 mail.lab.local.\" ]'\ncomprueba \"el primario responde a la consulta inversa de las tres máquinas\" bash -c '[ \"$(dig +short @10.18.1.1 -x 10.18.1.10)\" = \"pc.lab.local.\" ] && [ \"$(dig +short @10.18.1.1 -x 10.18.1.1)\" = \"ns1.lab.local.\" ] && [ \"$(dig +short @10.18.1.1 -x 10.18.1.2)\" = \"ns2.lab.local.\" ]'\ncomprueba \"el primario marca sus respuestas como autoritativas\" bash -c 'dig @10.18.1.1 lab.local SOA +noall +comments | grep -q \"flags:.* aa\"'\ncomprueba \"el primario no entrega la zona entera a un equipo que no es el secundario\" bash -c 'dig @10.18.1.1 lab.local AXFR +time=3 +tries=1 2>&1 | grep -qi \"transfer failed\"'"
       },
       {
         "node": "pc",
@@ -1337,6 +1338,10 @@
     ],
     "comprobar": [
       {
+        "node": "web1",
+        "script": "for f in /var/log/apache2/*.log; do : > \"$f\"; done\ntrue"
+      },
+      {
         "node": "pc",
         "marca": "node:pc",
         "script": "comprueba \"el primer sitio virtual sirve su página\" bash -c 'curl -s -m5 http://a.lab/ | grep -qx \"sitio A\"'\ncomprueba \"el segundo sitio virtual sirve su página\" bash -c 'curl -s -m5 http://b.lab/ | grep -qx \"sitio B\"'\ncomprueba \"la zona privada del primer sitio pide credenciales\" bash -c '[ \"$(curl -s -m5 -o /dev/null -w \"%{http_code}\" http://a.lab/privado/)\" = 401 ]'\ncomprueba \"con el usuario del directorio, la zona privada sirve su página\" bash -c 'curl -s -m5 -u ana:clave http://a.lab/privado/ | grep -qx \"zona privada\"'\ncomprueba \"el proxy inverso reparte las peticiones entre los dos servidores\" bash -c 'r=$(curl -s -m5 http://tienda.lab/ http://tienda.lab/ http://tienda.lab/); echo \"$r\" | grep -q \"soy web2\" && echo \"$r\" | grep -q -e \"soy web1\" -e \"sitio A\"'"
@@ -1438,7 +1443,7 @@
       {
         "node": "pc",
         "marca": "node:pc",
-        "script": "comprueba \"srv anuncia el recurso publico sin usuario\" bash -c 'smbclient -L //10.20.1.1 -N 2>/dev/null | grep -qw publico'\ncomprueba \"un invitado lee leeme.txt de publico\" bash -c 'd=$(mktemp -d); smbclient //10.20.1.1/publico -N -c \"get leeme.txt $d/l.txt\" >/dev/null 2>&1 && grep -qx \"hola a todos\" $d/l.txt; r=$?; rm -rf $d; exit $r'\ncomprueba \"un invitado no puede escribir en publico\" bash -c 'smbclient //10.20.1.1/publico -N -c \"put /etc/hostname x.txt\" 2>&1 | grep -q ACCESS_DENIED'\ncomprueba \"ana entra en equipo con su contraseña de Samba\" bash -c 'smbclient //10.20.1.1/equipo -U ana%clave -c \"ls\" >/dev/null 2>&1'\ncomprueba \"un invitado no entra en equipo\" bash -c 'smbclient //10.20.1.1/equipo -N -c \"ls\" 2>&1 | grep -q ACCESS_DENIED'\ncomprueba \"FTP anónimo descarga info.txt\" bash -c 'curl -s -m5 ftp://10.20.1.1/info.txt | grep -qx \"fichero publico\"'\ncomprueba \"ana entra por FTP y está encerrada en su home (no ve el resto del sistema)\" bash -c 'curl -s -m5 -u ana:clave ftp://10.20.1.1/ >/dev/null && ! curl -s -m5 -u ana:clave -o /dev/null ftp://10.20.1.1/etc/passwd'\ncomprueba \"el modo pasivo abre un puerto entre 40000 y 40010\" bash -c 'curl -s -m5 --disable-epsv -v ftp://10.20.1.1/ 2>&1 | grep -qE \"227 .*,156,(6[4-9]|7[0-4])\\)\"'"
+        "script": "comprueba \"srv anuncia el recurso publico sin usuario\" bash -c 'smbclient -L //10.20.1.1 -N 2>/dev/null | grep -qw publico'\ncomprueba \"un invitado lee leeme.txt de publico\" bash -c 'd=$(mktemp -d); smbclient //10.20.1.1/publico -N -c \"get leeme.txt $d/l.txt\" >/dev/null 2>&1 && grep -qx \"hola a todos\" $d/l.txt; r=$?; rm -rf $d; exit $r'\ncomprueba \"un invitado no puede escribir en publico\" bash -c 'smbclient //10.20.1.1/publico -N -c \"put /etc/hostname x.txt\" 2>&1 | grep -q ACCESS_DENIED'\ncomprueba \"ana entra en equipo con su contraseña de Samba y puede escribir\" bash -c 'smbclient //10.20.1.1/equipo -U ana%clave -c \"put /etc/hostname .corrector.txt; rm .corrector.txt\" 2>&1 | grep -qiE \"NT_STATUS|denied\" && exit 1; smbclient //10.20.1.1/equipo -U ana%clave -c \"ls\" >/dev/null 2>&1'\ncomprueba \"un invitado no entra en equipo\" bash -c 'smbclient //10.20.1.1/equipo -N -c \"ls\" 2>&1 | grep -q ACCESS_DENIED'\ncomprueba \"FTP anónimo descarga info.txt\" bash -c 'curl -s -m5 ftp://10.20.1.1/info.txt | grep -qx \"fichero publico\"'\ncomprueba \"ana entra por FTP y está encerrada en su home (no ve el resto del sistema)\" bash -c 'curl -s -m5 -u ana:clave ftp://10.20.1.1/ >/dev/null && ! curl -s -m5 -u ana:clave -o /dev/null ftp://10.20.1.1/etc/passwd'\ncomprueba \"el modo pasivo abre un puerto entre 40000 y 40010\" bash -c 'curl -s -m5 --disable-epsv -v ftp://10.20.1.1/ 2>&1 | grep -qE \"227 .*,156,(6[4-9]|7[0-4])\\)\"'"
       }
     ]
   },
@@ -1574,7 +1579,7 @@
       {
         "node": "mx1",
         "marca": "node:mx1",
-        "script": "swaks --server 127.0.0.1 --to ana@uno.lab --header \"Subject: corrector-local\" >/dev/null 2>&1 || true\nswaks --server 127.0.0.1 --from ana@uno.lab --to luis@dos.lab --header \"Subject: corrector-relay\" >/dev/null 2>&1 || true\nswaks --server 127.0.0.1 --from luis@dos.lab --to marta@uno.lab --header \"Subject: corrector-factura\" >/dev/null 2>&1 || true\nswaks --server 127.0.0.1 --from luis@dos.lab --to marta@uno.lab --header \"Subject: corrector-normal\" >/dev/null 2>&1 || true\nsleep 4"
+        "script": "swaks --server 127.0.0.1 --to ana@uno.lab --header \"Subject: corrector-local\" >/dev/null 2>&1 || true\nswaks --server 127.0.0.1 --from ana@uno.lab --to luis@dos.lab --header \"Subject: corrector-relay\" >/dev/null 2>&1 || true\nswaks --server 10.21.1.2 --from luis@dos.lab --to marta@uno.lab --header \"Subject: corrector-factura\" >/dev/null 2>&1 || true\nswaks --server 127.0.0.1 --from luis@dos.lab --to marta@uno.lab --header \"Subject: corrector-normal\" >/dev/null 2>&1 || true\nsleep 4"
       },
       {
         "node": "mx1",
@@ -1692,12 +1697,11 @@
           "NET_ADMIN",
           "NET_RAW"
         ],
-        "preparar": "ip addr add 10.22.2.10/24 dev eth0\nip route add 10.22.1.0/24 via 10.22.2.1\nip route add 10.22.9.0/24 via 10.22.2.1\nuseradd -m ana 2>/dev/null || true\necho 'ana:clave' | chpasswd\nrsyslogd 2>/dev/null || true\nmkdir -p /run/sshd\n/usr/sbin/sshd\nprintf 'server { listen 127.0.0.1:8080; location / { return 200 \"interno OK\"; } }\\n' > /etc/nginx/conf.d/interno.conf\nnginx",
-        "runs": "Servidor interno · sshd y una web solo local",
+        "preparar": "ip addr add 10.22.2.10/24 dev eth0\nip route add 10.22.1.0/24 via 10.22.2.1\nip route add 10.22.9.0/24 via 10.22.2.1\nuseradd -m ana 2>/dev/null || true\necho 'ana:clave' | chpasswd\nrsyslogd 2>/dev/null || true\nmkdir -p /run/sshd\n/usr/sbin/sshd",
+        "runs": "Servidor interno · sshd",
         "look": [
           "la configuración de sshd",
-          "la tabla de rutas",
-          "los sockets en escucha"
+          "la tabla de rutas"
         ]
       }
     ],
@@ -1727,7 +1731,7 @@
       {
         "node": "pc",
         "marca": "node:pc",
-        "script": "comprueba \"~/.ssh/config permite «ssh interno»\" ssh -o BatchMode=yes -o ConnectTimeout=4 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null interno true"
+        "script": "comprueba \"~/.ssh/config permite «ssh interno» saltando por bastion\" bash -c 'ssh -G interno | grep -qix \"proxyjump bastion\" && ssh -o BatchMode=yes -o ConnectTimeout=4 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null interno true'"
       },
       {
         "node": "pc",
@@ -1742,12 +1746,12 @@
       {
         "node": "bastion",
         "marca": "node:bastion",
-        "script": "for i in $(seq 1 40); do ip -br addr show tun0 2>/dev/null | grep -q 10.22.9.1 && break; sleep 1; done\ncomprueba \"el servidor OpenVPN tiene su extremo del túnel en 10.22.9.1\" bash -c 'ip -br addr show tun0 | grep -q 10.22.9.1'"
+        "script": "for i in $(seq 1 40); do ip -br addr show tun0 2>/dev/null | grep -q 10.22.9.1 && break; sleep 1; done\ncomprueba \"el servidor OpenVPN tiene su extremo del túnel en 10.22.9.1\" bash -c 'pgrep -x openvpn >/dev/null && ip -br addr show tun0 | grep -q 10.22.9.1'\ncomprueba \"fail2ban banea durante 10 minutos\" bash -c '[ \"$(fail2ban-client get sshd bantime 2>/dev/null)\" = 600 ]'"
       },
       {
         "node": "pc",
         "marca": "node:pc",
-        "script": "for i in $(seq 1 40); do ip -br addr show tun0 2>/dev/null | grep -q 10.22.9.2 && break; sleep 1; done\ncomprueba \"el cliente OpenVPN tiene su extremo del túnel en 10.22.9.2\" bash -c 'ip -br addr show tun0 | grep -q 10.22.9.2'\ncomprueba \"la red interna se alcanza por el túnel y hay ping a interno\" bash -c 'ip route get 10.22.2.10 | grep -q \"dev tun0\" && ping -c1 -W3 10.22.2.10 >/dev/null'"
+        "script": "for i in $(seq 1 40); do ip -br addr show tun0 2>/dev/null | grep -q 10.22.9.2 && break; sleep 1; done\ncomprueba \"el cliente OpenVPN tiene su extremo del túnel en 10.22.9.2\" bash -c 'pgrep -x openvpn >/dev/null && ip -br addr show tun0 | grep -q 10.22.9.2 && ping -c1 -W3 10.22.9.1 >/dev/null'\ncomprueba \"la red interna se alcanza por el túnel y hay ping a interno\" bash -c 'ip route get 10.22.2.10 | grep -q \"dev tun0\" && ping -c1 -W3 10.22.2.10 >/dev/null'"
       },
       {
         "node": "pc",
@@ -1939,7 +1943,7 @@
       {
         "node": "sw",
         "marca": "node:sw",
-        "script": "comprueba \"el puerto de pcB en el switch ya lleva la VLAN 20 y sin etiqueta (acceso)\" bash -c 'bridge vlan show dev eth1 | grep -qE \"^eth1[[:space:]]+20[[:space:]]+PVID\"'"
+        "script": "comprueba \"el puerto de pcB en el switch ya lleva la VLAN 20 y sin etiqueta (acceso)\" bash -c 'out=$(bridge vlan show dev eth1); echo \"$out\" | grep -qE \"[[:space:]]20[[:space:]]+PVID[[:space:]]+Egress Untagged\" && ! echo \"$out\" | grep -qE \"(^eth1|^)[[:space:]]+10([[:space:]]|$)\"'"
       }
     ]
   }

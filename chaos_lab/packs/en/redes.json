@@ -322,8 +322,8 @@
       "pc1 ha recibido una dirección de su red por DHCP": "pc1 has received an address from its network via DHCP",
       "pc1 ha recibido la dirección que tiene reservada": "pc1 has received the address reserved for it",
       "pc1 sale por la puerta de enlace de su red": "pc1 goes out through its network's gateway",
-      "pc2 ha recibido una dirección de la red remota a través del relay": "pc2 has received an address from the remote network through the relay",
-      "pc2 sale por la puerta de enlace de su propia red": "pc2 goes out through its own network's gateway"
+      "pc2 sale por la puerta de enlace de su propia red": "pc2 goes out through its own network's gateway",
+      "pc2 ha recibido una dirección del rango de la red remota a través del relay": "pc2 got an address from the remote network range through the relay"
     },
     "nodes": {
       "srv": {
@@ -375,11 +375,12 @@
       "el primario resuelve el nombre del sitio web": "the primary resolves the website name",
       "el primario resuelve el alias de la intranet": "the primary resolves the intranet alias",
       "el dominio declara su servidor de correo": "the domain declares its mail server",
-      "el primario responde a la consulta inversa del puesto": "the primary answers the workstation's reverse query",
       "el primario marca sus respuestas como autoritativas": "the primary marks its responses as authoritative",
       "el primario no entrega la zona entera a un equipo que no es el secundario": "the primary does not transfer the entire zone to a host that is not the secondary",
       "el secundario sirve la zona directa que ha copiado": "the secondary serves the forward zone it has copied",
-      "el secundario sirve la zona inversa que ha copiado": "the secondary serves the reverse zone it has copied"
+      "el secundario sirve la zona inversa que ha copiado": "the secondary serves the reverse zone it has copied",
+      "el primario responde a la consulta inversa de las tres máquinas": "the primary answers the reverse lookup for all three machines",
+      "el primario resuelve los nombres de las máquinas y del correo": "the primary resolves the machine names and the mail host"
     },
     "nodes": {
       "ns1": {
@@ -476,11 +477,11 @@
       "srv anuncia el recurso publico sin usuario": "srv advertises the publico share without a user",
       "un invitado lee leeme.txt de publico": "a guest reads leeme.txt from publico",
       "un invitado no puede escribir en publico": "a guest cannot write to publico",
-      "ana entra en equipo con su contraseña de Samba": "ana logs into equipo with her Samba password",
       "un invitado no entra en equipo": "a guest cannot log into equipo",
       "FTP anónimo descarga info.txt": "anonymous FTP downloads info.txt",
       "ana entra por FTP y está encerrada en su home (no ve el resto del sistema)": "ana logs in over FTP and is jailed in her home (she cannot see the rest of the system)",
-      "el modo pasivo abre un puerto entre 40000 y 40010": "passive mode opens a port between 40000 and 40010"
+      "el modo pasivo abre un puerto entre 40000 y 40010": "passive mode opens a port between 40000 and 40010",
+      "ana entra en equipo con su contraseña de Samba y puede escribir": "ana logs into equipo with her Samba password and can write"
     },
     "nodes": {
       "srv": {
@@ -565,12 +566,13 @@
     "checks": {
       "entra en bastion como ana con clave, sin contraseña": "logs into bastion as ana with a key, without a password",
       "salta por bastion hasta interno con clave (ProxyJump)": "jumps through bastion to interno with a key (ProxyJump)",
-      "~/.ssh/config permite «ssh interno»": "~/.ssh/config allows “ssh interno”",
       "cuatro contraseñas malas banean a pc en bastion": "four bad passwords get pc banned on bastion",
       "el servidor OpenVPN tiene su extremo del túnel en 10.22.9.1": "the OpenVPN server has its tunnel endpoint at 10.22.9.1",
       "el cliente OpenVPN tiene su extremo del túnel en 10.22.9.2": "the OpenVPN client has its tunnel endpoint at 10.22.9.2",
       "la red interna se alcanza por el túnel y hay ping a interno": "the internal network is reachable through the tunnel and interno can be pinged",
-      "ssh directo a interno por el túnel, sin saltar por bastion, con clave": "direct SSH to interno over the tunnel, without jumping through bastion, using a key"
+      "ssh directo a interno por el túnel, sin saltar por bastion, con clave": "direct SSH to interno over the tunnel, without jumping through bastion, using a key",
+      "~/.ssh/config permite «ssh interno» saltando por bastion": "~/.ssh/config allows «ssh interno» jumping through bastion",
+      "fail2ban banea durante 10 minutos": "fail2ban bans for 10 minutes"
     },
     "nodes": {
       "pc": {
@@ -590,11 +592,10 @@
         ]
       },
       "interno": {
-        "runs": "Internal server · sshd and a local-only web server",
+        "runs": "Internal server · sshd",
         "look": [
           "the sshd configuration",
-          "the routing table",
-          "the listening sockets"
+          "the routing table"
         ]
       }
     },
