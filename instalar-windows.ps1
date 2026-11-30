@@ -50,6 +50,13 @@
         Aviso "REINICIA WINDOWS ahora. Despues abre otra vez PowerShell como administrador y pega la MISMA linea: seguira desde aqui."
         return
     }
+    $estado = (wsl.exe --status 2>&1 | Out-String)
+    if ($estado -match 'virtualiz') {
+        Falla "WSL2 aun no puede arrancar: falta la virtualizacion."
+        Aviso "Si acabas de instalar WSL: REINICIA WINDOWS y vuelve a pegar la linea."
+        Aviso "Si ya reiniciaste: activa la virtualizacion en la BIOS/UEFI (Intel VT-x o AMD-V). En una maquina virtual, la virtualizacion anidada (VMware: 'Virtualize Intel VT-x/EPT'; Hyper-V: Set-VMProcessor -ExposeVirtualizationExtensions)."
+        return
+    }
     Ok "WSL instalado$(if ($wslApp) { " (version $($wslApp.Version))" })"
     wsl.exe --set-default-version 2 | Out-Null
 
