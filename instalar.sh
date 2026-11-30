@@ -36,7 +36,7 @@ main() {   # todo dentro de una función: con «curl | bash» bash lee el script
 
     paso "Chaos Lab · instalador ($PRETTY_NAME$(en_wsl && echo ' en WSL'))"
     echo "Te pedirá la contraseña de sudo para instalar paquetes."
-    sudo -v </dev/tty || muere "Sin sudo no puedo instalar los paquetes."
+    { sudo -v </dev/tty; } 2>/dev/null || sudo -n true 2>/dev/null || muere "Sin sudo no puedo instalar los paquetes."
 
     paso "Paquetes base: git, curl, Python con venv"
     if [ "$PM" = apt ]; then
