@@ -95,3 +95,13 @@ def test_etiquetas_no_ensenan_la_respuesta(item):
         f"{item['id']}: la etiqueta enseña un dato de la respuesta que el briefing no da "
         f"(reescríbela como objetivo): {encontradas}"
     )
+
+
+@pytest.mark.parametrize("item", list(_items()))
+def test_una_sonda_por_linea(item):
+    """Dos `comprueba` en la misma línea: la segunda se come como argumento de la primera y nunca se ejecuta."""
+    comprobar = item.get("comprobar", "")
+    if isinstance(comprobar, list):
+        comprobar = "\n".join(b["script"] for b in comprobar)
+    pegadas = [l[:120] for l in comprobar.splitlines() if len(re.findall(r'(?:^|[\s;\'"])comprueba "', l)) > 1]
+    assert not pegadas, f"{item['id']}: sondas pegadas en una línea: {pegadas}"
