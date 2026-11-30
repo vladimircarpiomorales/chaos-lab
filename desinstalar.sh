@@ -46,14 +46,14 @@ main() {   # todo en una función: con «curl | bash» bash lee el script entero
         [ "$r" = "si" ] || [ "$r" = "sí" ] || { echo "Cancelado. No se ha tocado nada."; exit 0; }
     fi
     if [ -n "$PAQS$GRUPOS$FICHEROS$SUBUID" ]; then
-        { sudo -v </dev/tty; } 2>/dev/null || sudo -n true 2>/dev/null || muere "Hace falta sudo para quitar paquetes y grupos."
+        sudo -n true 2>/dev/null || { sudo -v </dev/tty; } 2>/dev/null || muere "Hace falta sudo para quitar paquetes y grupos."
     fi
 
     # Motor: si el grupo docker aún no vale en esta sesión, con sudo
     local D="$RT"
     if [ "$RT" = docker ] && ! docker info >/dev/null 2>&1; then
         D="sudo docker"
-        { sudo -v </dev/tty; } 2>/dev/null || sudo -n true 2>/dev/null || muere "Hace falta sudo para limpiar Docker (tu sesión aún no está en el grupo docker)."
+        sudo -n true 2>/dev/null || { sudo -v </dev/tty; } 2>/dev/null || muere "Hace falta sudo para limpiar Docker (tu sesión aún no está en el grupo docker)."
     fi
 
     paso "Parando Chaos Lab"
