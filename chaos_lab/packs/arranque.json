@@ -63,5 +63,332 @@
         "script": "probar() { # imagen modo [segundos] -> salida de QEMU limpia, sin bloquear el corrector\n  timeout \"${3:-60}\" arrancar \"$1\" \"$2\" </dev/null 2>/dev/null | tr -d '\\r' | sed 's/\\x1b\\[[0-9;?]*[a-zA-Z]//g'\n}\nimg=/lab/usb.img\nout=\"\"\n[ -f \"$img\" ] && out=$(probar \"$img\" usb)\ncomprueba \"Existe /lab/usb.img\" test -f \"$img\"\ncomprueba \"El PC virtual lo arranca como USB con SYSLINUX\" grep -qa '^SYSLINUX ' <<<\"$out\"\ncomprueba \"El núcleo arranca y ejecuta el initramfs\" grep -qa 'el nucleo arranco' <<<\"$out\"\ncomprueba \"El núcleo recibe la consola por el puerto serie\" grep -qaE 'cmdline:.*console=ttyS0' <<<\"$out\"\ncomprueba \"El núcleo recibe el parámetro reto=1\" grep -qaE 'cmdline:.*reto=1' <<<\"$out\"\n"
       }
     ]
+  },
+  {
+    "id": "arranque-syslinux-menu",
+    "reto": "syslinux-menu",
+    "title": "Un menú de SYSLINUX con dos arranques",
+    "tipo": "tarea",
+    "certs": [
+      "LPIC-2"
+    ],
+    "objetivos_lpi": [
+      "202.3"
+    ],
+    "difficulty": "Intermedio",
+    "points": 240,
+    "estimated_min": 25,
+    "tags": [
+      "SYSLINUX",
+      "menu.c32",
+      "MENU TITLE",
+      "MENU LABEL",
+      "TIMEOUT",
+      "mtools"
+    ],
+    "category": "LPIC-2 · 201-450",
+    "blind_alert": "PETICIÓN [ARRANQUE] · Preparar una imagen de pendrive con un menú de SYSLINUX de dos entradas.",
+    "briefing": "Hay que fabricar `/lab/menu.img`, un pendrive virtual igual que el del reto 1 pero con un menú de **SYSLINUX** con dos entradas: la de por defecto (`normal`) arranca con `console=ttyS0 quiet reto=2`; la de rescate (`rescate`) con `console=ttyS0 quiet single`. El menú debe mostrar un título que contenga `LPIC-2` y, si nadie toca nada, arrancar la entrada por defecto a los 5 segundos. La configuración vive en `/syslinux/syslinux.cfg`; `menu.c32` y su biblioteca `libutil.c32` deben copiarse a la misma carpeta del FAT. El núcleo y el initramfs van en la raíz de la partición. Tu terminal se abre en `/lab` y eres root. Este contenedor **no puede montar** imágenes: usa las mtools para escribir dentro del FAT. Para probar tu imagen enciende un PC virtual con `arrancar menu.img` (se sale con Ctrl-a y luego x).",
+    "hints": [
+      "Puedes partir de la imagen del reto 1 si la tienes (`cp usb.img menu.img`) o crearla de nuevo con `truncate`, `sfdisk`, `mkfs.vfat`, `syslinux` y `dd`. Después solo tienes que sobrescribir ficheros dentro del FAT con `mcopy -o`.",
+      "El módulo `menu.c32` activa el menú de texto: hay que declararlo con `UI menu.c32` y copiarlo a `/syslinux/` junto con `libutil.c32`. `MENU TITLE` pone el título, `MENU LABEL` el texto de cada entrada y `TIMEOUT` va en **décimas de segundo** (50 = 5 s).",
+      "`cp usb.img menu.img` si ya existe; si no, créalo igual que en el reto 1 (etiqueta `LPICMENU`). Luego: `mcopy -o -i menu.img@@1M menu.cfg ::/syslinux/syslinux.cfg` y `mcopy -o -i menu.img@@1M /usr/lib/syslinux/modules/bios/menu.c32 /usr/lib/syslinux/modules/bios/libutil.c32 ::/syslinux/`. El `syslinux.cfg` lleva `SERIAL 0 115200`, `UI menu.c32`, `MENU TITLE LPIC-2 arranque`, `DEFAULT normal`, `TIMEOUT 50`, `LABEL normal` con `MENU LABEL Linux normal`, `LINUX /vmlinuz`, `INITRD /initrd.gz`, `APPEND console=ttyS0 quiet reto=2`, y `LABEL rescate` con `MENU LABEL Modo rescate`, `LINUX /vmlinuz`, `INITRD /initrd.gz`, `APPEND console=ttyS0 quiet single`."
+    ],
+    "solution_summary": "El menú se activa con `UI menu.c32`, un módulo COM32 que hay que copiar junto a `libutil.c32` en `/syslinux`. `MENU TITLE` y `MENU LABEL` personalizan los textos; `DEFAULT` selecciona la entrada que arranca sola y `TIMEOUT` se mide en décimas (50 = 5 s). La entrada de rescate añade `single` a su `APPEND`. La trampa: olvidar copiar `menu.c32` o `libutil.c32` (SYSLINUX no los encuentra en la imagen) o poner `TIMEOUT 5` creyendo que son segundos.",
+    "nodos": [
+      {
+        "role": "arranque",
+        "distro": "arranque",
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "devices": [
+          "/dev/kvm",
+          "/dev/net/tun"
+        ],
+        "memory": "768m",
+        "workdir": "/lab",
+        "setup_timeout": 60,
+        "preparar": "rm -f /lab/menu.img /lab/menu.cfg\nmkdir -p /lab",
+        "runs": "PC de laboratorio · QEMU, SYSLINUX, xorriso, dnsmasq",
+        "look": [
+          "el directorio /lab y el material que trae",
+          "los manuales de las herramientas de arranque (man)"
+        ]
+      }
+    ],
+    "enlaces": [],
+    "comprobar": [
+      {
+        "node": "arranque",
+        "marca": "node:arranque",
+        "cwd": "/lab",
+        "timeout": 90,
+        "script": "probar() { # imagen modo [segundos] -> salida de QEMU limpia, sin bloquear el corrector\n  timeout \"${3:-60}\" arrancar \"$1\" \"$2\" </dev/null 2>/dev/null | tr -d '\\r' | sed 's/\\x1b\\[[0-9;?]*[a-zA-Z]//g'\n}\nimg=/lab/menu.img\ncfg=\"\"\nout=\"\"\n[ -f \"$img\" ] && cfg=$(mtype -i \"$img\"@@1M ::/syslinux/syslinux.cfg 2>/dev/null)\n[ -f \"$img\" ] && out=$(probar \"$img\" usb)\ncomprueba \"Existe /lab/menu.img\" test -f \"$img\"\ncomprueba \"El menú usa UI menu.c32\" grep -qaE '^[[:space:]]*UI[[:space:]]+menu\\.c32' <<<\"$cfg\"\ncomprueba \"La espera es de 5 segundos\" grep -qaE '^[[:space:]]*TIMEOUT[[:space:]]+50[[:space:]]*$' <<<\"$cfg\"\ncomprueba \"Al menos dos entradas en el menú\" test $(grep -cE '^[[:space:]]*LABEL[[:space:]]' <<<\"$cfg\") -ge 2\ncomprueba \"Hay una entrada de rescate con single\" grep -qaE 'APPEND.*single' <<<\"$cfg\"\ncomprueba \"El menú enseña el título LPIC-2\" grep -qa 'LPIC-2' <<<\"$out\"\ncomprueba \"La entrada por defecto arranca con reto=2\" grep -qaE 'cmdline:.*reto=2' <<<\"$out\"\n"
+      }
+    ]
+  },
+  {
+    "id": "arranque-isolinux-cd",
+    "reto": "isolinux-cd",
+    "title": "Un CD que arranca con ISOLINUX",
+    "tipo": "tarea",
+    "certs": [
+      "LPIC-2"
+    ],
+    "objetivos_lpi": [
+      "202.3"
+    ],
+    "difficulty": "Intermedio",
+    "points": 220,
+    "estimated_min": 20,
+    "tags": [
+      "ISOLINUX",
+      "xorriso",
+      "El Torito",
+      "boot.cat",
+      "isolinux.cfg",
+      "ISO"
+    ],
+    "category": "LPIC-2 · 201-450",
+    "blind_alert": "PETICIÓN [ARRANQUE] · Preparar una imagen de CD que arranque con ISOLINUX.",
+    "briefing": "Hay que fabricar `/lab/cd.iso`, una imagen de CD que arranque el núcleo del material con **ISOLINUX** y le pase los parámetros `console=ttyS0 reto=3`. Un CD arranca por la norma **El Torito**: hay que preparar una carpeta con `isolinux/isolinux.bin`, `isolinux/ldlinux.c32`, `isolinux/isolinux.cfg` y los ficheros del núcleo en `boot/`, y convertirla con `xorriso -as mkisofs`. Este contenedor no monta imágenes ni usa mtools para CD: trabajas con ficheros normales. Para probar la imagen enciende un PC virtual con `arrancar cd.iso cd` (se sale con Ctrl-a y luego x).",
+    "hints": [
+      "ISOLINUX no tiene instalador: prepara un árbol de ficheros y haz la ISO con `xorriso -as mkisofs`. La imagen de arranque El Torito es `isolinux.bin`; su ruta dentro de la ISO se pasa con `-b` y el catálogo se crea con `-c`.",
+      "Copia `isolinux.bin` de `/usr/lib/ISOLINUX/` y `ldlinux.c32` de `/usr/lib/syslinux/modules/bios/` a `iso/isolinux/`. Escribe `iso/isolinux/isolinux.cfg` con la misma sintaxis de SYSLINUX pero usando `KERNEL` e `INITRD` para los ficheros en `/boot/`.",
+      "Comandos: `mkdir -p iso/isolinux iso/boot`; `cp /usr/lib/ISOLINUX/isolinux.bin /usr/lib/syslinux/modules/bios/ldlinux.c32 iso/isolinux/`; `cp material/vmlinuz material/initrd.gz iso/boot/`. En `iso/isolinux/isolinux.cfg`: `SERIAL 0 115200`, `DEFAULT lpic2`, `TIMEOUT 20`, `LABEL lpic2`, `KERNEL /boot/vmlinuz`, `INITRD /boot/initrd.gz`, `APPEND console=ttyS0 quiet reto=3`. Y la ISO: `xorriso -as mkisofs -quiet -o cd.iso -V LPIC2 -c isolinux/boot.cat -b isolinux/isolinux.bin -no-emul-boot -boot-load-size 4 -boot-info-table iso/`."
+    ],
+    "solution_summary": "La ISO arranca mediante El Torito: `xorriso` graba un catálogo (`boot.cat`) que apunta a `isolinux.bin`; `-b` es la ruta dentro de la ISO, `-c` dónde crear el catálogo, `-no-emul-boot` evita la emulación de disquete, `-boot-load-size 4` carga los primeros sectores y `-boot-info-table` parchea la imagen con su LBA. En `isolinux.cfg` hay que usar `KERNEL` en lugar de `LINUX` y copiar `ldlinux.c32` junto a `isolinux.bin`. La trampa: olvidar `ldlinux.c32` o confundir `KERNEL` con `LINUX`.",
+    "nodos": [
+      {
+        "role": "arranque",
+        "distro": "arranque",
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "devices": [
+          "/dev/kvm",
+          "/dev/net/tun"
+        ],
+        "memory": "768m",
+        "workdir": "/lab",
+        "setup_timeout": 60,
+        "preparar": "rm -rf /lab/cd.iso /lab/iso\nmkdir -p /lab",
+        "runs": "PC de laboratorio · QEMU, SYSLINUX, xorriso, dnsmasq",
+        "look": [
+          "el directorio /lab y el material que trae",
+          "los manuales de las herramientas de arranque (man)"
+        ]
+      }
+    ],
+    "enlaces": [],
+    "comprobar": [
+      {
+        "node": "arranque",
+        "marca": "node:arranque",
+        "cwd": "/lab",
+        "timeout": 90,
+        "script": "probar() { # imagen modo [segundos] -> salida de QEMU limpia, sin bloquear el corrector\n  timeout \"${3:-60}\" arrancar \"$1\" \"$2\" </dev/null 2>/dev/null | tr -d '\\r' | sed 's/\\x1b\\[[0-9;?]*[a-zA-Z]//g'\n}\nimg=/lab/cd.iso\nout=\"\"\n[ -f \"$img\" ] && out=$(probar \"$img\" cd)\ncomprueba \"Existe /lab/cd.iso\" test -f \"$img\"\ncomprueba \"Lo arranca ISOLINUX como CD (El Torito)\" grep -qa '^ISOLINUX .*ETCD' <<<\"$out\"\ncomprueba \"El núcleo recibe el parámetro reto=3\" grep -qaE 'cmdline:.*reto=3' <<<\"$out\"\n"
+      }
+    ]
+  },
+  {
+    "id": "arranque-iso-hibrida",
+    "reto": "iso-hibrida",
+    "title": "Una ISO híbrida: CD y USB, BIOS y UEFI",
+    "tipo": "tarea",
+    "certs": [
+      "LPIC-2"
+    ],
+    "objetivos_lpi": [
+      "202.3"
+    ],
+    "difficulty": "Intermedio",
+    "points": 280,
+    "estimated_min": 30,
+    "tags": [
+      "hybrid ISO",
+      "UEFI",
+      "systemd-boot",
+      "efiboot.img",
+      "isohybrid-mbr",
+      "El Torito"
+    ],
+    "category": "LPIC-2 · 201-450",
+    "blind_alert": "PETICIÓN [ARRANQUE] · Preparar una ISO híbrida que arranque por CD y por USB, con BIOS y con UEFI.",
+    "briefing": "Hay que fabricar `/lab/hibrida.iso`, una **hybrid ISO** que arranque el núcleo con `reto=4` de las cuatro formas: como CD con BIOS (`arrancar hibrida.iso cd`), como USB con BIOS (`arrancar hibrida.iso usb`), como CD con UEFI (`arrancar hibrida.iso uefi-cd`) y como USB con UEFI (`arrancar hibrida.iso uefi-usb`). Para BIOS se usa la parte de ISOLINUX del reto 3 y se graba `isohdpfx.bin` como MBR híbrido. Para UEFI se prepara una imagen FAT sin particiones (`efiboot.img`) con **systemd-boot** (`EFI/BOOT/BOOTX64.EFI`) y su configuración, que se incrusta como segunda imagen El Torito y se marca como partición EFI para USB. El contenedor no monta imágenes; para escribir en `efiboot.img` usa mtools sin `@@1M` (FAT sin particiones). Prueba los cuatro modos con las órdenes indicadas (se sale con Ctrl-a y luego x).",
+    "hints": [
+      "Reutiliza el árbol de ISOLINUX en una carpeta `h` con su `isolinux.cfg` apuntando a `/boot/vmlinuz` y `APPEND console=ttyS0 quiet reto=4`. Para USB BIOS, `xorriso` debe escribir el MBR híbrido con `-isohybrid-mbr /usr/lib/ISOLINUX/isohdpfx.bin`.",
+      "Crea `efiboot.img` con `truncate -s 20M efiboot.img; mkfs.vfat -n EFIBOOT efiboot.img` (sin particiones). Dentro, crea `EFI/BOOT/` y copia `systemd-bootx64.efi` renombrado a `BOOTX64.EFI`; configura `loader/loader.conf` y `loader/entries/lpic2.conf`. Copia `efiboot.img` a `h/boot/`. Luego añade la segunda entrada El Torito con `-eltorito-alt-boot -e boot/efiboot.img -no-emul-boot` y márcala como partición EFI con `-isohybrid-gpt-basdat`.",
+      "Comandos: crear el árbol ISOLINUX y la config; crear `efiboot.img` y escribirle con `mmd -i efiboot.img ::/EFI ::/EFI/BOOT ::/loader ::/loader/entries`; `mcopy -i efiboot.img /usr/lib/systemd/boot/efi/systemd-bootx64.efi ::/EFI/BOOT/BOOTX64.EFI`; `loader/loader.conf` con `default lpic2.conf` y `timeout 2`; `loader/entries/lpic2.conf` con `title LPIC-2 UEFI`, `linux /vmlinuz`, `initrd /initrd.gz`, `options console=ttyS0 quiet reto=4`; copiar `material/vmlinuz` e `material/initrd.gz` a la raíz de `efiboot.img`; `cp efiboot.img h/boot/`; y `xorriso -as mkisofs -quiet -o hibrida.iso -V LPIC2 -isohybrid-mbr /usr/lib/ISOLINUX/isohdpfx.bin -c isolinux/boot.cat -b isolinux/isolinux.bin -no-emul-boot -boot-load-size 4 -boot-info-table -eltorito-alt-boot -e boot/efiboot.img -no-emul-boot -isohybrid-gpt-basdat h/`."
+    ],
+    "solution_summary": "La hybrid ISO combina dos tecnologías: para BIOS usa `isolinux.bin` (El Torito) y `isohdpfx.bin` como MBR híbrido, de modo que al escribirla en un USB la BIOS la arranca como disco. Para UEFI incluye una imagen FAT `efiboot.img` con systemd-boot; la opción `-eltorito-alt-boot -e` la añade como segunda imagen El Torito y `-isohybrid-gpt-basdat` la marca como partición EFI GPT cuando se usa como USB. Dentro de `efiboot.img`, `loader/loader.conf` selecciona la entrada y `loader/entries/lpic2.conf` arranca el núcleo con `reto=4`. La trampa: olvidar `-isohybrid-mbr` (no arranca por USB con BIOS), olvidar la segunda imagen El Torito o la marca GPT para UEFI, o confundirse con el offset de mtools (`@@1M` no se usa porque `efiboot.img` no tiene particiones).",
+    "nodos": [
+      {
+        "role": "arranque",
+        "distro": "arranque",
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "devices": [
+          "/dev/kvm",
+          "/dev/net/tun"
+        ],
+        "memory": "768m",
+        "workdir": "/lab",
+        "setup_timeout": 60,
+        "preparar": "rm -rf /lab/hibrida.iso /lab/h /lab/efiboot.img /lab/loader.conf /lab/lpic2.conf\nmkdir -p /lab",
+        "runs": "PC de laboratorio · QEMU, SYSLINUX, xorriso, dnsmasq",
+        "look": [
+          "el directorio /lab y el material que trae",
+          "los manuales de las herramientas de arranque (man)"
+        ]
+      }
+    ],
+    "enlaces": [],
+    "comprobar": [
+      {
+        "node": "arranque",
+        "marca": "node:arranque",
+        "cwd": "/lab",
+        "timeout": 420,
+        "script": "probar() { # imagen modo [segundos] -> salida de QEMU limpia, sin bloquear el corrector\n  timeout \"${3:-60}\" arrancar \"$1\" \"$2\" </dev/null 2>/dev/null | tr -d '\\r' | sed 's/\\x1b\\[[0-9;?]*[a-zA-Z]//g'\n}\nimg=/lab/hibrida.iso\nout_cd=\"\"\nout_usb=\"\"\nout_ueficd=\"\"\nout_uefiusb=\"\"\n[ -f \"$img\" ] && { out_cd=$(probar \"$img\" cd); out_usb=$(probar \"$img\" usb); out_ueficd=$(probar \"$img\" uefi-cd 90); out_uefiusb=$(probar \"$img\" uefi-usb 90); }\ncomprueba \"Existe /lab/hibrida.iso\" test -f \"$img\"\ncomprueba \"Arranca como CD con BIOS\" grep -qaE 'cmdline:.*reto=4' <<<\"$out_cd\"\ncomprueba \"Arranca como USB con BIOS\" grep -qaE 'cmdline:.*reto=4' <<<\"$out_usb\"\ncomprueba \"Arranca como CD con UEFI\" grep -qaE 'cmdline:.*reto=4' <<<\"$out_ueficd\"\ncomprueba \"Arranca como USB con UEFI\" grep -qaE 'cmdline:.*reto=4' <<<\"$out_uefiusb\"\n"
+      }
+    ]
+  },
+  {
+    "id": "arranque-pxelinux-mac",
+    "reto": "pxelinux-mac",
+    "title": "Arranque por red con PXELINUX y un fichero por MAC",
+    "tipo": "tarea",
+    "certs": [
+      "LPIC-2"
+    ],
+    "objetivos_lpi": [
+      "202.3"
+    ],
+    "difficulty": "Intermedio",
+    "points": 300,
+    "estimated_min": 25,
+    "tags": [
+      "PXELINUX",
+      "PXE",
+      "TFTP",
+      "pxelinux.cfg",
+      "MAC",
+      "bootloader"
+    ],
+    "category": "LPIC-2 · 201-450",
+    "blind_alert": "PETICIÓN [ARRANQUE] · Preparar una carpeta TFTP para que dos PCs arranquen por red con PXELINUX según su MAC.",
+    "briefing": "Prepara la carpeta `/lab/tftp/` para que un PC virtual arranque por red con **PXELINUX**. El servicio DHCP+TFTP lo pone QEMU en el modo `red`: `arrancar /lab/tftp red` usa la carpeta como raíz TFTP y espera `pxelinux.0`. Hay dos clientes posibles: la MAC **52:54:00:12:34:56** (la que usa `arrancar` por defecto) debe arrancar con su fichero de configuración propio y recibir el parámetro `reto=5`; cualquier otra MAC (por ejemplo `MAC=52:54:00:99:99:99 arrancar /lab/tftp red`) debe arrancar con la configuración por defecto y **sin** `reto=5`. En todos los casos el núcleo debe recibir `console=ttyS0`. Necesitas `pxelinux.0`, `ldlinux.c32`, el núcleo `vmlinuz`, el `initrd.gz` y una carpeta `pxelinux.cfg/` con el fichero por MAC (en minúsculas, con guiones y prefijo `01-`) y otro `default`. Las rutas del `KERNEL` y del `INITRD` son relativas a la raíz TFTP. Eres root, tu terminal se abre en `/lab` y el material está en `/lab/material`.",
+    "hints": [
+      "Piensa en capas: primero copia a `/lab/tftp` los ficheros que necesita PXELINUX (`pxelinux.0`, `ldlinux.c32`) y los dos ficheros del núcleo; después crea `pxelinux.cfg/` y escribe dos configuraciones casi idénticas con `SERIAL`, `DEFAULT`, un `LABEL` y `APPEND`. Comprueba antes de arrancar que las rutas quedan en la raíz de tftp.",
+      "Las rutas en la imagen están en `/usr/lib/PXELINUX/pxelinux.0` y `/usr/lib/syslinux/modules/bios/ldlinux.c32`. El nombre del fichero por MAC es `01-` + MAC en minúsculas con guiones: `01-52-54-00-12-34-56`. Para la otra MAC, `arrancar` lee la variable de entorno `MAC`; pruébalo con `MAC=52:54:00:99:99:99 arrancar /lab/tftp red`.",
+      "Órdenes: `mkdir -p tftp/pxelinux.cfg`; `cp /usr/lib/PXELINUX/pxelinux.0 /usr/lib/syslinux/modules/bios/ldlinux.c32 material/vmlinuz material/initrd.gz tftp/`. Escribe en `tftp/pxelinux.cfg/01-52-54-00-12-34-56` un `APPEND console=ttyS0 quiet reto=5` y en `tftp/pxelinux.cfg/default` un `APPEND console=ttyS0 quiet origen=default` (sin reto). Ambos con `SERIAL 0 115200`, `DEFAULT d`, `LABEL d`, `KERNEL vmlinuz` e `INITRD initrd.gz`."
+    ],
+    "solution_summary": "PXELINUX arranca cuando el cliente PXE descarga `pxelinux.0`; este busca su configuración en `pxelinux.cfg/`, probando primero el UUID, luego `01-` + MAC (minúsculas y guiones) y después la IP en hexadecimal, antes de caer en `default`. En el arranque, `SERIAL` redirige la consola al puerto serie; `KERNEL` e `INITRD` tienen rutas relativas a la raíz TFTP. Al dejar `default` sin `reto=5`, cualquier MAC desconocida arranca el mismo núcleo pero sin ese parámetro. La trampa es el orden de búsqueda y el nombre exacto del fichero por MAC (prefijo `01-`, no `01` a secas).",
+    "nodos": [
+      {
+        "role": "arranque",
+        "distro": "arranque",
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "devices": [
+          "/dev/kvm",
+          "/dev/net/tun"
+        ],
+        "memory": "768m",
+        "workdir": "/lab",
+        "setup_timeout": 60,
+        "preparar": "rm -rf /lab/tftp\nmkdir -p /lab",
+        "runs": "PC de laboratorio · QEMU, SYSLINUX, xorriso, dnsmasq",
+        "look": [
+          "el directorio /lab y el material que trae",
+          "los manuales de las herramientas de arranque (man)"
+        ]
+      }
+    ],
+    "enlaces": [],
+    "comprobar": [
+      {
+        "node": "arranque",
+        "marca": "node:arranque",
+        "cwd": "/lab",
+        "timeout": 180,
+        "script": "probar() { # imagen modo [segundos] -> salida de QEMU limpia, sin bloquear el corrector\n  timeout \"${3:-60}\" arrancar \"$1\" \"$2\" </dev/null 2>/dev/null | tr -d '\\r' | sed 's/\\x1b\\[[0-9;?]*[a-zA-Z]//g'\n}\nimg=/lab/tftp\nout=\"\"\notra=\"\"\n[ -f \"$img/pxelinux.0\" ] && out=$(probar \"$img\" red)\n[ -f \"$img/pxelinux.0\" ] && otra=$(MAC=52:54:00:99:99:99 probar \"$img\" red)\nsin_reto5() { grep -qa 'cmdline:' <<<\"$otra\" && ! grep -qa 'reto=5' <<<\"$otra\"; }\ncomprueba \"Existe /lab/tftp/pxelinux.0\" test -f \"$img/pxelinux.0\"\ncomprueba \"Existe /lab/tftp/pxelinux.cfg/default\" test -f \"$img/pxelinux.cfg/default\"\ncomprueba \"La MAC principal arranca con PXELINUX\" grep -qa '^PXELINUX ' <<<\"$out\"\ncomprueba \"La MAC principal recibe reto=5\" grep -qaE 'cmdline:.*reto=5' <<<\"$out\"\ncomprueba \"Otra MAC arranca con default (sin reto=5)\" sin_reto5\n"
+      }
+    ]
+  },
+  {
+    "id": "arranque-pxe-dnsmasq",
+    "reto": "pxe-dnsmasq",
+    "title": "Servidor PXE propio con dnsmasq para BIOS y UEFI",
+    "tipo": "tarea",
+    "certs": [
+      "LPIC-2"
+    ],
+    "objetivos_lpi": [
+      "202.3"
+    ],
+    "difficulty": "Avanzado",
+    "points": 380,
+    "estimated_min": 40,
+    "tags": [
+      "dnsmasq",
+      "PXE",
+      "UEFI",
+      "Secure Boot",
+      "shim",
+      "GRUB",
+      "DHCP",
+      "TFTP"
+    ],
+    "category": "LPIC-2 · 201-450",
+    "blind_alert": "PETICIÓN [ARRANQUE] · Montar un servidor PXE con dnsmasq que arranque un PC BIOS y otro UEFI por la red del laboratorio.",
+    "briefing": "Monta tu propio servidor DHCP+TFTP con **dnsmasq** para arrancar por red dos PCs virtuales: uno **BIOS** y otro **UEFI**. La red aislada del laboratorio se levanta con `red-lab` (puente `labbr0` 10.202.0.1/24 + `tap0`); si no la ejecutas, el corrector te lo hará saber y los PCs no podrán arrancar. La carpeta raíz TFTP `/lab/tftp` ya viene preparada para BIOS con PXELINUX (incluye `pxelinux.0`, `ldlinux.c32`, `vmlinuz`, `initrd.gz` y `pxelinux.cfg/`), así que céntrate en el servidor y en el arranque UEFI. Debes: poner en `/lab/tftp/uefi/` el `shim.efi` y `grubx64.efi` firmados (están en `/opt/efi/`); atender la petición de shim 16, que busca `grubx64.efi` en la **raíz** del TFTP; crear `/lab/tftp/grub/grub.cfg` con `set timeout=2` y una entrada que cargue `(tftp)/vmlinuz` con `console=ttyS0 quiet reto=6` y `(tftp)/initrd.gz`; y escribir `/etc/dnsmasq.d/pxe.conf` con DHCP en `labbr0`, TFTP habilitado en `/lab/tftp`, nombre de arranque `pxelinux.0` para BIOS y `uefi/shim.efi` para clientes UEFI x86-64 (opción 93). Sin DNS (`port=0`), con `log-dhcp`. Arranca dnsmasq con `dnsmasq --test` y `dnsmasq`; prueba con `arrancar - tap` y `arrancar - uefi-tap`. En otra terminal, `tail -f /var/log/dnsmasq.log`.",
+    "hints": [
+      "Primero levanta la red con `red-lab` y comprueba con `ip -br addr show labbr0` y `ip -br link show tap0`. Luego prepara los ficheros UEFI: crea `tftp/uefi/` y copia `shim.efi` y `grubx64.efi` desde `/opt/efi/` (recuerda que shim 16 pide `grubx64.efi` en la raíz). Crea `tftp/grub/grub.cfg` y configura dnsmasq al final.",
+      "En `/etc/dnsmasq.d/pxe.conf` necesitas directivas como `interface=labbr0`, `bind-interfaces`, un `dhcp-range` para 10.202.0.0/24, `enable-tftp`, `tftp-root=/lab/tftp`, `dhcp-boot=pxelinux.0` y la opción 93 (`dhcp-match=set:efi64,option:client-arch,7` y 9) para enviar `uefi/shim.efi` solo a UEFI. Para reiniciar dnsmasq: `kill $(pidof dnsmasq) 2>/dev/null; dnsmasq`.",
+      "Casi todo el fichero pxe.conf: `port=0`, `interface=labbr0`, `bind-interfaces`, `dhcp-range=10.202.0.100,10.202.0.150,255.255.255.0,1h`, `enable-tftp`, `tftp-root=/lab/tftp`, `dhcp-boot=pxelinux.0`, `dhcp-match=set:efi64,option:client-arch,7`, `dhcp-match=set:efi64,option:client-arch,9`, `dhcp-boot=tag:efi64,uefi/shim.efi`, `log-dhcp`, `log-facility=/var/log/dnsmasq.log`. En `tftp/grub/grub.cfg` usa `set timeout=2`, `menuentry` con `linux (tftp)/vmlinuz ...` e `initrd (tftp)/initrd.gz`. No olvides copiar `grubx64.efi` a la raíz de tftp."
+    ],
+    "solution_summary": "dnsmasq hace de DHCP y TFTP: anuncia `pxelinux.0` a clientes BIOS y `uefi/shim.efi` a clientes UEFI x86-64 mediante las opciones DHCP 93 (7/9). El shim firmado arranca, pide `grubx64.efi` en la raíz del TFTP (por eso hay que copiarlo allí además de en `uefi/`) y GRUB lee `grub/grub.cfg`; sin `set timeout=2` se quedaría esperando. La trampa es el nombre/ubicación de los ficheros para UEFI: shim 16 no respeta la carpeta `uefi/` para `grubx64.efi`.",
+    "nodos": [
+      {
+        "role": "arranque",
+        "distro": "arranque",
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "devices": [
+          "/dev/kvm",
+          "/dev/net/tun"
+        ],
+        "memory": "768m",
+        "workdir": "/lab",
+        "setup_timeout": 60,
+        "preparar": "rm -rf /lab/tftp /etc/dnsmasq.d/pxe.conf\nkill $(pidof dnsmasq) 2>/dev/null || true\nred-lab off >/dev/null 2>&1 || true\nmkdir -p /lab/tftp/pxelinux.cfg\ncp /usr/lib/PXELINUX/pxelinux.0 /usr/lib/syslinux/modules/bios/ldlinux.c32 /lab/material/vmlinuz /lab/material/initrd.gz /lab/tftp/\nprintf 'SERIAL 0 115200\\nDEFAULT d\\nLABEL d\\n  KERNEL vmlinuz\\n  INITRD initrd.gz\\n  APPEND console=ttyS0 quiet origen=default\\n' > /lab/tftp/pxelinux.cfg/default\nprintf 'SERIAL 0 115200\\nDEFAULT d\\nLABEL d\\n  KERNEL vmlinuz\\n  INITRD initrd.gz\\n  APPEND console=ttyS0 quiet reto=5\\n' > /lab/tftp/pxelinux.cfg/01-52-54-00-12-34-56",
+        "runs": "PC de laboratorio · QEMU, SYSLINUX, xorriso, dnsmasq",
+        "look": [
+          "el directorio /lab y el material que trae",
+          "los manuales de las herramientas de arranque (man)"
+        ]
+      }
+    ],
+    "enlaces": [],
+    "comprobar": [
+      {
+        "node": "arranque",
+        "marca": "node:arranque",
+        "cwd": "/lab",
+        "timeout": 240,
+        "script": "probar() { # imagen modo [segundos] -> salida de QEMU limpia, sin bloquear el corrector\n  timeout \"${3:-60}\" arrancar \"$1\" \"$2\" </dev/null 2>/dev/null | tr -d '\\r' | sed 's/\\x1b\\[[0-9;?]*[a-zA-Z]//g'\n}\ntiene_dnsmasq() { pidof dnsmasq >/dev/null 2>&1; }\ntiene_tap0() { ip link show tap0 >/dev/null 2>&1; }\nlisto_red() { tiene_dnsmasq && tiene_tap0; }\nout_bios=\"\"\nout_uefi=\"\"\nlisto_red && out_bios=$(probar - tap)\nlisto_red && out_uefi=$(probar - uefi-tap 120)\ncomprueba \"dnsmasq está en marcha\" tiene_dnsmasq\ncomprueba \"La red del laboratorio está levantada (tap0)\" tiene_tap0\ncomprueba \"El cliente BIOS recibe pxelinux.0 por DHCP\" grep -qa 'Filename: pxelinux.0' <<<\"$out_bios\"\ncomprueba \"El cliente BIOS arranca el núcleo por PXELINUX\" grep -qa 'cmdline:' <<<\"$out_bios\"\ncomprueba \"El cliente UEFI recibe shim.efi por DHCP\" grep -qa 'NBP filename is .*shim.efi' <<<\"$out_uefi\"\ncomprueba \"shim cargó GRUB\" grep -qa 'GNU GRUB' <<<\"$out_uefi\"\ncomprueba \"El cliente UEFI arranca el núcleo con reto=6\" grep -qaE 'cmdline:.*reto=6' <<<\"$out_uefi\"\n"
+      }
+    ]
   }
 ]
