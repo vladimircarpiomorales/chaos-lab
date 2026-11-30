@@ -15,12 +15,18 @@ set -euo pipefail
 RAIZ="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 # Configuración local opcional (no se sube): CHAOS_PORT, CHAOS_EXPORT_DIR, CHAOS_RUNTIME…
 [ -f "${RAIZ}/.env" ] && set -a && . "${RAIZ}/.env" && set +a
+# Idioma de los mensajes: CHAOS_LANG=es|en (del .env); si no, el del sistema
+LANG_CL="${CHAOS_LANG:-}"
+if [ "$LANG_CL" != es ] && [ "$LANG_CL" != en ]; then
+    case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in es*) LANG_CL=es ;; *) LANG_CL=en ;; esac
+fi
+t() { if [ "$LANG_CL" = en ]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
 # Motor de contenedores: CHAOS_RUNTIME=podman|docker, o el primero que haya (podman → docker)
 RT="${CHAOS_RUNTIME:-}"
 [ -z "$RT" ] && { command -v podman >/dev/null 2>&1 && RT=podman || RT=docker; }
 export CHAOS_RUNTIME="$RT"
 if ! command -v "$RT" >/dev/null 2>&1 && [ "${1:-}" != "--estado" ] && [ "${1:-}" != "--status" ]; then
-    echo "❌ No hay Podman ni Docker. Instálalos (o usa instalar.sh, que lo pone todo):"
+    echo "❌ $(t "No hay Podman ni Docker. Instálalos (o usa instalar.sh, que lo pone todo):" "Neither Podman nor Docker found. Install one (or use instalar.sh, which sets everything up):")"
     echo "   curl -fsSL https://raw.githubusercontent.com/vladimircarpiomorales/chaos-lab/main/instalar.sh | bash"
     exit 1
 fi
@@ -36,7 +42,7 @@ ip_red() {
 # CHAOS_HOST=auto (lo pone --red): se detecta en cada arranque, así sigue valiendo aunque el DHCP cambie la IP
 if [ "$HOST" = "auto" ]; then
     HOST="$(ip_red)"
-    [ -n "$HOST" ] || { echo "⚠ CHAOS_HOST=auto pero no encuentro la IP de la red: escucho solo en 127.0.0.1" >&2; HOST=127.0.0.1; }
+    [ -n "$HOST" ] || { echo "⚠ $(t "CHAOS_HOST=auto pero no encuentro la IP de la red: escucho solo en 127.0.0.1" "CHAOS_HOST=auto but I cannot find the network IP: listening on 127.0.0.1 only")" >&2; HOST=127.0.0.1; }
 fi
 # Escuchando en todas las interfaces, la comprobación y el navegador van por 127.0.0.1 (0.0.0.0 no es navegable ni Host aceptado)
 URL_HOST="$HOST"; case "$HOST" in 0.0.0.0|::|"[::]") URL_HOST=127.0.0.1 ;; esac
@@ -64,14 +70,14 @@ elif [ "$ACCION" = "--seguir" ]; then
     SEGUIR=1
 elif [ "$ACCION" = "--parar" ] || [ "$ACCION" = "--stop" ]; then
     parar
-    echo "⏹ Chaos Lab detenido y contenedores efímeros limpiados."
+    echo "⏹ $(t "Chaos Lab detenido y contenedores efímeros limpiados." "Chaos Lab stopped and ephemeral containers cleaned up.")"
     exit 0
 elif [ "$ACCION" = "--estado" ] || [ "$ACCION" = "--status" ]; then
     if vivo; then
-        echo "🟢 Chaos Lab activo en ${URL}"
+        echo "🟢 $(t "Chaos Lab activo en" "Chaos Lab running at") ${URL}"
         curl -sf "${URL}api/health" | python3 -m json.tool
     else
-        echo "⚪ Chaos Lab detenido."
+        echo "⚪ $(t "Chaos Lab detenido." "Chaos Lab stopped.")"
     fi
     exit 0
 elif [ "$ACCION" = "--reiniciar" ] || [ "$ACCION" = "-r" ]; then
@@ -80,7 +86,7 @@ elif [ "$ACCION" = "--reiniciar" ] || [ "$ACCION" = "-r" ]; then
 elif [ "$ACCION" = "--red" ] || [ "$ACCION" = "--local" ]; then
     if [ "$ACCION" = "--red" ]; then
         NUEVO="$(ip_red)"
-        [ -n "$NUEVO" ] || { echo "❌ No encuentro la IP de esta máquina. Ponla a mano: CHAOS_HOST=<IP> en ${RAIZ}/.env"; exit 1; }
+        [ -n "$NUEVO" ] || { echo "❌ $(t "No encuentro la IP de esta máquina. Ponla a mano: CHAOS_HOST=<IP> en ${RAIZ}/.env" "Cannot find this machine's IP. Set it by hand: CHAOS_HOST=<IP> in ${RAIZ}/.env")"; exit 1; }
     else
         NUEVO=127.0.0.1
     fi
@@ -92,17 +98,17 @@ elif [ "$ACCION" = "--red" ] || [ "$ACCION" = "--local" ]; then
     HOST="$NUEVO"; URL_HOST="$HOST"; URL="http://${URL_HOST}:${PUERTO}/"
     ABRIR=0
     if [ "$ACCION" = "--red" ]; then
-        echo "🌐 Chaos Lab escuchará en ${HOST}: ábrelo desde otro equipo en ${URL}"
-        echo "   ⚠ Sin contraseña: quien llegue a esa IP tiene una shell root en los contenedores. Solo en redes que controles."
-        echo "   Si la IP cambia (DHCP), basta con ./arrancar.sh --reiniciar: se detecta en cada arranque."
-        echo "   Para volver a solo local: ./arrancar.sh --local"
+        echo "🌐 $(t "Chaos Lab escuchará en ${HOST}: ábrelo desde otro equipo en ${URL}" "Chaos Lab will listen on ${HOST}: open it from another machine at ${URL}")"
+        echo "   ⚠ $(t "Sin contraseña: quien llegue a esa IP tiene una shell root en los contenedores. Solo en redes que controles." "No password: anyone who can reach that IP gets a root shell in the containers. Only use it on networks you control.")"
+        echo "   $(t "Si la IP cambia (DHCP), basta con ./arrancar.sh --reiniciar: se detecta en cada arranque." "If the IP changes (DHCP), just run ./arrancar.sh --reiniciar: it is detected on every start.")"
+        echo "   $(t "Para volver a solo local" "To go back to local only"): ./arrancar.sh --local"
     fi
 fi
 
 # Un solo arranque a la vez (p. ej. dos clics en el acceso directo de Windows): el segundo espera al primero
 exec 9>"${RAIZ}/data/.arrancar.lock"
 if command -v flock >/dev/null 2>&1 && ! flock -n 9; then
-    echo "⏳ Chaos Lab ya se está preparando en otra ventana. Espero a que termine..."
+    echo "⏳ $(t "Chaos Lab ya se está preparando en otra ventana. Espero a que termine..." "Chaos Lab is already being prepared in another window. Waiting for it to finish...")"
     flock 9
 fi
 
@@ -117,10 +123,10 @@ if ! vivo; then
     if [ -x "${RAIZ}/.venv/bin/python" ]; then
         PY="${RAIZ}/.venv/bin/python"
     elif ! python3 -c "import fastapi, uvicorn, websockets" 2>/dev/null; then
-        echo "🐍 Creando entorno Python en .venv (solo la primera vez)..."
+        echo "🐍 $(t "Creando entorno Python en .venv (solo la primera vez)..." "Creating Python environment in .venv (first time only)...")"
         if ! { python3 -m venv "${RAIZ}/.venv" && "${RAIZ}/.venv/bin/pip" install -q -r "${RAIZ}/requirements.txt"; }; then
             rm -rf "${RAIZ}/.venv"
-            echo "❌ No se pudo preparar .venv. En Debian/Ubuntu: sudo apt install python3-venv (o usa instalar.sh, que lo pone todo)."
+            echo "❌ $(t "No se pudo preparar .venv. En Debian/Ubuntu: sudo apt install python3-venv (o usa instalar.sh, que lo pone todo)." "Could not set up .venv. On Debian/Ubuntu: sudo apt install python3-venv (or use instalar.sh, which sets everything up).")"
             exit 1
         fi
         PY="${RAIZ}/.venv/bin/python"
@@ -129,9 +135,9 @@ if ! vivo; then
     for img in debian rocky nginx redis lpic-debian lpic-fedora ldap-srv ldap-cli redes dnslab-deb dnslab-rocky arranque; do
         ver="$(cat "${RAIZ}/images/${img}/VERSION" 2>/dev/null || echo 1)"
         if ! "$RT" image inspect "localhost/chaos-${img}:${ver}" >/dev/null 2>&1; then
-            echo "🧱 Construyendo imagen chaos-${img} (solo la primera vez)..."
+            echo "🧱 $(t "Construyendo imagen chaos-${img} (solo la primera vez)..." "Building image chaos-${img} (first time only)...")"
             "${RAIZ}/images/construir.sh" "$img" >> "$LOG_FILE" 2>&1 \
-                || echo "⚠ No se pudo construir chaos-${img}: se usará la imagen oficial (ver ${LOG_FILE})"
+                || echo "⚠ $(t "No se pudo construir chaos-${img}: se usará la imagen oficial (ver ${LOG_FILE})" "Could not build chaos-${img}: the official image will be used (see ${LOG_FILE})")"
         fi
     done
     setsid nohup env PYTHONPATH="$RAIZ" CHAOS_HOST="$HOST" CHAOS_PORT="$PUERTO" \
@@ -144,20 +150,20 @@ fi
 
 command -v flock >/dev/null 2>&1 && flock -u 9   # el servidor ya está: que otra ventana pueda seguir
 if vivo; then
-    echo "⚡ Chaos Lab disponible en ${URL}"
+    echo "⚡ $(t "Chaos Lab disponible en" "Chaos Lab available at") ${URL}"
     if [ "$ABRIR" -eq 1 ]; then
         if grep -qi microsoft /proc/sys/kernel/osrelease 2>/dev/null && command -v explorer.exe >/dev/null 2>&1; then
-            explorer.exe "$URL" >/dev/null 2>&1 || true   # WSL: navegador de Windows (explorer.exe devuelve 1 aunque abra)
+            explorer.exe "${URL}?lang=${LANG_CL}" >/dev/null 2>&1 || true   # WSL: navegador de Windows (explorer.exe devuelve 1 aunque abra)
         elif command -v xdg-open >/dev/null 2>&1; then
-            xdg-open "$URL" >/dev/null 2>&1 &
+            xdg-open "${URL}?lang=${LANG_CL}" >/dev/null 2>&1 &
         fi
     fi
     if [ "$SEGUIR" -eq 1 ]; then
-        trap 'echo; parar; echo "⏹ Chaos Lab detenido."; exit 0' INT TERM HUP
-        echo "   Deja esta ventana abierta mientras practiques. Ctrl+C para parar Chaos Lab."
+        trap 'echo; parar; echo "⏹ $(t "Chaos Lab detenido." "Chaos Lab stopped.")"; exit 0' INT TERM HUP
+        echo "   $(t "Deja esta ventana abierta mientras practiques. Ctrl+C para parar Chaos Lab." "Keep this window open while you practice. Press Ctrl+C to stop Chaos Lab.")"
         tail -n 0 -F "$LOG_FILE" & wait $!
     fi
 else
-    echo "❌ No pudo arrancar Chaos Lab. Revisa ${LOG_FILE}" >&2
+    echo "❌ $(t "No pudo arrancar Chaos Lab. Revisa ${LOG_FILE}" "Chaos Lab could not start. Check ${LOG_FILE}")" >&2
     exit 1
 fi

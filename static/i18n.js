@@ -1,6 +1,6 @@
 /* Chaos Lab · i18n (ES | EN) — sin dependencias ni paso de compilación.
    El español es el idioma por defecto y la fuente; t(clave, {vars}) usa {nombre} y cae en en → es → clave.
-   Idioma: localStorage["chaos-lang"], si no navigator.language ("es*" → es, resto → en). */
+   Idioma: ?lang=es|en en la URL, si no localStorage["chaos-lang"], si no navigator.language ("es*" → es, resto → en). */
 
 (function () {
   const es = {
@@ -383,6 +383,14 @@
   const LS_KEY = "chaos-lang";
 
   function detect() {
+    // ?lang=es|en en la dirección (lo usa arrancar.sh con el idioma elegido al instalar): manda y se recuerda
+    try {
+      const q = new URLSearchParams(location.search).get("lang");
+      if (q === "es" || q === "en") {
+        try { localStorage.setItem(LS_KEY, q); } catch (_) {}
+        return q;
+      }
+    } catch (_) {}
     try {
       const saved = localStorage.getItem(LS_KEY);
       if (saved === "es" || saved === "en") return saved;

@@ -15,6 +15,19 @@ main() {   # todo dentro de una función: con «curl | bash» bash lee el script
     local WIN=0; [ "${1:-}" = "--windows" ] && WIN=1
     local SG=""   # «sg docker» si el grupo docker aún no vale en esta sesión
     local RELOGIN=0
+    # Idioma de los mensajes: CHAOS_LANG=es|en; si no, se pregunta (por defecto, el del sistema)
+    local LANG_CL="${CHAOS_LANG:-}"
+    if [ "$LANG_CL" != es ] && [ "$LANG_CL" != en ]; then
+        local def=en r=""
+        case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in es*) def=es ;; esac
+        if { : </dev/tty; } 2>/dev/null; then
+            printf 'Idioma / Language:\n  1) Español\n  2) English\nElige / Choose [%s]: ' "$([ "$def" = es ] && echo 1 || echo 2)"
+            read -r r </dev/tty || true
+            case "$r" in 1) def=es ;; 2) def=en ;; esac
+        fi
+        LANG_CL="$def"
+    fi
+    t() { if [ "$LANG_CL" = en ]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
     # Lo que instala este script queda apuntado aquí; desinstalar.sh solo quita eso (no lo que ya tenías)
     local EST="${XDG_STATE_HOME:-$HOME/.local/state}/chaos-lab/instalado"
 
@@ -25,23 +38,23 @@ main() {   # todo dentro de una función: con «curl | bash» bash lee el script
     en_wsl() { grep -qi microsoft /proc/sys/kernel/osrelease 2>/dev/null; }
     apunta() { mkdir -p "$(dirname "$EST")"; grep -qxF "$1" "$EST" 2>/dev/null || echo "$1" >> "$EST"; }
 
-    [ "$(id -u)" -ne 0 ] || muere "Ejecútalo con tu usuario normal, no como root (pedirá la contraseña de sudo cuando haga falta)."
-    command -v sudo >/dev/null 2>&1 || muere "Falta sudo. Instálalo (como root: apt install sudo) y añade tu usuario al grupo sudo."
-    [ -r /etc/os-release ] || muere "No encuentro /etc/os-release: distribución desconocida."
+    [ "$(id -u)" -ne 0 ] || muere "$(t "Ejecútalo con tu usuario normal, no como root (pedirá la contraseña de sudo cuando haga falta)." "Run it as your normal user, not as root (it will ask for your sudo password when needed).")"
+    command -v sudo >/dev/null 2>&1 || muere "$(t "Falta sudo. Instálalo (como root: apt install sudo) y añade tu usuario al grupo sudo." "sudo is missing. Install it (as root: apt install sudo) and add your user to the sudo group.")"
+    [ -r /etc/os-release ] || muere "$(t "No encuentro /etc/os-release: distribución desconocida." "Cannot find /etc/os-release: unknown distribution.")"
     # shellcheck disable=SC1091
     . /etc/os-release
     local PM
     case " ${ID:-} ${ID_LIKE:-} " in
         *" debian "*|*" ubuntu "*) PM=apt ;;
         *" fedora "*|*" rhel "*|*" centos "*) PM=dnf ;;
-        *) muere "El instalador no conoce ${PRETTY_NAME:-esta distribución}. Sigue los pasos a mano del README." ;;
+        *) muere "$(t "El instalador no conoce ${PRETTY_NAME:-esta distribución}. Sigue los pasos a mano del README." "The installer does not support ${PRETTY_NAME:-this distribution}. Follow the manual steps in the README.")" ;;
     esac
 
-    paso "Chaos Lab · instalador ($PRETTY_NAME$(en_wsl && echo ' en WSL'))"
-    echo "Te pedirá la contraseña de sudo para instalar paquetes."
-    sudo -n true 2>/dev/null || { sudo -v </dev/tty; } 2>/dev/null || muere "Sin sudo no puedo instalar los paquetes."
+    paso "$(t "Chaos Lab · instalador" "Chaos Lab · installer") ($PRETTY_NAME$(en_wsl && t ' en WSL' ' in WSL'))"
+    echo "$(t "Te pedirá la contraseña de sudo para instalar paquetes." "It will ask for your sudo password to install packages.")"
+    sudo -n true 2>/dev/null || { sudo -v </dev/tty; } 2>/dev/null || muere "$(t "Sin sudo no puedo instalar los paquetes." "Without sudo I cannot install the packages.")"
 
-    paso "Paquetes base: git, curl, Python con venv"
+    paso "$(t "Paquetes base: git, curl, Python con venv" "Base packages: git, curl, Python with venv")"
     if [ "$PM" = apt ]; then
         sudo apt-get update -qq </dev/null
         sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git curl ca-certificates python3 python3-venv psmisc </dev/null
@@ -49,10 +62,10 @@ main() {   # todo dentro de una función: con «curl | bash» bash lee el script
         sudo dnf install -y -q git curl ca-certificates python3 psmisc util-linux </dev/null
     fi
     python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' \
-        || muere "Chaos Lab necesita Python 3.11 o más nuevo y aquí hay $(python3 -V 2>&1). Actualiza la distribución."
+        || muere "$(t "Chaos Lab necesita Python 3.11 o más nuevo y aquí hay $(python3 -V 2>&1). Actualiza la distribución." "Chaos Lab needs Python 3.11 or newer and this system has $(python3 -V 2>&1). Upgrade the distribution.")"
     ok "$(git --version), $(python3 -V)"
 
-    paso "Motor de contenedores"
+    paso "$(t "Motor de contenedores" "Container engine")"
     local RT=""
     if command -v podman >/dev/null 2>&1; then RT=podman
     elif command -v docker >/dev/null 2>&1; then RT=docker
@@ -70,7 +83,7 @@ main() {   # todo dentro de una función: con «curl | bash» bash lee el script
                     printf '\n[boot]\nsystemd=true\n' | sudo tee -a /etc/wsl.conf >/dev/null
                 fi
             fi
-            aviso "He activado systemd en WSL. Hay que reiniciar Ubuntu: en PowerShell «wsl --terminate ${WSL_DISTRO_NAME:-Ubuntu-24.04}» y vuelve a lanzar el instalador."
+            aviso "$(t "He activado systemd en WSL. Hay que reiniciar Ubuntu: en PowerShell «wsl --terminate ${WSL_DISTRO_NAME:-Ubuntu-24.04}» y vuelve a lanzar el instalador." "I enabled systemd in WSL. Ubuntu must be restarted: in PowerShell run «wsl --terminate ${WSL_DISTRO_NAME:-Ubuntu-24.04}» and run the installer again.")"
             exit 42
         fi
         if ! command -v docker >/dev/null 2>&1; then
@@ -106,48 +119,49 @@ main() {   # todo dentro de una función: con «curl | bash» bash lee el script
         ok "$(podman --version)"
     fi
     if [ "$RT" = podman ] && command -v docker >/dev/null 2>&1; then
-        aviso "Tienes Podman y Docker: uso Podman. Para usar Docker pon CHAOS_RUNTIME=docker en $DIR/.env"
+        aviso "$(t "Tienes Podman y Docker: uso Podman. Para usar Docker pon CHAOS_RUNTIME=docker en $DIR/.env" "You have both Podman and Docker: using Podman. To use Docker, set CHAOS_RUNTIME=docker in $DIR/.env")"
     fi
 
-    paso "Extras para algunos labs"
+    paso "$(t "Extras para algunos labs" "Extras for some labs")"
     if [ -e /dev/kvm ]; then
         if getent group kvm >/dev/null && ! id -nG "$USER" | tr ' ' '\n' | grep -qx kvm; then
             sudo usermod -aG kvm "$USER"
             apunta "grupo=kvm"
             RELOGIN=1
         fi
-        ok "KVM disponible: el pack de arranque (QEMU) irá rápido"
+        ok "$(t "KVM disponible: el pack de arranque (QEMU) irá rápido" "KVM available: the boot pack (QEMU) will run fast")"
     else
-        aviso "No hay /dev/kvm: el pack de arranque funcionará, pero más lento (QEMU sin aceleración)."
+        aviso "$(t "No hay /dev/kvm: el pack de arranque funcionará, pero más lento (QEMU sin aceleración)." "No /dev/kvm: the boot pack will work, but slower (QEMU without acceleration).")"
     fi
     if sudo modprobe 8021q 2>/dev/null; then
         if [ -d /etc/modules-load.d ] && [ ! -e /etc/modules-load.d/8021q.conf ]; then
             echo 8021q | sudo tee /etc/modules-load.d/8021q.conf >/dev/null
             apunta "fichero=/etc/modules-load.d/8021q.conf"
         fi
-        ok "Módulo 8021q cargado (lab de VLAN)"
+        ok "$(t "Módulo 8021q cargado (lab de VLAN)" "8021q module loaded (VLAN lab)")"
     else
-        aviso "No se pudo cargar el módulo 8021q: el lab de VLAN no funcionará aquí. El resto, sí."
+        aviso "$(t "No se pudo cargar el módulo 8021q: el lab de VLAN no funcionará aquí. El resto, sí." "Could not load the 8021q module: the VLAN lab will not work here. The rest will.")"
     fi
 
-    paso "Descargando Chaos Lab en $DIR"
+    paso "$(t "Descargando Chaos Lab en $DIR" "Downloading Chaos Lab to $DIR")"
     if [ -d "$DIR/.git" ]; then
         { git -C "$DIR" fetch -q origin "$RAMA" && git -C "$DIR" checkout -q "$RAMA" && git -C "$DIR" merge -q --ff-only "origin/$RAMA"; } </dev/null 2>/dev/null \
-            || aviso "No pude actualizar $DIR (¿cambios locales?). Sigo con lo que hay."
+            || aviso "$(t "No pude actualizar $DIR (¿cambios locales?). Sigo con lo que hay." "Could not update $DIR (local changes?). Continuing with what is there.")"
     elif [ -e "$DIR" ]; then
-        muere "$DIR ya existe y no es Chaos Lab. Bórralo o elige otra carpeta con CHAOS_DIR=/ruta."
+        muere "$(t "$DIR ya existe y no es Chaos Lab. Bórralo o elige otra carpeta con CHAOS_DIR=/ruta." "$DIR already exists and is not Chaos Lab. Delete it or pick another folder with CHAOS_DIR=/path.")"
     else
         git clone -q -b "$RAMA" "$REPO" "$DIR" </dev/null
     fi
-    ok "Código en $DIR"
+    ok "$(t "Código en $DIR" "Code in $DIR")"
+    touch "$DIR/.env"; sed -i '/^CHAOS_LANG=/d' "$DIR/.env"; echo "CHAOS_LANG=$LANG_CL" >> "$DIR/.env"
     apunta "runtime=$RT"; apunta "dir=$DIR"
 
     if [ "$WIN" -eq 1 ]; then
-        ok "Instalación terminada dentro de Ubuntu."
+        ok "$(t "Instalación terminada dentro de Ubuntu." "Installation finished inside Ubuntu.")"
         return 0
     fi
 
-    paso "Primer arranque: prepara Python y construye las imágenes (la primera vez tarda bastante, ~3,5 GB)"
+    paso "$(t "Primer arranque: prepara Python y construye las imágenes (la primera vez tarda bastante, ~3,5 GB)" "First start: sets up Python and builds the images (the first time takes a while, ~3.5 GB)")"
     if [ -n "$SG" ]; then
         CHAOS_RUNTIME="$RT" CHAOS_DIR_ARR="$DIR" sg docker -c '"$CHAOS_DIR_ARR/arrancar.sh"' </dev/null   # sg conserva el entorno
     else
@@ -155,10 +169,10 @@ main() {   # todo dentro de una función: con «curl | bash» bash lee el script
     fi
 
     echo
-    ok "Listo. Abre http://127.0.0.1:7820/ en el navegador."
-    echo "   Arrancar otro día:  $DIR/arrancar.sh      ·  Parar:  $DIR/arrancar.sh --parar"
+    ok "$(t "Listo. Abre http://127.0.0.1:7820/ en el navegador." "Done. Open http://127.0.0.1:7820/ in your browser.")"
+    echo "   $(t "Arrancar otro día" "Start another day"):  $DIR/arrancar.sh      ·  $(t "Parar" "Stop"):  $DIR/arrancar.sh --parar"
     if [ "$RELOGIN" -eq 1 ]; then
-        aviso "Tu sesión aún no tiene los grupos docker/kvm activos. Cierra la sesión y vuelve a entrar para que arrancar.sh y docker funcionen sin sudo."
+        aviso "$(t "Tu sesión aún no tiene los grupos docker/kvm activos. Cierra la sesión y vuelve a entrar para que arrancar.sh y docker funcionen sin sudo." "Your session does not have the docker/kvm groups active yet. Log out and back in so arrancar.sh and docker work without sudo.")"
     fi
 }
 
