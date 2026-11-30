@@ -8,6 +8,8 @@
 #   ./arrancar.sh --reiniciar  -> Reinicia el servidor
 #   ./arrancar.sh --parar      -> Detiene servidor y limpia contenedores chaoslab-*
 #   ./arrancar.sh --estado     -> Muestra estado actual
+#   ./arrancar.sh --red        -> Reinicia escuchando en la IP de esta máquina (para entrar desde otro equipo; se guarda en .env)
+#   ./arrancar.sh --local      -> Deshace --red: vuelve a escuchar solo en 127.0.0.1
 set -euo pipefail
 
 RAIZ="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
@@ -63,6 +65,27 @@ elif [ "$ACCION" = "--estado" ] || [ "$ACCION" = "--status" ]; then
 elif [ "$ACCION" = "--reiniciar" ] || [ "$ACCION" = "-r" ]; then
     parar
     sleep 0.4
+elif [ "$ACCION" = "--red" ] || [ "$ACCION" = "--local" ]; then
+    if [ "$ACCION" = "--red" ]; then
+        # La IP con la que esta máquina sale a la red (la de la ruta por defecto), como la verías con «ip addr»
+        NUEVO="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "src") { print $(i + 1); exit }}')"
+        [ -n "$NUEVO" ] || NUEVO="$(hostname -I 2>/dev/null | awk '{print $1}')"
+        [ -n "$NUEVO" ] || { echo "❌ No encuentro la IP de esta máquina. Ponla a mano: CHAOS_HOST=<IP> en ${RAIZ}/.env"; exit 1; }
+    else
+        NUEVO=127.0.0.1
+    fi
+    parar   # con la dirección vieja, antes de cambiarla
+    sleep 0.4
+    touch "${RAIZ}/.env"
+    sed -i '/^CHAOS_HOST=/d' "${RAIZ}/.env"
+    [ "$ACCION" = "--red" ] && echo "CHAOS_HOST=${NUEVO}" >> "${RAIZ}/.env"
+    HOST="$NUEVO"; URL_HOST="$HOST"; URL="http://${URL_HOST}:${PUERTO}/"
+    ABRIR=0
+    if [ "$ACCION" = "--red" ]; then
+        echo "🌐 Chaos Lab escuchará en ${HOST}: ábrelo desde otro equipo en ${URL}"
+        echo "   ⚠ Sin contraseña: quien llegue a esa IP tiene una shell root en los contenedores. Solo en redes que controles."
+        echo "   Para volver a solo local: ./arrancar.sh --local"
+    fi
 fi
 
 # Un solo arranque a la vez (p. ej. dos clics en el acceso directo de Windows): el segundo espera al primero
