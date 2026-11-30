@@ -106,6 +106,16 @@ main() {   # todo en una función: con «curl | bash» bash lee el script entero
     done
     [ -n "$FICHEROS" ] && ok "Ficheros quitados: $FICHEROS"
 
+    # Motor que ya era tuyo: su caché de construcción puede ser también de otros proyectos, así que no se toca; solo se avisa
+    if [ -n "$RT" ] && command -v "$RT" >/dev/null 2>&1 && ! case " $PAQS " in *" docker.io "*|*" podman "*) true ;; *) false ;; esac; then
+        local df
+        df="$($D system df --format '{{.Type}}: {{.Reclaimable}}' 2>/dev/null | grep -E '^(Images|Build Cache):' | tr '\n' ' ')"
+        if [ -n "$df" ]; then
+            aviso "$RT ya estaba antes que Chaos Lab, así que no vacío su caché (puede ser de otros proyectos). Recuperable: $df"
+            echo "   Si no usas $RT para nada más:  $D system prune -a$([ "$RT" = docker ] && echo ' && docker builder prune -a')"
+        fi
+    fi
+
     rm -rf "$(dirname "$EST")"
     echo
     ok "Chaos Lab desinstalado."
