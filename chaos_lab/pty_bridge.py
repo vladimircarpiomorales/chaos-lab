@@ -57,7 +57,11 @@ async def stream_container_pty(
     _set_winsize(master_fd, 28, 110)
 
     # Configurar prompt limpio e informativo
-    if "bash" in shell:
+    if node_info.get("terminal"):
+        # Nodo VM: el terminal es otro comando (p. ej. `consola`, la consola serie de la VM), no la shell del nodo
+        ps1 = ""
+        exec_args = [node_info["terminal"]]
+    elif "bash" in shell:
         ps1 = f"\\[\\e[1;36m\\][chaos:{role}]\\[\\e[0m\\] \\[\\e[1;33m\\]\\u\\w\\[\\e[0m\\]# "
         exec_args = [shell, "--rcfile", "/etc/bash.bashrc", "-i"]
     else:

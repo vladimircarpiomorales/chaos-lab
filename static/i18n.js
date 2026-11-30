@@ -117,6 +117,9 @@
     "pv.machines": "🖧 Máquinas",
     "pv.links": "🔗 Conexiones",
     "pv.obj": "Objetivos LPI:",
+    "kvm.badge": "VM · KVM",
+    "kvm.ok": "Este escenario enciende una máquina virtual completa (QEMU/KVM): tarda unos segundos en arrancar, y tu terminal es su consola serie.",
+    "kvm.warn": "Este escenario necesita KVM (/dev/kvm) y aquí no está disponible: la máquina virtual funcionará, pero MUY lenta (varios minutos en arrancar). Si usas una VM, activa la virtualización anidada.",
     "pv.blindTip": "Jugar ocultando pistas de sondas (+25% XP)",
 
     /* ---- Pantalla vacía ---- */
@@ -348,6 +351,9 @@
     "pv.machines": "🖧 Machines",
     "pv.links": "🔗 Links",
     "pv.obj": "LPI objectives:",
+    "kvm.badge": "VM · KVM",
+    "kvm.ok": "This scenario boots a full virtual machine (QEMU/KVM): it takes a few seconds to start, and your terminal is its serial console.",
+    "kvm.warn": "This scenario needs KVM (/dev/kvm), which is not available here: the virtual machine will work, but VERY slowly (several minutes to boot). If you run inside a VM, enable nested virtualization.",
     "pv.blindTip": "Play with probe labels hidden (+25% XP)",
 
     "empty.badge": "EPHEMERAL ISOLATED ENVIRONMENT ON PODMAN",

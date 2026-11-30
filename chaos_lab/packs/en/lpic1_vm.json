@@ -1,0 +1,28 @@
+{
+ "lpic1-vm-objetivo-roto": {
+  "title": "The machine never finishes booting",
+  "briefing": "A Debian 13 virtual machine (you get all of it: your terminal is its **serial console**, user `root`, password `root`) reboots fine but never really finishes booting: it always drops you into a maintenance shell asking for the root password, and the team's internal agenda web page (service `agenda-lab`, at `127.0.0.1:8080`) does not answer. It must boot by itself into multi-user mode (no graphical environment), with `agenda-lab` running, and stay that way **after a reboot**: whatever you only do until the next reboot does not count. Note: the checker connects over SSH, so it only sees the machine once it has reached its normal boot. To reboot, run `reboot` inside the VM; GRUB is shown on the console for a few seconds.",
+  "blind_alert": "ALERT [VM] · After every reboot, the Debian server stays in a maintenance shell and the internal agenda does not answer.",
+  "hints": [
+   "A maintenance shell means the normal working mode was never reached, and the service does not start by itself. These are two different things systemd decides: which mode the machine boots into by default, and which services are started in that mode. Look at the default mode and at the state of the service.",
+   "The default boot target (`default.target`) points to a mode that is not the normal one, and the service is not merely disabled: it is masked, so neither `enable` nor `start` work until that mark is removed. The target is stored as a link in `/etc/systemd/system`; there is a command to change it without touching the link by hand.",
+   "`systemctl get-default` (returns `rescue.target`); `systemctl set-default multi-user.target`; `systemctl unmask agenda-lab.service`; `systemctl enable --now agenda-lab.service` (or `enable` and then `start`). Then `systemctl default` (or `exit` in the maintenance shell) or `reboot` to try it, and check with `systemctl status agenda-lab` that it still starts by itself."
+  ],
+  "solution_summary": "systemd boots the target that `default.target` points to (a symbolic link in `/etc/systemd/system`; `systemctl set-default` manages it): it pointed to `rescue.target`, which mounts the bare minimum and opens `sulogin`, hence the maintenance shell. And `agenda-lab.service` was **masked** (`mask` links it to `/dev/null` in `/etc/systemd/system`): a masked service cannot be started or enabled, not even by hand, until you run `systemctl unmask`. After `unmask`, `enable` creates the link in `multi-user.target.wants` so it starts with multi-user mode, and `start` brings it up right now. What persists are those links: that is why the fix survives the reboot.",
+  "checks": {
+   "La VM ha arrancado en modo multiusuario y responde por SSH": "The VM has booted into multi-user mode and answers over SSH",
+   "El objetivo de arranque por defecto es el modo multiusuario": "The default boot target is multi-user mode",
+   "La VM no está en modo de mantenimiento": "The VM is not in maintenance mode",
+   "El servicio agenda-lab está en marcha": "The agenda-lab service is running",
+   "El servicio agenda-lab arranca solo en cada arranque": "The agenda-lab service starts by itself on every boot",
+   "La agenda responde en 127.0.0.1:8080": "The agenda answers on 127.0.0.1:8080"
+  },
+  "nodes": {
+   "vm": {
+    "runs": "Full Debian 13 (QEMU/KVM): your terminal is its serial console",
+    "look": ["systemd's boot state", "the services and their state"]
+   }
+  },
+  "links": []
+ }
+}

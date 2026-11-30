@@ -1,0 +1,15 @@
+#!/bin/bash
+# vm-esperar [segundos=120] — espera a que la VM responda por SSH. Salida 0 = responde, 1 = no respondió a tiempo.
+# Con VM_ESPERA_CAIDA=1 espera primero a que deje de responder (tras ordenar un reinicio), para no dar por buena la VM vieja.
+lim=$(( $(date +%s) + ${1:-120} ))
+if [ "${VM_ESPERA_CAIDA:-}" = 1 ]; then
+    while VM_SSH_TIMEOUT=6 vm-ssh true 2>/dev/null; do
+        [ "$(date +%s)" -ge "$lim" ] && exit 1
+        sleep 1
+    done
+fi
+while [ "$(date +%s)" -lt "$lim" ]; do
+    VM_SSH_TIMEOUT=8 vm-ssh true 2>/dev/null && exit 0
+    sleep 2
+done
+exit 1

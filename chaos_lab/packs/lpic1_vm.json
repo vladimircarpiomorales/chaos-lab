@@ -1,0 +1,64 @@
+[
+ {
+  "id": "lpic1-vm-objetivo-roto",
+  "reto": "vm-objetivo-roto",
+  "title": "La máquina nunca llega a arrancar del todo",
+  "tipo": "averia",
+  "requiere_kvm": true,
+  "certs": [
+   "LPIC-1"
+  ],
+  "objetivos_lpi": [
+   "101.3"
+  ],
+  "difficulty": "Intermedio",
+  "points": 240,
+  "estimated_min": 20,
+  "tags": [
+   "systemd",
+   "default.target",
+   "rescue.target",
+   "systemctl",
+   "unmask",
+   "enable"
+  ],
+  "category": "LPIC-1 · 101-500",
+  "blind_alert": "ALERTA [VM] · Tras cada reinicio, el servidor Debian se queda en una shell de mantenimiento y la agenda interna no responde.",
+  "briefing": "Una máquina virtual Debian 13 (la tienes entera: tu terminal es su **consola serie**, usuario `root`, contraseña `root`) se reinicia sin problemas, pero nunca acaba de arrancar: siempre te deja en una shell de mantenimiento que pide la contraseña de root, y la web interna de la agenda del equipo (servicio `agenda-lab`, en `127.0.0.1:8080`) no responde. Debe arrancar sola en modo multiusuario (sin entorno gráfico), con `agenda-lab` en marcha, y seguir así **tras reiniciar**: lo que dejes hecho solo hasta el próximo reinicio no cuenta. Nota: el corrector entra por SSH, así que solo ve la máquina cuando ha llegado a su arranque normal. Para reiniciar, `reboot` dentro de la VM; GRUB se ve unos segundos en la consola.",
+  "hints": [
+   "En una shell de mantenimiento no se ha llegado al modo normal de trabajo, y el servicio no arranca solo. Son dos cosas distintas que systemd decide: en qué modo arranca por defecto la máquina, y qué servicios se arrancan en ese modo. Mira cuál es el modo por defecto y en qué estado está el servicio.",
+   "El objetivo de arranque por defecto (`default.target`) apunta a un modo que no es el normal, y el servicio no solo está deshabilitado: está enmascarado, así que ni `enable` ni `start` funcionan hasta que se quite esa marca. Lo del objetivo se guarda con un enlace en `/etc/systemd/system`; hay una orden para cambiarlo sin tocar el enlace a mano.",
+   "`systemctl get-default` (devuelve `rescue.target`); `systemctl set-default multi-user.target`; `systemctl unmask agenda-lab.service`; `systemctl enable --now agenda-lab.service` (o `enable` y luego `start`). Después `systemctl default` (o `exit` en la shell de mantenimiento) o `reboot` para probarlo, y comprueba con `systemctl status agenda-lab` que sigue arrancando solo."
+  ],
+  "solution_summary": "systemd arranca el objetivo al que apunta `default.target` (un enlace simbólico en `/etc/systemd/system`; `systemctl set-default` lo gestiona): estaba apuntando a `rescue.target`, que monta lo mínimo y abre `sulogin`, de ahí la shell de mantenimiento. Y `agenda-lab.service` estaba **enmascarado** (`mask` lo enlaza a `/dev/null` en `/etc/systemd/system`): un servicio enmascarado no se puede iniciar ni habilitar, ni siquiera a mano, hasta hacer `systemctl unmask`. Tras `unmask`, `enable` crea el enlace en `multi-user.target.wants` para que arranque con el modo multiusuario, y `start` lo levanta ya. Lo persistente son esos enlaces: por eso el arreglo sobrevive al reinicio.",
+  "nodos": [
+   {
+    "role": "vm",
+    "distro": "vm",
+    "default_user": "root",
+    "shell": "/bin/bash",
+    "terminal": "consola",
+    "devices": [
+     "/dev/kvm"
+    ],
+    "memory": "1280m",
+    "setup_timeout": 420,
+    "preparar": "# Nodo VM: enciende la Debian 13, le aplica la avería por SSH y la reinicia dejándola en la shell de mantenimiento\nvm-iniciar --limpio\nvm-esperar 300 || { echo \"La VM no llegó a arrancar (¿sin KVM va muy lenta?)\"; exit 1; }\nvm-ssh 'bash -s' <<'AVERIA'\nset -e\nmkdir -p /srv/agenda /usr/local/lib/systemd/system\necho \"agenda del laboratorio: OK\" > /srv/agenda/estado\ncat > /usr/local/lib/systemd/system/agenda-lab.service <<'UNIT'\n[Unit]\nDescription=Agenda del laboratorio (web local)\nAfter=network.target\n\n[Service]\nExecStart=/usr/bin/python3 -m http.server 8080 --bind 127.0.0.1 --directory /srv/agenda\nRestart=on-failure\n\n[Install]\nWantedBy=multi-user.target\nUNIT\nsystemctl daemon-reload\nsystemctl mask agenda-lab.service\nln -sf /lib/systemd/system/rescue.target /etc/systemd/system/default.target\nsync\nAVERIA\nvm-reiniciar\n# Espera a que la VM caiga y a que su consola enseñe la shell de mantenimiento (así el alumno la encuentra lista)\nfor i in $(seq 1 90); do VM_SSH_TIMEOUT=5 vm-ssh true 2>/dev/null || break; sleep 1; done\nfor i in $(seq 1 240); do grep -qE 'root password for (system )?maintenance' /run/vm/serial.log 2>/dev/null && exit 0; sleep 1; done\necho \"La VM no llegó al modo de mantenimiento\"; tail -n 20 /run/vm/serial.log; exit 1\n",
+    "runs": "Debian 13 completa (QEMU/KVM): tu terminal es su consola serie",
+    "look": [
+     "el estado de arranque de systemd",
+     "los servicios y su estado"
+    ]
+   }
+  ],
+  "enlaces": [],
+  "comprobar": [
+   {
+    "node": "vm",
+    "marca": "node:vm",
+    "timeout": 120,
+    "script": "# Corrector del nodo VM: entra por SSH (si la VM no responde en 25 s, todo ✘ con etiqueta clara; nunca se cuelga).\n# No reinicia la VM: eso cerraría la consola del alumno. Si el arreglo no llegó a persistir, el reinicio del alumno lo delata.\nvm_ok=0\nvm-esperar 25 && vm_ok=1\nv() { [ \"$vm_ok\" = 1 ] && VM_SSH_TIMEOUT=20 vm-ssh \"$@\"; }\ncomprueba \"La VM ha arrancado en modo multiusuario y responde por SSH\" test \"$vm_ok\" = 1\ncomprueba \"El objetivo de arranque por defecto es el modo multiusuario\" v '[ \"$(systemctl get-default)\" = multi-user.target ]'\ncomprueba \"La VM no está en modo de mantenimiento\" v 'systemctl is-active --quiet multi-user.target && ! systemctl is-active --quiet rescue.target'\ncomprueba \"El servicio agenda-lab está en marcha\" v 'systemctl is-active --quiet agenda-lab.service'\ncomprueba \"El servicio agenda-lab arranca solo en cada arranque\" v '[ \"$(systemctl is-enabled agenda-lab.service)\" = enabled ] && ls /etc/systemd/system/multi-user.target.wants/ | grep -q \"^agenda-lab.service$\"'\ncomprueba \"La agenda responde en 127.0.0.1:8080\" v 'python3 -c \"import urllib.request,sys; sys.exit(0 if b\\\"OK\\\" in urllib.request.urlopen(\\\"http://127.0.0.1:8080/estado\\\", timeout=5).read() else 1)\"'\n"
+   }
+  ]
+ }
+]

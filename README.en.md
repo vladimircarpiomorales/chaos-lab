@@ -12,8 +12,8 @@ Designed for real troubleshooting practice (LPIC-1/2, CCNA, AZ-104, SRE on-call)
 
 ## What's included
 
-- **143 scenarios** in two types:
-  - **Incidents** (48): arrive broken and you fix them. Proxies and 502s, firewalls, DNS (12 from the dns-lab pack), routing, VPN and MTU, TLS, permissions and ACLs, sudo, cron, Blue Team (SSH brute force, port scanning, DNS exfiltration), and 10 real-world LPIC-2 incidents (Samba, passive FTP, Squid, Apache TLS, mail queue, fail2ban, OpenVPN, DHCP relay, asymmetric routing with rp_filter, SSSD against LDAP), plus 4 single-machine ones: tracking down a process that saturates the disk with `pidstat`, a corrupted ext4 with exhausted inodes in unmounted images, a production Bash script, and broken SSH key access.
+- **144 scenarios** in two types:
+  - **Incidents** (49): arrive broken and you fix them. Proxies and 502s, firewalls, DNS (12 from the dns-lab pack), routing, VPN and MTU, TLS, permissions and ACLs, sudo, cron, Blue Team (SSH brute force, port scanning, DNS exfiltration), and 10 real-world LPIC-2 incidents (Samba, passive FTP, Squid, Apache TLS, mail queue, fail2ban, OpenVPN, DHCP relay, asymmetric routing with rp_filter, SSSD against LDAP), plus 4 single-machine ones: tracking down a process that saturates the disk with `pidstat`, a corrupted ext4 with exhausted inodes in unmounted images, a production Bash script, and broken SSH key access.
   - **Tasks** (95): configure from scratch and a checker verifies each step. They come in *packs* by certification: Linux Essentials, LPIC-1 (101 and 102), and LPIC-2 (201 and 202: networking, VLAN, DNS with TSIG and DNSSEC, DHCP, web with HTTPS, Squid, Samba, email, SSH/VPN and tunnels, LDAP, booting from USB, CD, and PXE).
 - **Real terminal in every node** (xterm.js over WebSocket): `vim`, `nano`, `Tab`, `Ctrl+C`… Each node ships with nano, vim, less, curl, ss, dig, and ps, and the UI tells you which tools it has.
 - **Topology diagram** (Cytoscape.js) with each network as a box, its machines inside, and the request path; after “Verify” it turns green where it works and red where it doesn't. Click a node to open its terminal.
@@ -136,7 +136,7 @@ nano ~/chaos-lab/.env            # keep a single CHAOS_HOST=… line with the va
 | Pack | Scenarios | Image | Examples |
 |---|---|---|---|
 | Linux Essentials (010-160) | 14 | Debian | files and permissions, users, searches, packaging, scripts |
-| LPIC-1 · 101-500 | 17 | Debian and Fedora | filters and regular expressions, permissions and links, ext4 and MBR on a disk image, deb/rpm packages, processes, vi, modules, tmux |
+| LPIC-1 · 101-500 | 18 | Debian and Fedora (+1 full virtual machine with QEMU/KVM) | filters and regular expressions, permissions and links, ext4 and MBR on a disk image, deb/rpm packages, processes, vi, modules, tmux, boot and systemd targets on a Debian 13 VM with serial console |
 | LPIC-1 · 102-500 | 30 | Debian (+2 3-node labs) | environment and scripts, cron and at, sudo and SSH, X with xauth, network and IPv6, chrony, rsyslog and logrotate, journalctl, mail aliases, GnuPG, routes between two LANs, IPv6 with radvd and SLAAC |
 | LPIC-2 · 201-450 (1 node) | 2 | Debian | per-process performance (pidstat, ps --forest) and a process that respawns itself; ext4 with corrupted metadata and exhausted inodes, repaired with e2fsck, debugfs and resize2fs on the image |
 | LPIC-2 · 201-450 | 3 | 3-5 nodes in manual networks without IPAM | routes and return routes hop by hop, service on another interface, VLAN 802.1Q with trunk and router-on-a-stick |
@@ -183,7 +183,7 @@ Optional, in a `.env` file at the repo root (not committed to git):
 | `CHAOS_PANEL_URL` | (empty) | If set, a “← Panel” button appears that returns to that URL (e.g. your dashboard) |
 | `CHAOS_EXPORT_DIR` | `./exports` | Where post-mortems are saved (e.g. a folder in your Obsidian vault) |
 
-The `chaos-debian`, `chaos-rocky`, `chaos-nginx`, `chaos-redis`, `chaos-lpic-debian`, `chaos-lpic-fedora`, `chaos-ldap-srv`, `chaos-ldap-cli`, `chaos-redes`, `chaos-dnslab-deb`, `chaos-dnslab-rocky`, and `chaos-arranque` images are published to GHCR (`ghcr.io/vladimircarpiomorales/chaos-<name>:<VERSION>`) with each release, and `arrancar.sh` downloads them only if missing. If it can't download them, or with `CHAOS_CONSTRUIR=1 ./arrancar.sh`, it builds them locally with `images/construir.sh` (about 15 minutes). If that fails too, the official images are used, which work but without the bundled tools. These are lab images: user `alumno` has password `alumno`, the LDAP admin `admin`, and the TSIG/DNSSEC keys and LDAP CA in the published images are the same for everyone (they only work inside the containers; build locally if you want your own keys).
+The `chaos-debian`, `chaos-rocky`, `chaos-nginx`, `chaos-redis`, `chaos-lpic-debian`, `chaos-lpic-fedora`, `chaos-ldap-srv`, `chaos-ldap-cli`, `chaos-redes`, `chaos-dnslab-deb`, `chaos-dnslab-rocky`, `chaos-arranque`, and `chaos-vm` images are published to GHCR (`ghcr.io/vladimircarpiomorales/chaos-<name>:<VERSION>`) with each release, and `arrancar.sh` downloads them only if missing. If it can't download them, or with `CHAOS_CONSTRUIR=1 ./arrancar.sh`, it builds them locally with `images/construir.sh` (about 15 minutes). If that fails too, the official images are used, which work but without the bundled tools. These are lab images: user `alumno` has password `alumno`, the LDAP admin `admin`, and the TSIG/DNSSEC keys and LDAP CA in the published images are the same for everyone (they only work inside the containers; build locally if you want your own keys).
 
 ## Security
 

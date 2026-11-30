@@ -260,6 +260,7 @@ function renderScenarioList() {
           <span>🖧 ${sc.node_count} ${escapeHtml(sc.node_count > 1 ? t("sc.nodes") : t("sc.node"))}</span>
           <span>·</span>
           <span>~${sc.estimated_min}m</span>
+          ${sc.requiere_kvm ? `<span class="badge badge-kvm${sc.kvm_disponible ? "" : " kvm-falta"}" title="${escapeHtml(t(sc.kvm_disponible ? "kvm.ok" : "kvm.warn"))}">${escapeHtml(t("kvm.badge"))}${sc.kvm_disponible ? "" : " ⚠"}</span>` : ""}
         </div>
         <div class="sc-tags">
           ${(sc.certs || []).length ? `<span class="sc-certs">${sc.certs.map((c) => `<span class="cert">${escapeHtml(c)}</span>`).join("")}</span>` : ""}
@@ -278,6 +279,14 @@ function renderScenarioList() {
       </div>`;
     })
     .join("");
+}
+
+/* Nodo VM (QEMU): avisa si el anfitrión no tiene /dev/kvm (sin él la VM tarda mucho más en arrancar) */
+function kvmNotice(x) {
+  if (!x || !x.requiere_kvm) return "";
+  return x.kvm_disponible
+    ? `<div class="kvm-note kvm-ok">${escapeHtml(t("kvm.ok"))}</div>`
+    : `<div class="kvm-note kvm-warn">⚠ ${escapeHtml(t("kvm.warn"))}</div>`;
 }
 
 /* Vista previa de un escenario dentro de su tarjeta (sin desplegar nada) */
@@ -300,6 +309,7 @@ function scenarioPreview(sc) {
         <div class="sc-preview">
           <div class="pv-label">${escapeHtml(sc.tipo === "tarea" ? t("pv.task") : t("pv.issue"))}</div>
           <div class="pv-brief">${code(L(sc, "briefing"))}</div>
+          ${kvmNotice(sc)}
           ${hasDraw ? `<div class="pv-label">${escapeHtml(t("pv.topo"))}</div><div class="pv-topo" id="pv-topo"></div>` : ""}
           ${machines ? `<div class="pv-label">${escapeHtml(t("pv.machines"))}</div><ul class="pv-list">${machines}</ul>` : ""}
           ${links ? `<div class="pv-label">${escapeHtml(t("pv.links"))}</div><ul class="pv-list">${links}</ul>` : ""}
@@ -433,6 +443,7 @@ function syncActiveView(active) {
   // `algo` → <code>algo</code>; los saltos de línea se respetan (listas numeradas del encargo)
   $("active-desc").innerHTML = escapeHtml(L(active, "description") || "").replace(/`([^`\n]+)`/g, "<code>$1</code>");
   $("active-desc").style.whiteSpace = "pre-line";
+  $("active-desc").insertAdjacentHTML("beforeend", kvmNotice(active));
   const esTarea = active.tipo === "tarea";
   $("howto-averia").classList.toggle("hidden", esTarea);
   $("howto-tarea").classList.toggle("hidden", !esTarea);

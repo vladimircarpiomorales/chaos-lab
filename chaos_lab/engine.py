@@ -73,6 +73,10 @@ IMAGE_CANDIDATES: dict[str, list[str]] = {
     "arranque": [
         "localhost/chaos-arranque:1",
     ],
+    # Nodo VM (images/vm): QEMU/KVM + disco base Debian 13. Sin imagen de respaldo.
+    "vm": [
+        "localhost/chaos-vm:1",
+    ],
     "rocky": [
         "localhost/chaos-rocky:1",
         "docker.io/rockylinux/rockylinux:9",
@@ -200,6 +204,11 @@ def _device_args(devices: list[str], runtime: str | None = None, skip: list[str]
     if "/dev/kvm" in usados and (runtime or RUNTIME) == "podman":
         out.extend(["--group-add", "keep-groups"])
     return out
+
+
+def _kvm_disponible() -> bool:
+    """¿Puede este usuario usar /dev/kvm? (los nodos VM van lentos, por TCG, sin él)."""
+    return os.access("/dev/kvm", os.W_OK)
 
 
 def _build_run_cmd(n: dict[str, Any], cname: str, image: str, nets: list[str]) -> list[str]:
@@ -681,6 +690,9 @@ class ChaosEngine:
                         "briefing": item["briefing"],
                         "i18n": _catalog_i18n(item) or _catalog_i18n(sample),  # código: el inglés sale de la muestra (sin pistas/look/sondas)
                         "tipo": item.get("tipo", "averia"),
+                        # Nodo VM (QEMU): con /dev/kvm va rápido; sin él, TCG (lento). La UI avisa si falta.
+                        "requiere_kvm": bool(item.get("requiere_kvm")),
+                        "kvm_disponible": _kvm_disponible(),
                         "node_count": len(sample["nodes"]),
                         "nodes": [n["role"] for n in sample["nodes"]],
                         # Vista previa (sin desplegar): lo mismo que se ve al lanzar, sin pistas ni dónde mirar
@@ -744,6 +756,8 @@ class ChaosEngine:
                 "difficulty": inst["difficulty"],
                 "points": int(inst["points"] * 1.25) if act["blind_mode"] else inst["points"],
                 "tipo": inst.get("tipo", "averia"),
+                "requiere_kvm": bool(inst.get("requiere_kvm")),
+                "kvm_disponible": _kvm_disponible(),
                 "blind_mode": act["blind_mode"],
                 "blind_masked": blind,
                 "seed": inst["seed"],
@@ -770,7 +784,7 @@ class ChaosEngine:
                         "cli_attach": (
                             f"{RUNTIME} exec -it --user {n['default_user']}"
                             + (f" -w {shlex.quote(n['workdir'])}" if n.get("workdir") else "")
-                            + f" {n['container']} {n['shell']}"
+                            + f" {n['container']} {n.get('terminal') or n['shell']}"
                         ),
                     }
                     for n in act["nodes_runtime"]
@@ -894,6 +908,7 @@ class ChaosEngine:
                         "ip": ip_addr,
                         "ips": ips,
                         "workdir": n.get("workdir"),
+                        "terminal": n.get("terminal"),
                         "setup_sh": n["setup_sh"],
                     }
                 )
