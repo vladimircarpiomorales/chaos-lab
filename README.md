@@ -1,5 +1,7 @@
 <p align="center"><img src="docs/img/logo.svg" width="140" alt="Logo de Chaos Lab: una terminal partida por una grieta roja"></p>
 
+<p align="center"><b>🇪🇸 Español</b> · <a href="README.en.md">🇬🇧 English</a></p>
+
 # Chaos Lab — Arena de incidentes Linux, redes y SRE
 
 Laboratorio local de averías reales (*Break & Fix*): despliega uno o varios contenedores con un fallo inyectado (o una tarea por hacer), te da una terminal en cada uno desde el navegador y comprueba en vivo, capa por capa, si lo has arreglado.

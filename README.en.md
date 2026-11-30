@@ -1,0 +1,124 @@
+<p align="center"><img src="docs/img/logo.svg" width="140" alt="Chaos Lab logo: a terminal split by a red crack"></p>
+
+<p align="center"><a href="README.md">🇪🇸 Español</a> · <b>🇬🇧 English</b></p>
+
+# Chaos Lab — Linux, networking, and SRE incident arena
+
+Local lab for real incidents (*Break & Fix*): deploy one or more containers with an injected fault (or a task to complete), get a browser terminal in each one, and check live, layer by layer, whether you fixed it.
+
+Designed for real troubleshooting practice (LPIC-1/2, CCNA, AZ-104, SRE on-call) without breaking your system: everything runs in isolated containers that are destroyed when you finish.
+
+![Chaos Lab halfway through solving “Triple Cascade”: the diagram shows working parts in green and broken parts in red](docs/img/captura-cascada.png)
+
+## What's included
+
+- **125 scenarios** in two types:
+  - **Incidents** (34): arrive broken and you fix them. Proxies and 502s, firewalls, DNS (12 from the dns-lab pack), routing, VPN and MTU, TLS, permissions and ACLs, sudo, cron, and Blue Team (SSH brute force, port scanning, DNS exfiltration).
+  - **Tasks** (91): configure from scratch and a checker verifies each step. They come in *packs* by certification: Linux Essentials, LPIC-1 (101 and 102), and LPIC-2 (201 and 202: networking, VLAN, DNS with TSIG and DNSSEC, DHCP, web with HTTPS, Squid, Samba, email, SSH/VPN and tunnels, LDAP).
+- **Real terminal in every node** (xterm.js over WebSocket): `vim`, `nano`, `Tab`, `Ctrl+C`… Each node ships with nano, vim, less, curl, ss, dig, and ps, and the UI tells you which tools it has.
+- **Topology diagram** (Cytoscape.js) with each network as a box, its machines inside, and the request path; after “Verify” it turns green where it works and red where it doesn't. Click a node to open its terminal.
+- **Interface in Spanish and English** (ES | EN selector in the header; no reload, choice is remembered). Scenarios can include their English translation (`i18n.en`).
+- **Catalog with filters** (incident or task, certification, category, level) and a preview page for each scenario before deploying.
+- **Random seed**: each deployment changes ports, passwords, process names, or subnets, so you diagnose instead of memorizing.
+- **Spoiler-free probes**: they say *what* must work, never what is broken or the answer. Hints are gradual.
+- **3:00 AM On-Call mode**: random incident with only a PagerDuty-style alert; no title, no detailed diagram, and no probe labels.
+- **Socratic mentor** (optional, with local [Ollama](https://ollama.com)) that reads the commands you already tried, and a Markdown post-mortem with the timeline.
+
+## Requirements
+
+- Linux with **Podman 4+** (rootless) **or Docker** 24+. Tested on Debian 13 with Podman 5.4 and Ubuntu 24.04 with Docker 29. If you have both, use Podman; to force one: `CHAOS_RUNTIME=docker` in `.env`.
+- The VLAN lab needs the `8021q` module loaded on the host (an unprivileged container cannot load it): `sudo modprobe 8021q` and, to make it permanent, `echo 8021q | sudo tee /etc/modules-load.d/8021q.conf`.
+- **Python 3.11+** with the `venv` module (`apt install python3-venv` on Debian/Ubuntu).
+- ~3.5 GB free for images and **internet connection the first time** (images are built and dependencies installed).
+
+## Installation and usage
+
+```bash
+git clone https://github.com/vladimircarpiomorales/chaos-lab.git && cd chaos-lab
+./arrancar.sh              # first run sets up .venv and images; then open http://127.0.0.1:7820/
+./arrancar.sh --estado     # server and container engine health
+./arrancar.sh --reiniciar  # restarts the server (destroys the running lab!)
+./arrancar.sh --parar      # stops the server and removes the chaoslab-* containers
+```
+
+Pick a scenario, click **▶ Deploy**, investigate in the terminals, and click **Verify** when you think it's fixed.
+
+## Scenarios
+
+### Certification packs
+
+| Pack | Scenarios | Image | Examples |
+|---|---|---|---|
+| Linux Essentials (010-160) | 14 | Debian | files and permissions, users, searches, packaging, scripts |
+| LPIC-1 · 101-500 | 18 | Debian and Fedora | filters and regular expressions, permissions and links, ext4 and MBR on a disk image, deb/rpm packages, processes, vi, modules, tmux |
+| LPIC-1 · 102-500 | 29 | Debian (+2 3-node labs) | environment and scripts, cron and at, sudo and SSH, X with xauth, network and IPv6, chrony, rsyslog and logrotate, journalctl, mail aliases, GnuPG, routes between two LANs, IPv6 with radvd and SLAAC |
+| LPIC-2 · 201-450 | 3 | 3-5 nodes in manual networks without IPAM | routes and return routes hop by hop, service on another interface, VLAN 802.1Q with trunk and router-on-a-stick |
+| LPIC-2 · 202-450 (services) | 12 | 2-4 nodes in manual networks | NAT with nftables, dnsmasq, ISC dhcpd with relay and reservations, BIND primary/secondary, TSIG and DNSSEC, Apache with virtual hosts and nginx as a reverse proxy, HTTPS with your own CA, Squid with ACLs, Samba and vsftpd, Postfix and Dovecot with Sieve, SSH with ProxyJump, -L/-R tunnels, fail2ban and OpenVPN |
+| LPIC-2 · DNS: dns-lab (202-450, +1 from 102-500) | 21 (9 tasks and 12 incidents) | 5 nodes in 2 networks: Debian primary, Rocky Linux secondary with firewalld and chroot, delegated subdomain, and two clients | forward and reverse zones for IPv4/IPv6, serial and NOTIFY, secondary with TSIG, delegation and glue, views (split-horizon), DNSSEC (sign, re-sign, broken signature), forwarders, querylog, /etc/hosts vs DNS |
+| LPIC-2 · LDAP (202-450) | 10 | 2 nodes: server and client | ldapsearch/ldapadd/ldapmodify, indexes in cn=config, slapcat, ACLs, StartTLS and ldaps, PAM on the client with SSSD |
+| Networking and routing | 1 | 5 nodes: 3 routers in a triangle | OSPF with FRR (not in LPIC syllabus) |
+
+Tasks mark their LPI syllabus objectives and the checker shows each step as ✔/✘ when you click **Verify**.
+
+### Incidents
+
+| Scenario | Level | Nodes |
+|---|---|---|
+| Ghost Permissions in the Month-End Close | Beginner | 1 |
+| Billing Daemon Broken After Migration | Beginner | 1 |
+| 502 Bad Gateway on the Payments Gateway | Intermediate | 2 |
+| Silent Telemetry Block | Intermediate | 2 |
+| Runaway Leak in /var/log with Persistence | Intermediate | 1 |
+| Resolution Hijack and Out-of-Sync Cache | Intermediate | 2 |
+| Total Sudoers Lockout and Operator Account | Intermediate | 1 |
+| Ghost VirtualHost and Chained 403/503 | Intermediate | 1 |
+| X.509 SAN Failure on the Corporate HTTPS Gateway | Intermediate | 2 |
+| Authoritative DNS Zone: SOA Serial and Broken CNAME | Intermediate | 2 |
+| SSH Brute Force: Detect and Block with nftables | Intermediate | 3 |
+| Port Scan: Detection and Mitigation with nftables | Intermediate | 3 |
+| Routing Black Hole to a Remote Subnet | Advanced | 2 |
+| S2S WireGuard Tunnel Down and MTU Blackhole | Advanced | 2 |
+| DNS Exfiltration: Hunt the Process and Cut the Outbound Path | Advanced | 3 |
+| 3:00 AM On-Call: Triple Cascade in Microservices | Expert | 3 |
+| Cloud Networking: UDR, NVA Forwarding and NSG | Expert | 3 |
+
+## Configuration
+
+Optional, in a `.env` file at the repo root (not committed to git):
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `CHAOS_PORT` | `7820` | Web UI port |
+| `CHAOS_HOST` | `127.0.0.1` | Listen address (keep it local, see *Security*) |
+| `CHAOS_ALLOWED_HOSTS` | (empty) | Extra names or IPs allowed to open the page, comma-separated |
+| `CHAOS_RUNTIME` | autodetection | `podman` or `docker` |
+| `CHAOS_PANEL_URL` | (empty) | If set, a “← Panel” button appears that returns to that URL (e.g. your dashboard) |
+| `CHAOS_EXPORT_DIR` | `./exports` | Where post-mortems are saved (e.g. a folder in your Obsidian vault) |
+
+The `chaos-debian`, `chaos-rocky`, `chaos-nginx`, `chaos-redis`, `chaos-lpic-debian`, `chaos-lpic-fedora`, `chaos-ldap-srv`, `chaos-ldap-cli`, `chaos-redes`, `chaos-dnslab-deb`, and `chaos-dnslab-rocky` images are built with `images/construir.sh` (run by `arrancar.sh` only if missing; the first time takes a few minutes). If they don't exist, the official images are used, which work but without the bundled tools.
+
+## Security
+
+- The server listens **only on `127.0.0.1`**. Do not expose it to the network: it gives a root shell inside the containers to anyone who opens the page.
+- It rejects (403, or close code 1008 on the WebSocket) requests coming from **another website** open in your browser (different `Origin` header) and those with an unknown `Host` (DNS rebinding). If you really need to access it through another name or IP (e.g. Tailscale), add it to `CHAOS_ALLOWED_HOSTS`.
+- Containers run as **root inside the container** (rootless from the outside with Podman; with Docker, depending on your setup) and some scenarios request `NET_ADMIN`/`NET_RAW` to change routes and firewalls **inside** their own network. The routers in the OSPF challenge also request `SYS_ADMIN` (FRR needs it to start); with rootless Podman this capability only applies inside the container namespace.
+- Nodes with `sysctl_rw` (routers in the networking labs) carry `--security-opt systempaths=unconfined` so they can run `sysctl -w net.ipv4.ip_forward=1`: they leave `/proc/sys` writable inside that container (without `--privileged`; `kernel.*` remains denied).
+- Nodes with `tun` (VPN in the SSH/OpenVPN lab) receive only the `/dev/net/tun` device.
+- Everything happens in isolated `chaoslab-*` networks; `--parar` removes containers and networks.
+- The practice user `alumno` has the password `alumno`: it only exists inside the containers.
+- **No accounts or telemetry**: progress is saved in `data/state.json` on your machine and is not sent anywhere (the AI mentor is optional and uses your local Ollama).
+- Every change passes the tests, **CodeQL** (static analysis of Python and JavaScript), and **Dependabot** (dependencies with known vulnerabilities).
+
+## Development
+
+```bash
+.venv/bin/pip install pytest
+.venv/bin/python -m pytest -q tests                       # consistency, diagrams and no-spoiler rules (no containers)
+tests/e2e/probar.sh <scenario> tests/e2e/soluciones/<scenario>.sh   # real test: deploy, solve and verify
+```
+
+Want to add a scenario? Read [CONTRIBUTING.md](CONTRIBUTING.md). Each incident is a `_build_*` function in `chaos_lab/scenarios.py` (or `scenarios_secops.py`) that returns nodes, setup with the incident, probes, hints, diagram, and solution. Pack tasks are JSON in `chaos_lab/packs/` (setup, checker, and solution).
+
+## License
+
+[MIT](LICENSE). Includes [xterm.js](https://xtermjs.org/) and [Cytoscape.js](https://js.cytoscape.org/) (MIT, see `static/vendor/LICENSE-xterm` and `LICENSE-cytoscape`).
