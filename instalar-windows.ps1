@@ -53,8 +53,8 @@
     $vmpFeat = (Get-WindowsOptionalFeature -Online -FeatureName VirtualMachinePlatform).State -eq 'Enabled'
     if (-not $wslApp -or -not $vmpFeat) {
         Aviso "WSL no esta instalado. Lo instalo junto con $Distro (descarga de unos cientos de MB)."
+        Apunta 'wsl=1'; Apunta "distro=$Distro"   # antes de instalar: si algo falla a medias, sigue constando
         wsl.exe --install -d $Distro --no-launch
-        Apunta 'wsl=1'; Apunta "distro=$Distro"
         if ($LASTEXITCODE -ne 0) {
             Falla "La instalacion de WSL fallo (codigo $LASTEXITCODE). Si habla de virtualizacion, activala en la BIOS/UEFI (Intel VT-x o AMD-V)."
             return
@@ -63,8 +63,8 @@
         Aviso "REINICIA WINDOWS ahora. Despues abre otra vez PowerShell como administrador y pega la MISMA linea: seguira desde aqui."
         return
     }
-    $estado = (wsl.exe --status 2>&1 | Out-String)
-    if ($estado -match 'virtualiz') {
+    $wslStatus = (wsl.exe --status 2>&1 | Out-String)   # ojo: PowerShell no distingue $estado de $Estado
+    if ($wslStatus -match 'virtualiz') {
         Falla "WSL2 aun no puede arrancar: falta la virtualizacion."
         Aviso "Si acabas de instalar WSL: REINICIA WINDOWS y vuelve a pegar la linea."
         Aviso "Si ya reiniciaste: activa la virtualizacion en la BIOS/UEFI (Intel VT-x o AMD-V). En una maquina virtual, la virtualizacion anidada (VMware: 'Virtualize Intel VT-x/EPT'; Hyper-V: Set-VMProcessor -ExposeVirtualizationExtensions)."
@@ -78,8 +78,8 @@
     $distros = @(wsl.exe -l -q 2>$null | ForEach-Object { $_.Trim([char]0, ' ') } | Where-Object { $_ })
     if ($distros -notcontains $Distro) {
         Aviso "Instalo $Distro (descarga de unos cientos de MB)..."
-        wsl.exe --install -d $Distro --no-launch
         Apunta "distro=$Distro"
+        wsl.exe --install -d $Distro --no-launch
         $distros = @(wsl.exe -l -q 2>$null | ForEach-Object { $_.Trim([char]0, ' ') } | Where-Object { $_ })
         if ($distros -notcontains $Distro) {
             Falla "$Distro no aparece instalado. Si WSL pidio reiniciar, reinicia y vuelve a pegar la linea."
