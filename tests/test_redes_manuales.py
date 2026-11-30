@@ -1,4 +1,5 @@
 """Redes «manuales» (sin IPAM, estilo containerlab): comandos del motor, eth{i} deterministas, IPs de diseño."""
+import ipaddress
 import re
 
 import pytest
@@ -105,7 +106,8 @@ def test_escenario_de_redes_coherente(sid):
     por_red = {}
     for n in inst["nodes"]:
         for red, ip in n.get("design_ips", {}).items():
-            por_red.setdefault(red, set()).add(ip.rsplit(".", 1)[0])
+            pref = 64 if ":" in ip else 24   # /24 en IPv4, /64 en IPv6
+            por_red.setdefault(red, set()).add(ipaddress.ip_network(f"{ip}/{pref}", strict=False))
     assert all(len(v) == 1 for v in por_red.values()), por_red
     _, per_node = _plan_networks(inst)
     assert all(len(v) == len(inst["nodes"][i]["networks"]) for i, v in enumerate(per_node.values()))

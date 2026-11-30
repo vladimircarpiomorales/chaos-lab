@@ -1946,5 +1946,658 @@
         "script": "comprueba \"el puerto de pcB en el switch ya lleva la VLAN 20 y sin etiqueta (acceso)\" bash -c 'out=$(bridge vlan show dev eth1); echo \"$out\" | grep -qE \"[[:space:]]20[[:space:]]+PVID[[:space:]]+Egress Untagged\" && ! echo \"$out\" | grep -qE \"(^eth1|^)[[:space:]]+10([[:space:]]|$)\"'"
       }
     ]
+  },
+  {
+    "id": "red-https-ca",
+    "reto": "red-https-ca",
+    "title": "HTTPS con tu propia CA para el sitio de la intranet",
+    "briefing": "La intranet `a.lab` tiene que publicarse por HTTPS con un certificado firmado por una CA propia, no autofirmado. En `web1` (10.23.0.11) Apache está instalado y la página del sitio ya está escrita en `/var/www/a.lab/index.html` (dice «sitio seguro A»). En `pc` (10.23.0.100) el nombre `a.lab` apunta a `web1` por `/etc/hosts`. Crea la CA, firma el certificado de `a.lab` con subjectAltName, activa el virtual host HTTPS en `web1`, haz que HTTP redirija a HTTPS y que `pc` confíe en la CA con `update-ca-certificates`. Abre la terminal en `web1`; `pc` es el cliente de pruebas.",
+    "hints": [
+      "Un certificado solo funciona en curl o en un navegador si la CA que lo firma está en la lista de confianza. No uses `curl -k`: anula la verificación y no demuestra que el certificado esté bien montado. Primero genera una CA con `openssl req -x509`, luego una clave y una CSR para el servidor y fírmala con la CA.",
+      "El certificado del servidor debe llevar el nombre en la extensión subjectAltName, no solo en el CN. Apache necesita el módulo `ssl` y un `<VirtualHost *:443>` con `SSLEngine on` y las rutas del certificado y de la clave. Para redirigir HTTP, pon en `web1` un virtual host en el puerto 80 con `Redirect permanent`. En `pc`, copia el certificado de la CA a `/usr/local/share/ca-certificates/` y ejecuta `update-ca-certificates`.",
+      "Órdenes en `web1`: `mkdir -p /etc/ssl/lab && cd /etc/ssl/lab`; `openssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.crt -days 365 -subj \"/CN=CA del lab\"`; `openssl req -newkey rsa:2048 -nodes -keyout a.lab.key -out a.lab.csr -subj \"/CN=a.lab\"`; `printf \"subjectAltName=DNS:a.lab\\n\" > san.ext`; `openssl x509 -req -in a.lab.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out a.lab.crt -days 90 -extfile san.ext`; `a2enmod ssl`; crear `/etc/apache2/sites-available/a.lab-ssl.conf` con el virtual host en 443 y `/etc/apache2/sites-available/a.lab.conf` con `Redirect permanent / https://a.lab/`; `a2ensite a.lab a.lab-ssl`; `apachectl configtest && apachectl start`. En `pc`: copiar `ca.crt` a `/usr/local/share/ca-certificates/lab-ca.crt` y `update-ca-certificates`."
+    ],
+    "solution_summary": "El cliente confía en una CA cuando su certificado está en el almacén de CA del sistema; `update-ca-certificates` lo incorpora. Si el servidor presenta un certificado firmado por esa CA y el nombre encaja con el subjectAltName, `curl` valida la cadena sin `-k`. Apache activa TLS con `mod_ssl` y un `<VirtualHost *:443>`; la redirección del puerto 80 al 443 hace que el tráfico plano acabe cifrado. Generar la CA con `openssl req -x509` produce un certificado autofirmado de CA; firmar la CSR con `openssl x509 -req` la convierte en autoridad emisora.",
+    "difficulty": "Intermedio",
+    "points": 220,
+    "estimated_min": 25,
+    "tipo": "tarea",
+    "certs": [
+      "LPIC-2"
+    ],
+    "objetivos_lpi": [
+      "208.2"
+    ],
+    "tags": [
+      "openssl",
+      "CA",
+      "subjectAltName",
+      "Apache",
+      "mod_ssl",
+      "HTTPS"
+    ],
+    "category": "LPIC-2 · 202-450",
+    "blind_alert": "PETICIÓN [SEGURIDAD] · Publicar el sitio de la intranet por HTTPS con una CA propia.",
+    "redes": [
+      "lan"
+    ],
+    "red_modo": "manual",
+    "nodos": [
+      {
+        "role": "web1",
+        "distro": "redes",
+        "redes": [
+          "lan"
+        ],
+        "ips": {
+          "lan": "10.23.0.11"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip addr add 10.23.0.11/24 dev eth0\nmkdir -p /var/run/apache2 /var/www/a.lab\necho \"sitio seguro A\" > /var/www/a.lab/index.html",
+        "runs": "Servidor web (Apache) · HTTPS con su CA",
+        "look": [
+          "el módulo ssl cargado",
+          "los certificados y claves que usa Apache",
+          "la configuración de los virtual host"
+        ]
+      },
+      {
+        "role": "pc",
+        "distro": "redes",
+        "redes": [
+          "lan"
+        ],
+        "ips": {
+          "lan": "10.23.0.100"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip addr add 10.23.0.100/24 dev eth0\necho \"10.23.0.11 a.lab\" >> /etc/hosts",
+        "runs": "Puesto cliente · curl y openssl",
+        "look": [
+          "las CA de confianza del sistema",
+          "la respuesta de https://a.lab"
+        ]
+      }
+    ],
+    "enlaces": [
+      {
+        "from": "web1",
+        "to": "pc",
+        "via": "ethernet lan"
+      }
+    ],
+    "comprobar": [
+      {
+        "node": "pc",
+        "marca": "node:pc",
+        "script": "comprueba \"HTTPS de a.lab responde 200 con la página esperada, sin opciones inseguras\" bash -c 'curl -q -s -m5 https://a.lab/ | grep -qx \"sitio seguro A\"'\ncomprueba \"el certificado de a.lab lo firma una CA propia, no es autofirmado\" bash -c 'f=$(mktemp); echo | openssl s_client -connect 10.23.0.11:443 -servername a.lab 2>/dev/null | openssl x509 > \"$f\" 2>/dev/null || exit 1; s=$(openssl x509 -in \"$f\" -noout -subject | sed \"s/^[a-z]*=//\"); i=$(openssl x509 -in \"$f\" -noout -issuer | sed \"s/^[a-z]*=//\"); [ -n \"$i\" ] && [ \"$s\" != \"$i\" ] && ! openssl x509 -in \"$f\" -noout -ext basicConstraints 2>/dev/null | grep -q \"CA:TRUE\"'\ncomprueba \"el certificado lleva a.lab en subjectAltName\" bash -c 'echo | openssl s_client -connect 10.23.0.11:443 -servername a.lab 2>/dev/null | openssl x509 -noout -ext subjectAltName | grep -q \"DNS:a.lab\"'\ncomprueba \"pc tiene instalada como CA de confianza la que firmó el certificado\" bash -c 'f=$(mktemp); echo | openssl s_client -connect 10.23.0.11:443 -servername a.lab 2>/dev/null | openssl x509 > \"$f\" 2>/dev/null || exit 1; for ca in /usr/local/share/ca-certificates/*.crt; do [ -f \"$ca\" ] || continue; openssl x509 -in \"$ca\" -noout -ext basicConstraints 2>/dev/null | grep -q \"CA:TRUE\" && openssl verify -CAfile \"$ca\" \"$f\" >/dev/null 2>&1 && grep -qF \"$(sed -n 2p \"$ca\")\" /etc/ssl/certs/ca-certificates.crt && exit 0; done; exit 1'\ncomprueba \"HTTP redirige a la misma dirección por HTTPS\" bash -c 'out=$(curl -q -s -m5 -o /dev/null -w \"%{http_code} %{redirect_url}\" http://a.lab/); echo \"$out\" | grep -qE \"^(301|302) https://a\\.lab/\"'\n"
+      }
+    ]
+  },
+  {
+    "id": "red-squid-acl",
+    "reto": "red-squid-acl",
+    "title": "Proxy Squid con ACL para una LAN",
+    "briefing": "El puesto `pc` (10.24.1.100) debe salir a navegar solo a través del proxy `sq` (10.24.1.10 en la LAN y 10.24.2.10 hacia la red de servidores). `pc` no tiene ruta directa a `web` (10.24.2.11), así que el proxy es obligatorio. `web` ya sirve dos sitios: `sitiobueno.lab` («sitio permitido») y `sitiomalo.lab` («sitio prohibido»). Configura en `sq` un Squid que escuche en `3128`, deje usar el proxy solo a la red `lan`, bloquee el dominio `sitiomalo.lab` y arranque. Prueba desde `pc` con `curl -x`; el nodo `ext` (10.24.2.20) está fuera de la LAN y no debe poder usar el proxy. Abre la terminal en `sq`.",
+    "hints": [
+      "Squid decide con reglas `http_access`: primero se deniega lo prohibido y después se permite la red autorizada. Los nombres de los sitios los resuelve el propio Squid, no el cliente; en `sq` ya están en `/etc/hosts`.",
+      "Crea `/etc/squid/conf.d/lab.conf` con una ACL `src` para la LAN, una ACL `dstdomain` para el sitio prohibido y las reglas `http_access deny` / `http_access allow` en el orden correcto. Arranca con `squid -z` (primera vez) y `squid`; comprueba con `ss -ltn 'sport = :3128'` y con `curl -x http://10.24.1.10:3128` desde `pc`.",
+      "Órdenes en `sq`: `cat > /etc/squid/conf.d/lab.conf` con `acl red_lab src 10.24.1.0/24`, `acl prohibidos dstdomain sitiomalo.lab`, `http_access deny prohibidos` y `http_access allow red_lab`. Después `mkdir -p /run/squid; chown proxy:proxy /run/squid; squid -k parse; squid`. Desde `pc`: `curl -s -m5 -x http://10.24.1.10:3128 http://sitiobueno.lab/` debe devolver «sitio permitido»; `curl -s -m5 -x http://10.24.1.10:3128 http://sitiomalo.lab/` debe dar la página de error de Squid (403)."
+    ],
+    "solution_summary": "Squid evalúa las reglas `http_access` en orden y la primera que encaja decide; por eso el `deny prohibidos` va antes del `allow red_lab`, de modo que ese dominio queda bloqueado incluso para la LAN. La ACL `src` limita el uso del proxy a la red interna: una petición desde `ext` con origen 10.24.2.20 no encaja en `red_lab` y cae en el `deny all` final. El cliente no tiene ruta a `web`, así que toda la conexión HTTPS/HTTP tiene que pasar por el proxy, que resuelve los nombres con su propio `/etc/hosts`.",
+    "difficulty": "Intermedio",
+    "points": 220,
+    "estimated_min": 25,
+    "tipo": "tarea",
+    "certs": [
+      "LPIC-2"
+    ],
+    "objetivos_lpi": [
+      "208.3"
+    ],
+    "tags": [
+      "Squid",
+      "proxy",
+      "ACL",
+      "http_access",
+      "dstdomain"
+    ],
+    "category": "LPIC-2 · 202-450",
+    "blind_alert": "PETICIÓN [PROXY] · Montar un proxy corporativo que solo permita salir a la LAN y bloquee un sitio.",
+    "redes": [
+      "lan",
+      "wan"
+    ],
+    "red_modo": "manual",
+    "nodos": [
+      {
+        "role": "sq",
+        "distro": "redes",
+        "redes": [
+          "lan",
+          "wan"
+        ],
+        "ips": {
+          "lan": "10.24.1.10",
+          "wan": "10.24.2.10"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip addr add 10.24.1.10/24 dev eth0\nip addr add 10.24.2.10/24 dev eth1\nprintf \"10.24.2.11 sitiobueno.lab sitiomalo.lab\\n\" >> /etc/hosts\nmkdir -p /run/squid /var/log/squid\nchown proxy:proxy /run/squid /var/log/squid",
+        "runs": "Proxy corporativo (Squid) · une lan y wan",
+        "look": [
+          "las ACL y las reglas http_access",
+          "el puerto 3128 en escucha",
+          "el log /var/log/squid/access.log"
+        ]
+      },
+      {
+        "role": "web",
+        "distro": "redes",
+        "redes": [
+          "wan"
+        ],
+        "ips": {
+          "wan": "10.24.2.11"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip addr add 10.24.2.11/24 dev eth0\nmkdir -p /var/run/apache2 /var/www/sitiobueno /var/www/sitiomalo\necho \"sitio permitido\" > /var/www/sitiobueno/index.html\necho \"sitio prohibido\" > /var/www/sitiomalo/index.html\ncat > /etc/apache2/sites-available/sitiobueno.conf <<'EOF'\n<VirtualHost *:80>\n    ServerName sitiobueno.lab\n    DocumentRoot /var/www/sitiobueno\n</VirtualHost>\nEOF\ncat > /etc/apache2/sites-available/sitiomalo.conf <<'EOF'\n<VirtualHost *:80>\n    ServerName sitiomalo.lab\n    DocumentRoot /var/www/sitiomalo\n</VirtualHost>\nEOF\na2dissite 000-default >/dev/null 2>&1 || true\na2ensite sitiobueno sitiomalo >/dev/null\napachectl configtest && apachectl start",
+        "runs": "Servidor web · dos virtual host en la red wan",
+        "look": [
+          "los sitios que sirve",
+          "los logs de acceso"
+        ]
+      },
+      {
+        "role": "pc",
+        "distro": "redes",
+        "redes": [
+          "lan"
+        ],
+        "ips": {
+          "lan": "10.24.1.100"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip addr add 10.24.1.100/24 dev eth0",
+        "runs": "Puesto de trabajo · solo LAN, sin ruta a wan",
+        "look": [
+          "la tabla de rutas",
+          "la respuesta del proxy"
+        ]
+      },
+      {
+        "role": "ext",
+        "distro": "redes",
+        "redes": [
+          "wan"
+        ],
+        "ips": {
+          "wan": "10.24.2.20"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip addr add 10.24.2.20/24 dev eth0",
+        "runs": "Equipo externo · red wan",
+        "look": [
+          "la respuesta del proxy al usarlo desde fuera"
+        ]
+      }
+    ],
+    "enlaces": [
+      {
+        "from": "pc",
+        "to": "sq",
+        "via": "ethernet lan"
+      },
+      {
+        "from": "sq",
+        "to": "web",
+        "via": "ethernet wan"
+      },
+      {
+        "from": "ext",
+        "to": "sq",
+        "via": "ethernet wan"
+      }
+    ],
+    "comprobar": [
+      {
+        "node": "sq",
+        "marca": "node:sq",
+        "script": "comprueba \"el proxy Squid arranca y escucha en el puerto 3128\" bash -c 'pgrep -x squid && ss -H -ltn \"sport = :3128\" | grep -q LISTEN'\n"
+      },
+      {
+        "node": "pc",
+        "marca": "node:pc",
+        "script": "comprueba \"pc descarga el sitio permitido a través del proxy\" bash -c 'curl -s -m5 -x http://10.24.1.10:3128 http://sitiobueno.lab/ | grep -qx \"sitio permitido\"'\ncomprueba \"el proxy rechaza el dominio prohibido\" bash -c 'curl -q -s -m5 -D - -o /dev/null -x http://10.24.1.10:3128 http://sitiomalo.lab/ | grep -qi \"^X-Squid-Error: ERR_ACCESS_DENIED\"'\ncomprueba \"pc no llega directamente al servidor web (el proxy es obligatorio)\" bash -c '! curl -s -m3 -o /dev/null http://10.24.2.11/'\n"
+      },
+      {
+        "node": "ext",
+        "marca": "node:ext",
+        "script": "comprueba \"un equipo fuera de la LAN no puede usar el proxy\" bash -c 'curl -q -s -m5 -D - -o /dev/null -x http://10.24.2.10:3128 http://sitiobueno.lab/ | grep -qi \"^X-Squid-Error: ERR_ACCESS_DENIED\"'\n"
+      }
+    ]
+  },
+  {
+    "id": "red-dns-seguro",
+    "reto": "red-dns-seguro",
+    "title": "DNS con TSIG, versión oculta y DNSSEC",
+    "briefing": "El dominio `lab.local` lo sirve el primario `ns1` (10.25.0.1) y lo tiene que copiar el secundario `ns2` (10.25.0.2), pero solo el secundario puede recibir la transferencia de zona: protégela con una clave TSIG. Además firma la zona con DNSSEC y oculta la versión real del servidor. La zona directa sin firmar ya está en `/etc/bind/db.lab.local` de `ns1`. BIND está instalado y parado, sin systemd: arráncalo a mano. Deja una copia de la clave TSIG en `/root/transfer.key` de `pc` para probar el AXFR firmado. Abre la terminal en `ns1`; `ns2` es el secundario y `pc` (10.25.0.10) el cliente de pruebas.",
+    "hints": [
+      "La transferencia completa de zona (AXFR) se puede pedir con `dig -t AXFR`; sin protección, cualquiera se la lleva. Genera una clave TSIG en `ns1`, compártela con `ns2` y úsala en `allow-transfer` en la zona primaria y en la declaración `server` del secundario. Para DNSSEC, firma la zona con `dnssec-keygen` y `dnssec-signzone` o con `dnssec-policy`.",
+      "La orden `tsig-keygen transfer-key` genera la clave; ponla en `/etc/bind/transfer.key`, con permisos solo para `root` y el grupo `bind`. En `ns1`, incluye ese fichero y en la zona `allow-transfer { key transfer-key; };`. En `ns2`, inclúyelo también y añade `server 10.25.0.1 { keys { transfer-key; }; };`. Firma la zona con `dnssec-keygen -a ECDSAP256SHA256 -f KSK lab.local`, `dnssec-keygen -a ECDSAP256SHA256 lab.local` y `dnssec-signzone -S -o lab.local db.lab.local`; luego apunta la zona al fichero `.signed`.",
+      "Órdenes en `ns1`: `tsig-keygen transfer-key > /etc/bind/transfer.key; chown root:bind /etc/bind/transfer.key; chmod 640 /etc/bind/transfer.key`; `cd /etc/bind`; `dnssec-keygen -a ECDSAP256SHA256 -f KSK -q lab.local`; `dnssec-keygen -a ECDSAP256SHA256 -q lab.local`; `dnssec-signzone -S -o lab.local db.lab.local`; crear `/etc/bind/named.conf.local` con `include \"/etc/bind/transfer.key\";` y la zona `lab.local` con `type primary`, `file \"/etc/bind/db.lab.local.signed\"` y `allow-transfer { key transfer-key; };`; en `/etc/bind/named.conf.options` poner `version \"no disponible\";`; arrancar `named -4 -u bind -L /tmp/named.log`. En `ns2`, copiar la transfer.key, crear su zone con `type secondary` y arrancar named."
+    ],
+    "solution_summary": "La clave TSIG firma cada petición AXFR con un HMAC compartido; `allow-transfer { key transfer-key; }` en el primario solo entrega la zona a quien firme con esa clave. El secundario usa `server 10.25.0.1 { keys { transfer-key; }; }`, de modo que todas sus peticiones de zona van firmadas; sin clave en el cliente, el AXFR falla. Ocultar la versión evita revelar la implementación exacta de BIND. DNSSEC con `dnssec-keygen` + `dnssec-signzone` crea las firmas RRSIG y publica las DNSKEY; `dig +dnssec` devuelve esos registros y el validador puede comprobar la cadena de confianza.",
+    "difficulty": "Avanzado",
+    "points": 280,
+    "estimated_min": 35,
+    "tipo": "tarea",
+    "certs": [
+      "LPIC-2"
+    ],
+    "objetivos_lpi": [
+      "207.3"
+    ],
+    "tags": [
+      "BIND",
+      "TSIG",
+      "AXFR",
+      "DNSSEC",
+      "dnssec-signzone",
+      "version"
+    ],
+    "category": "LPIC-2 · 202-450",
+    "blind_alert": "PETICIÓN [DNS] · Proteger la transferencia de zona con TSIG, firmar DNSSEC y ocultar la versión.",
+    "redes": [
+      "lan"
+    ],
+    "red_modo": "manual",
+    "nodos": [
+      {
+        "role": "ns1",
+        "distro": "redes",
+        "redes": [
+          "lan"
+        ],
+        "ips": {
+          "lan": "10.25.0.1"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip addr add 10.25.0.1/24 dev eth0\nmkdir -p /run/named /var/cache/bind\ncat > /etc/bind/db.lab.local <<'EOF'\n$TTL 300\n@       IN  SOA ns1.lab.local. admin.lab.local. (\n                2026110101 3600 600 86400 300 )\n        IN  NS  ns1.lab.local.\n        IN  NS  ns2.lab.local.\nns1     IN  A   10.25.0.1\nns2     IN  A   10.25.0.2\nwww     IN  A   10.25.0.1\nEOF\ncat > /etc/bind/named.conf.options <<'EOF'\noptions {\n    directory \"/var/cache/bind\";\n    listen-on { any; };\n    listen-on-v6 { none; };\n    recursion yes;\n    allow-recursion { 10.25.0.0/24; localhost; };\n    dnssec-validation auto;\n};\nEOF\n: > /etc/bind/named.conf.local",
+        "runs": "Servidor DNS primario · zona lab.local",
+        "look": [
+          "la clave TSIG y los permisos",
+          "los ficheros de zona firmados",
+          "la configuración de la zona primaria"
+        ]
+      },
+      {
+        "role": "ns2",
+        "distro": "redes",
+        "redes": [
+          "lan"
+        ],
+        "ips": {
+          "lan": "10.25.0.2"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip addr add 10.25.0.2/24 dev eth0\nmkdir -p /run/named /var/cache/bind\ncat > /etc/bind/named.conf.options <<'EOF'\noptions {\n    directory \"/var/cache/bind\";\n    listen-on { any; };\n    listen-on-v6 { none; };\n    recursion no;\n    allow-transfer { none; };\n};\nEOF\n: > /etc/bind/named.conf.local",
+        "runs": "Servidor DNS secundario · copia la zona protegida",
+        "look": [
+          "de dónde copia la zona",
+          "el fichero .key de la clave TSIG",
+          "el resultado de la transferencia"
+        ]
+      },
+      {
+        "role": "pc",
+        "distro": "redes",
+        "redes": [
+          "lan"
+        ],
+        "ips": {
+          "lan": "10.25.0.10"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip addr add 10.25.0.10/24 dev eth0",
+        "runs": "Puesto cliente · dig con y sin clave",
+        "look": [
+          "las respuestas del primario y del secundario",
+          "los registros DNSSEC"
+        ]
+      }
+    ],
+    "enlaces": [
+      {
+        "from": "ns1",
+        "to": "pc",
+        "via": "ethernet lan"
+      },
+      {
+        "from": "ns2",
+        "to": "pc",
+        "via": "ethernet lan"
+      },
+      {
+        "from": "ns1",
+        "to": "ns2",
+        "via": "ethernet lan"
+      }
+    ],
+    "comprobar": [
+      {
+        "node": "pc",
+        "marca": "node:pc",
+        "script": "comprueba \"el secundario ya tiene la zona lab.local y responde el SOA\" bash -c 'dig @10.25.0.2 lab.local SOA +short | grep -q ns1.lab.local'\ncomprueba \"un AXFR sin clave TSIG falla con transfer failed\" bash -c 'dig @10.25.0.1 lab.local AXFR +time=3 +tries=1 2>&1 | grep -qi \"transfer failed\"'\ncomprueba \"con la clave TSIG correcta el AXFR entrega la zona completa\" bash -c 'dig -k /root/transfer.key @10.25.0.1 lab.local AXFR | grep -q \"IN[[:space:]]\\+SOA\"'\ncomprueba \"la zona está firmada y devuelve registros RRSIG y DNSKEY\" bash -c 'out=$(dig @10.25.0.1 lab.local +dnssec); echo \"$out\" | grep -q \"RRSIG\" && echo \"$out\" | grep -q \"DNSKEY\"'\ncomprueba \"la consulta de versión del servidor DNS no revela la versión real\" bash -c 'v=$(dig @10.25.0.1 version.bind chaos txt +short); [ -n \"$v\" ] && ! echo \"$v\" | grep -qiE \"9\\.[0-9]+\"'comprueba \"el secundario sirve la zona firmada con DNSSEC\" bash -c 'out=$(dig @10.25.0.2 www.lab.local A +dnssec); echo \"$out\" | grep -q \"10.25.0.1\" && echo \"$out\" | grep -q \"RRSIG\"'\n"
+      },
+      {
+        "node": "ns2",
+        "marca": "node:ns2",
+        "script": "comprueba \"el primario no entrega la zona a ns2 si la petición no lleva la clave TSIG\" bash -c 'dig @10.25.0.1 lab.local AXFR +time=3 +tries=1 2>&1 | grep -qi \"transfer failed\"'\n"
+      }
+    ]
+  },
+  {
+    "id": "red-ipv6-slaac",
+    "reto": "red-ipv6-slaac",
+    "title": "Dos LAN IPv6 con SLAAC y radvd",
+    "briefing": "El router `r1` une dos LAN separadas: `lan_a` y `lan_b`. Los puestos `pcA` (lan_a) y `pcB` (lan_b) ya tienen sus interfaces preparadas para autoconfigurarse por SLAAC, pero el router no tiene direcciones IPv6, no reenvía paquetes y no envía anuncios. Configura en `r1` la dirección `2001:db8:26:a::1/64` en `lan_a` y `2001:db8:26:b::1/64` en `lan_b`, activa el reenvío y levanta radvd para que anuncie esos dos prefijos /64, cada uno en su red. Al terminar, cada puesto debe tener una dirección global formada por SLAAC, una ruta por defecto aprendida por RA y `pcA` debe poder hacer ping a `pcB` por IPv6. Trabaja en los nodos como root; la terminal se abre en `r1` y los puestos son `pcA` y `pcB`.",
+    "hints": [
+      "Cada puesto solo tiene enlace local; para salir de su LAN necesita un router con una dirección IPv6 en cada red y reenvío activado. Los Router Advertisements (RA) son los que entregan el prefijo a los clientes: sin ellos no se forma ninguna dirección global.",
+      "Mira las interfaces del router con `ip -6 addr` y `ip link`. El reenvío IPv6 se activa con `sysctl net.ipv6.conf.all.forwarding`. radvd anuncia un prefijo por interfaz con `AdvSendAdvert on` y el bloque `prefix`; comprueba la configuración con `radvd -c` y arranca `radvd -u radvd`.",
+      "En `r1`: `ip -6 addr add 2001:db8:26:a::1/64 dev eth0`, `ip -6 addr add 2001:db8:26:b::1/64 dev eth1` y `sysctl -w net.ipv6.conf.all.forwarding=1`. Crea `/etc/radvd.conf` con dos bloques `interface` (eth0 y eth1); cada uno con `AdvSendAdvert on; MinRtrAdvInterval 3; MaxRtrAdvInterval 10;` y su `prefix … { AdvOnLink on; AdvAutonomous on; };`. Arranca `radvd -u radvd`."
+    ],
+    "solution_summary": "radvd envía Router Advertisements por cada interfaz y el cliente, con autoconfiguración activada, forma su dirección global con el prefijo anunciado (SLAAC) y una ruta por defecto hacia el router. El reenvío IPv6 en `r1` permite que los paquetes de una LAN lleguen a la otra.",
+    "difficulty": "Intermedio",
+    "points": 220,
+    "estimated_min": 25,
+    "tipo": "tarea",
+    "certs": [
+      "LPIC-1",
+      "LPIC-2"
+    ],
+    "objetivos_lpi": [
+      "109.1",
+      "109.2",
+      "210.1"
+    ],
+    "tags": [
+      "IPv6",
+      "SLAAC",
+      "radvd",
+      "RA",
+      "forwarding"
+    ],
+    "category": "LPIC-1 · 102-500",
+    "blind_alert": "PETICIÓN [RED] · Configurar dos LAN IPv6 con direcciones estáticas en el router y autoconfiguración por SLAAC.",
+    "redes": [
+      "lan_a",
+      "lan_b"
+    ],
+    "red_modo": "manual",
+    "nodos": [
+      {
+        "role": "r1",
+        "distro": "redes",
+        "redes": [
+          "lan_a",
+          "lan_b"
+        ],
+        "ips": {
+          "lan_a": "2001:db8:26:a::1",
+          "lan_b": "2001:db8:26:b::1"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "sysctl_rw": true,
+        "preparar": "ip link set eth0 up\nip link set eth1 up\nsysctl -w net.ipv6.conf.all.forwarding=0 >/dev/null",
+        "runs": "Router · une lan_a y lan_b",
+        "look": [
+          "las direcciones IPv6 de las interfaces",
+          "el reenvío IPv6",
+          "la configuración de radvd"
+        ]
+      },
+      {
+        "role": "pcA",
+        "distro": "redes",
+        "redes": [
+          "lan_a"
+        ],
+        "ips": {
+          "lan_a": "2001:db8:26:a::10"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "sysctl_rw": true,
+        "preparar": "ip link set dev eth0 down\nip link set dev eth0 address 02:00:00:00:00:0a\nip link set dev eth0 up\nsysctl -w net.ipv6.conf.eth0.autoconf=1 net.ipv6.conf.eth0.accept_ra=2 net.ipv6.conf.eth0.use_tempaddr=0 net.ipv6.conf.eth0.addr_gen_mode=0 >/dev/null",
+        "runs": "Puesto de trabajo · lan_a, obtiene dirección por SLAAC",
+        "look": [
+          "las direcciones IPv6",
+          "la ruta por defecto"
+        ]
+      },
+      {
+        "role": "pcB",
+        "distro": "redes",
+        "redes": [
+          "lan_b"
+        ],
+        "ips": {
+          "lan_b": "2001:db8:26:b::10"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "sysctl_rw": true,
+        "preparar": "ip link set dev eth0 down\nip link set dev eth0 address 02:00:00:00:00:0b\nip link set dev eth0 up\nsysctl -w net.ipv6.conf.eth0.autoconf=1 net.ipv6.conf.eth0.accept_ra=2 net.ipv6.conf.eth0.use_tempaddr=0 net.ipv6.conf.eth0.addr_gen_mode=0 >/dev/null",
+        "runs": "Puesto de trabajo · lan_b, obtiene dirección por SLAAC",
+        "look": [
+          "las direcciones IPv6",
+          "la ruta por defecto"
+        ]
+      }
+    ],
+    "enlaces": [
+      {
+        "from": "pcA",
+        "to": "r1",
+        "via": "ethernet lan_a"
+      },
+      {
+        "from": "r1",
+        "to": "pcB",
+        "via": "ethernet lan_b"
+      }
+    ],
+    "comprobar": [
+      {
+        "node": "r1",
+        "marca": "node:r1",
+        "script": "comprueba \"el router tiene una dirección IPv6 del prefijo de lan_a en su interfaz hacia pcA\" bash -c 'ip -6 addr show dev eth0 | grep -q \"inet6 2001:db8:26:a:\"'\ncomprueba \"el router tiene una dirección IPv6 del prefijo de lan_b en su interfaz hacia pcB\" bash -c 'ip -6 addr show dev eth1 | grep -q \"inet6 2001:db8:26:b:\"'\ncomprueba \"el router reenvía paquetes IPv6\" bash -c '[ \"$(cat /proc/sys/net/ipv6/conf/all/forwarding)\" = 1 ]'\ncomprueba \"radvd está en marcha en el router\" pgrep -x radvd\n"
+      },
+      {
+        "node": "pcA",
+        "marca": "node:pcA",
+        "script": "for i in $(seq 1 30); do [ -n \"$(ip -6 addr show dev eth0 | grep 'inet6 2001:db8:26:a:' | grep -v tentative)\" ] && break; sleep 1; done\ncomprueba \"pcA obtiene por SLAAC una dirección global del prefijo de su LAN\" bash -c 'ip -6 addr show dev eth0 | grep -qE \"inet6 2001:db8:26:a:[0-9a-f:]+/64 .*scope global dynamic\"'\ncomprueba \"pcA aprende una ruta por defecto por RA\" bash -c 'ip -6 route show default | grep -q \"proto ra\"'\n"
+      },
+      {
+        "node": "pcB",
+        "marca": "node:pcB",
+        "script": "for i in $(seq 1 30); do [ -n \"$(ip -6 addr show dev eth0 | grep 'inet6 2001:db8:26:b:' | grep -v tentative)\" ] && break; sleep 1; done\ncomprueba \"pcB obtiene por SLAAC una dirección global del prefijo de su LAN\" bash -c 'ip -6 addr show dev eth0 | grep -qE \"inet6 2001:db8:26:b:[0-9a-f:]+/64 .*scope global dynamic\"'\ncomprueba \"pcB aprende una ruta por defecto por RA\" bash -c 'ip -6 route show default | grep -q \"proto ra\"'\n"
+      },
+      {
+        "node": "pcA",
+        "marca": "link:1",
+        "script": "for i in $(seq 1 30); do ping -6 -c1 -W1 2001:db8:26:b:0:ff:fe00:b >/dev/null 2>&1 && break; sleep 1; done\ncomprueba \"pcA hace ping por IPv6 a pcB en la otra LAN\" bash -c 'ping -6 -c1 -W3 2001:db8:26:b:0:ff:fe00:b >/dev/null'\n"
+      }
+    ]
+  },
+  {
+    "id": "red-ssh-tuneles",
+    "reto": "red-ssh-tuneles",
+    "title": "Túneles SSH a un servicio interno",
+    "briefing": "El servidor `interno` tiene una web de mantenimiento que solo escucha en su `127.0.0.1:8080`; desde `cliente` no se llega directamente porque está detrás de `bastion`. Y `cliente` tiene un servicio propio en su `127.0.0.1:8081` que `interno` necesita ver.\n1. Acceso con clave SSH desde `cliente` (root) al usuario `ana` de `bastion` y, saltando por él, de `interno` (la contraseña inicial de `ana` es `clave`).\n2. En `/root/.ssh/config` de `cliente`, un alias `interno` que salte por `bastion`.\n3. Túnel local: el puerto `9000` de `cliente` lleva a la web de `interno`.\n4. Túnel remoto: el puerto `9100` de `interno` lleva al servicio `8081` de `cliente`.\n5. Endurece sshd en `bastion` e `interno`: sin contraseñas, sin root y solo el usuario `ana` (hay otros usuarios). Los túneles tienen que seguir funcionando.\nLos túneles quedan en segundo plano.",
+    "hints": [
+      "SSH con clave evita contraseñas: genera un par en `cliente`, copia la pública a `~ana/.ssh/authorized_keys` de `bastion` y de `interno` (a este último se llega con `-J`). Los túneles `-L` y `-R` se crean con `ssh -f -N` y no se ven como un servicio local normal.",
+      "Para el salto: `ssh-keygen`, `ssh-copy-id` y en `~/.ssh/config` un bloque `Host interno` con `HostName`, `User` y `ProxyJump`. Para endurecer, un fichero en `/etc/ssh/sshd_config.d/` con `PasswordAuthentication`, `PermitRootLogin` y `AllowUsers`; sin systemd, sshd se recarga con `kill -HUP $(cat /run/sshd.pid)`. Los túneles: `ssh -f -N` con `-L` (local) y `-R` (remoto).",
+      "Órdenes: en `cliente`, `ssh-keygen -t ed25519 -N \"\"`, `ssh-copy-id -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null ana@10.27.1.1`, y para copiar a `interno` usando `ProxyJump`; escribe `/root/.ssh/config` con los bloques `Host bastion` (HostName 10.27.1.1, User ana) y `Host interno` (HostName 10.27.2.10, User ana, ProxyJump bastion). En `bastion` e `interno`, crea `/etc/ssh/sshd_config.d/lab.conf` con `PasswordAuthentication no`, `PermitRootLogin no`, `AllowUsers ana` y `AllowTcpForwarding yes`; recarga con `kill -HUP`. Lanza los túneles con `ssh -f -N` y comprueba con `curl` en los puertos locales."
+    ],
+    "solution_summary": "La clave pública se instala en `authorized_keys` de `bastion` y de `interno`; `ProxyJump` abre una conexión SSH al bastión y, dentro de ella, otra hasta interno. `ssh -f -N -L` crea un túnel local en `cliente` que reenvía las peticiones al servicio interno; `-R` hace lo contrario: publica en `interno` un puerto que vuelve al servicio de `cliente`. El endurecimiento de sshd desactiva contraseñas y limita los usuarios, pero mantiene `AllowTcpForwarding` para que los túneles funcionen.",
+    "difficulty": "Intermedio",
+    "points": 240,
+    "estimated_min": 30,
+    "tipo": "tarea",
+    "certs": [
+      "LPIC-2"
+    ],
+    "objetivos_lpi": [
+      "212.3"
+    ],
+    "tags": [
+      "AllowUsers",
+      "ProxyJump",
+      "SSH",
+      "sshd",
+      "túnel SSH"
+    ],
+    "category": "LPIC-2 · 202-450",
+    "blind_alert": "PETICIÓN [SSH] · Acceder por túneles a un servicio interno y endurecer sshd.",
+    "redes": [
+      "fuera",
+      "interna"
+    ],
+    "red_modo": "manual",
+    "nodos": [
+      {
+        "role": "cliente",
+        "distro": "redes",
+        "redes": [
+          "fuera"
+        ],
+        "ips": {
+          "fuera": "10.27.1.10"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip addr add 10.27.1.10/24 dev eth0\nmkdir -p /srv/cliente\necho \"cliente-$(head -c12 /dev/urandom | od -An -tx1 | tr -d \" \\n\")\" > /srv/cliente/index.html\ncat > /etc/nginx/conf.d/cliente.conf <<'EOF'\nserver { listen 127.0.0.1:8081; root /srv/cliente; }\nEOF\nnginx -t >/dev/null 2>&1 && nginx\nmkdir -p /root/.ssh",
+        "runs": "Cliente · lanza los túneles SSH",
+        "look": [
+          "las claves y la configuración de SSH",
+          "los puertos locales reenviados",
+          "la respuesta de los servicios"
+        ]
+      },
+      {
+        "role": "bastion",
+        "distro": "redes",
+        "redes": [
+          "fuera",
+          "interna"
+        ],
+        "ips": {
+          "fuera": "10.27.1.1",
+          "interna": "10.27.2.1"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "sysctl_rw": true,
+        "preparar": "ip addr add 10.27.1.1/24 dev eth0\nip addr add 10.27.2.1/24 dev eth1\nsysctl -w net.ipv4.ip_forward=0 >/dev/null\nuseradd -m ana 2>/dev/null || true\nuseradd -m intruso 2>/dev/null || true\nprintf 'ana:clave\\nintruso:clave\\nroot:clave\\n' | chpasswd\nmkdir -p /run/sshd\n/usr/sbin/sshd\nrsyslogd 2>/dev/null || true",
+        "runs": "Bastión · sshd y salto hacia interno",
+        "look": [
+          "la configuración de sshd",
+          "las claves autorizadas de ana"
+        ]
+      },
+      {
+        "role": "interno",
+        "distro": "redes",
+        "redes": [
+          "interna"
+        ],
+        "ips": {
+          "interna": "10.27.2.10"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip addr add 10.27.2.10/24 dev eth0\nip route add 10.27.1.0/24 via 10.27.2.1\nuseradd -m ana 2>/dev/null || true\nuseradd -m intruso 2>/dev/null || true\nprintf 'ana:clave\\nintruso:clave\\nroot:clave\\n' | chpasswd\nmkdir -p /run/sshd\n/usr/sbin/sshd\nrsyslogd 2>/dev/null || true\nmkdir -p /srv/interno\necho \"interno-$(head -c12 /dev/urandom | od -An -tx1 | tr -d \" \\n\")\" > /srv/interno/index.html\ncat > /etc/nginx/conf.d/interno.conf <<'EOF'\nserver { listen 127.0.0.1:8080; root /srv/interno; }\nEOF\nnginx -t >/dev/null 2>&1 && nginx",
+        "runs": "Servidor interno · sshd y web solo en localhost",
+        "look": [
+          "la configuración de sshd",
+          "la web local de mantenimiento"
+        ]
+      }
+    ],
+    "enlaces": [
+      {
+        "from": "cliente",
+        "to": "bastion",
+        "via": "ethernet fuera"
+      },
+      {
+        "from": "bastion",
+        "to": "interno",
+        "via": "ethernet interna"
+      }
+    ],
+    "comprobar": [
+      {
+        "node": "cliente",
+        "marca": "node:cliente",
+        "script": "O='-o BatchMode=yes -o ConnectTimeout=4 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null'\nPC=\"ProxyCommand=ssh $O -W %h:%p ana@10.27.1.1\"\ncomprueba \"cliente entra en bastion como ana con clave, sin contraseña\" ssh $O ana@10.27.1.1 true\ncomprueba \"cliente salta por bastion hasta interno con clave\" ssh $O -o \"$PC\" ana@10.27.2.10 true\ncomprueba \"el alias interno de ~/.ssh/config lleva a ana en interno saltando por bastion\" bash -c 'g=$(ssh -G interno); echo \"$g\" | grep -qx \"hostname 10.27.2.10\" && echo \"$g\" | grep -qx \"user ana\" && echo \"$g\" | grep -qiE \"^proxyjump (ana@)?(bastion|10\\.27\\.1\\.1)$\"'\n"
+      },
+      {
+        "node": "bastion",
+        "marca": "node:bastion",
+        "script": "k=/var/lib/chaos-sonda; [ -f $k ] || ssh-keygen -q -t ed25519 -N '' -f $k\nid intruso >/dev/null 2>&1 || useradd -m intruso\nfor u in root intruso; do h=$(getent passwd $u | cut -d: -f6); mkdir -p $h/.ssh; grep -qxF \"$(cat $k.pub)\" $h/.ssh/authorized_keys 2>/dev/null || cat $k.pub >> $h/.ssh/authorized_keys; chown -R $u: $h/.ssh; chmod 700 $h/.ssh; chmod 600 $h/.ssh/authorized_keys; done\nO='-o ConnectTimeout=4 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null'; IP=10.27.1.1\nvivo() { ss -ltn | grep -q ':22 '; }\nentra() { ssh $O -o BatchMode=yes -i $k \"$1@$IP\" true; }\npide_clave() { sshpass -p clave ssh $O -o PubkeyAuthentication=no \"ana@$IP\" true 2>&1 | grep -q 'Permission denied'; }\ncomprueba \"sshd en bastion rechaza a root aunque tenga una clave válida\" bash -c \"$(declare -f vivo entra); k=$k O='$O' IP=$IP; vivo && ! entra root\"\ncomprueba \"sshd en bastion rechaza a un usuario distinto de ana aunque tenga una clave válida\" bash -c \"$(declare -f vivo entra); k=$k O='$O' IP=$IP; vivo && ! entra intruso\"\ncomprueba \"sshd en bastion no acepta contraseñas\" bash -c \"$(declare -f vivo pide_clave); O='$O' IP=$IP; vivo && pide_clave\"\n"
+      },
+      {
+        "node": "interno",
+        "marca": "node:interno",
+        "script": "k=/var/lib/chaos-sonda; [ -f $k ] || ssh-keygen -q -t ed25519 -N '' -f $k\nid intruso >/dev/null 2>&1 || useradd -m intruso\nfor u in root intruso; do h=$(getent passwd $u | cut -d: -f6); mkdir -p $h/.ssh; grep -qxF \"$(cat $k.pub)\" $h/.ssh/authorized_keys 2>/dev/null || cat $k.pub >> $h/.ssh/authorized_keys; chown -R $u: $h/.ssh; chmod 700 $h/.ssh; chmod 600 $h/.ssh/authorized_keys; done\nO='-o ConnectTimeout=4 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null'; IP=10.27.2.10\nvivo() { ss -ltn | grep -q ':22 '; }\nentra() { ssh $O -o BatchMode=yes -i $k \"$1@$IP\" true; }\npide_clave() { sshpass -p clave ssh $O -o PubkeyAuthentication=no \"ana@$IP\" true 2>&1 | grep -q 'Permission denied'; }\ncomprueba \"sshd en interno rechaza a root aunque tenga una clave válida\" bash -c \"$(declare -f vivo entra); k=$k O='$O' IP=$IP; vivo && ! entra root\"\ncomprueba \"sshd en interno rechaza a un usuario distinto de ana aunque tenga una clave válida\" bash -c \"$(declare -f vivo entra); k=$k O='$O' IP=$IP; vivo && ! entra intruso\"\ncomprueba \"sshd en interno no acepta contraseñas\" bash -c \"$(declare -f vivo pide_clave); O='$O' IP=$IP; vivo && pide_clave\"\ncomprueba \"el puerto 9100 de interno lo abre la sesión SSH de ana (túnel remoto)\" bash -c \"ss -ltne 'sport = :9100' | grep -q \\\"uid:\\$(id -u ana) \\\"\"\n"
+      },
+      {
+        "node": "cliente",
+        "marca": "link:0",
+        "script": "O='-o BatchMode=yes -o ConnectTimeout=4 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null'\nPC=\"ProxyCommand=ssh $O -W %h:%p ana@10.27.1.1\"\ninterno_web=$(ssh $O -o \"$PC\" ana@10.27.2.10 cat /srv/interno/index.html 2>/dev/null)\nsonda=$(head -c12 /dev/urandom | od -An -tx1 | tr -d ' \\n'); echo \"$sonda\" > /srv/cliente/.sonda\nremoto=$(ssh $O -o \"$PC\" ana@10.27.2.10 curl -s -m5 http://127.0.0.1:9100/.sonda 2>/dev/null); rm -f /srv/cliente/.sonda\ncomprueba \"el túnel local de cliente (puerto 9000) lo abre ssh y entrega la web interna\" bash -c \"ss -ltnp 'sport = :9000' | grep -q '\\\"ssh\\\"' && [ -n '$interno_web' ] && [ \\\"\\$(curl -s -m5 http://127.0.0.1:9000/)\\\" = '$interno_web' ]\"\ncomprueba \"interno ve en su puerto 9100 el servicio de cliente\" bash -c \"[ -n '$sonda' ] && [ '$remoto' = '$sonda' ]\"\n"
+      }
+    ]
   }
 ]

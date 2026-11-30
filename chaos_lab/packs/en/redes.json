@@ -668,5 +668,249 @@
       "ethernet · VLAN 20 access",
       "ethernet · 802.1Q trunk"
     ]
+  },
+  "red-https-ca": {
+    "title": "HTTPS with your own CA for the intranet site",
+    "briefing": "The intranet `a.lab` must be published over HTTPS with a certificate signed by its own CA, not self-signed. On `web1` (10.23.0.11) Apache is installed and the site page is already written in `/var/www/a.lab/index.html` (it says «sitio seguro A»). On `pc` (10.23.0.100) the name `a.lab` points to `web1` via `/etc/hosts`. Create the CA, sign the `a.lab` certificate with subjectAltName, enable the HTTPS virtual host on `web1`, make HTTP redirect to HTTPS, and make `pc` trust the CA with `update-ca-certificates`. Open the terminal on `web1`; `pc` is the test client.",
+    "blind_alert": "REQUEST [SECURITY] · Publish the intranet site over HTTPS with its own CA.",
+    "hints": [
+      "A certificate only works in curl or a browser if the CA that signed it is in the trust store. Do not use `curl -k`: it disables verification and does not prove the certificate is correctly built. First generate a CA with `openssl req -x509`, then a key and a CSR for the server and sign it with the CA.",
+      "The server certificate must carry the name in the subjectAltName extension, not only in the CN. Apache needs the `ssl` module and a `<VirtualHost *:443>` with `SSLEngine on` and the certificate and key paths. To redirect HTTP, put a port 80 virtual host on `web1` with `Redirect permanent`. On `pc`, copy the CA certificate to `/usr/local/share/ca-certificates/` and run `update-ca-certificates`.",
+      "Commands on `web1`: `mkdir -p /etc/ssl/lab && cd /etc/ssl/lab`; `openssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.crt -days 365 -subj \"/CN=CA del lab\"`; `openssl req -newkey rsa:2048 -nodes -keyout a.lab.key -out a.lab.csr -subj \"/CN=a.lab\"`; `printf \"subjectAltName=DNS:a.lab\\n\" > san.ext`; `openssl x509 -req -in a.lab.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out a.lab.crt -days 90 -extfile san.ext`; `a2enmod ssl`; create `/etc/apache2/sites-available/a.lab-ssl.conf` with the virtual host on 443 and `/etc/apache2/sites-available/a.lab.conf` with `Redirect permanent / https://a.lab/`; `a2ensite a.lab a.lab-ssl`; `apachectl configtest && apachectl start`. On `pc`: copy `ca.crt` to `/usr/local/share/ca-certificates/lab-ca.crt` and run `update-ca-certificates`."
+    ],
+    "solution_summary": "The client trusts a CA when its certificate is in the system CA store; `update-ca-certificates` adds it. If the server presents a certificate signed by that CA and the name matches subjectAltName, `curl` validates the chain without `-k`. Apache enables TLS with `mod_ssl` and a `<VirtualHost *:443>`; the port 80 to 443 redirect makes plain traffic end up encrypted. Generating the CA with `openssl req -x509` produces a self-signed CA certificate; signing the CSR with `openssl x509 -req` turns it into an issuing authority.",
+    "checks": {
+      "HTTPS de a.lab responde 200 con la página esperada, sin opciones inseguras": "HTTPS for a.lab responds 200 with the expected page, without insecure options",
+      "el certificado de a.lab lo firma una CA propia, no es autofirmado": "a.lab's certificate is signed by its own CA, not self-signed",
+      "el certificado lleva a.lab en subjectAltName": "the certificate carries a.lab in subjectAltName",
+      "pc tiene instalada como CA de confianza la que firmó el certificado": "pc has installed the certificate's signing CA as a trusted CA",
+      "HTTP redirige a la misma dirección por HTTPS": "HTTP redirects to the same address over HTTPS"
+    },
+    "nodes": {
+      "web1": {
+        "runs": "Web server (Apache) · HTTPS with its CA",
+        "look": [
+          "the loaded ssl module",
+          "the certificates and keys Apache uses",
+          "the virtual host configuration"
+        ]
+      },
+      "pc": {
+        "runs": "Client workstation · curl and openssl",
+        "look": [
+          "the system trusted CAs",
+          "the response from https://a.lab"
+        ]
+      }
+    },
+    "links": [
+      "ethernet lan"
+    ]
+  },
+  "red-squid-acl": {
+    "title": "Squid proxy with ACLs for a LAN",
+    "briefing": "The workstation `pc` (10.24.1.100) must browse only through the `sq` proxy (10.24.1.10 on the LAN and 10.24.2.10 toward the server network). `pc` has no direct route to `web` (10.24.2.11), so the proxy is mandatory. `web` already serves two sites: `sitiobueno.lab` («sitio permitido») and `sitiomalo.lab` («sitio prohibido»). On `sq`, configure Squid to listen on `3128`, allow proxy use only from the `lan` network, block the `sitiomalo.lab` domain, and start it. Test from `pc` with `curl -x`; node `ext` (10.24.2.20) is outside the LAN and must not be able to use the proxy. Open the terminal on `sq`.",
+    "blind_alert": "REQUEST [PROXY] · Set up a corporate proxy that only allows the LAN out and blocks one site.",
+    "hints": [
+      "Squid decides with `http_access` rules: first deny what is forbidden and then allow the authorized network. Squid itself resolves the site names, not the client; on `sq` they are already in `/etc/hosts`.",
+      "Create `/etc/squid/conf.d/lab.conf` with a `src` ACL for the LAN, a `dstdomain` ACL for the forbidden site, and the `http_access deny` / `http_access allow` rules in the right order. Start with `squid -z` (first time) and `squid`; check with `ss -ltn 'sport = :3128'` and with `curl -x http://10.24.1.10:3128` from `pc`.",
+      "Commands on `sq`: `cat > /etc/squid/conf.d/lab.conf` with `acl red_lab src 10.24.1.0/24`, `acl prohibidos dstdomain sitiomalo.lab`, `http_access deny prohibidos` and `http_access allow red_lab`. Then `mkdir -p /run/squid; chown proxy:proxy /run/squid; squid -k parse; squid`. From `pc`: `curl -s -m5 -x http://10.24.1.10:3128 http://sitiobueno.lab/` should return «sitio permitido»; `curl -s -m5 -x http://10.24.1.10:3128 http://sitiomalo.lab/` should return the Squid error page (403)."
+    ],
+    "solution_summary": "Squid evaluates `http_access` rules in order and the first one that matches decides; that is why `deny prohibidos` goes before `allow red_lab`, so that domain is blocked even for the LAN. The `src` ACL restricts proxy use to the internal network: a request from `ext` with source 10.24.2.20 does not match `red_lab` and falls through to the final `deny all`. The client has no route to `web`, so all HTTP/HTTPS traffic must go through the proxy, which resolves names with its own `/etc/hosts`.",
+    "checks": {
+      "el proxy Squid arranca y escucha en el puerto 3128": "the Squid proxy starts and listens on port 3128",
+      "pc descarga el sitio permitido a través del proxy": "pc downloads the allowed site through the proxy",
+      "el proxy rechaza el dominio prohibido": "the proxy rejects the forbidden domain",
+      "pc no llega directamente al servidor web (el proxy es obligatorio)": "pc cannot reach the web server directly (the proxy is mandatory)",
+      "un equipo fuera de la LAN no puede usar el proxy": "a host outside the LAN cannot use the proxy"
+    },
+    "nodes": {
+      "sq": {
+        "runs": "Corporate proxy (Squid) · joins lan and wan",
+        "look": [
+          "the ACLs and http_access rules",
+          "port 3128 listening",
+          "the log /var/log/squid/access.log"
+        ]
+      },
+      "web": {
+        "runs": "Web server · two virtual hosts on the wan network",
+        "look": [
+          "the sites it serves",
+          "the access logs"
+        ]
+      },
+      "pc": {
+        "runs": "Workstation · LAN only, no route to wan",
+        "look": [
+          "the routing table",
+          "the proxy response"
+        ]
+      },
+      "ext": {
+        "runs": "External host · wan network",
+        "look": [
+          "the proxy response when using it from outside"
+        ]
+      }
+    },
+    "links": [
+      "ethernet lan",
+      "ethernet wan",
+      "ethernet wan"
+    ]
+  },
+  "red-dns-seguro": {
+    "title": "DNS with TSIG, hidden version, and DNSSEC",
+    "briefing": "The `lab.local` domain is served by primary `ns1` (10.25.0.1) and must be copied by secondary `ns2` (10.25.0.2), but only the secondary may receive the zone transfer: protect it with a TSIG key. Also sign the zone with DNSSEC and hide the real server version. The unsigned forward zone is already in `/etc/bind/db.lab.local` on `ns1`. BIND is installed and stopped, with no systemd: start it by hand. Leave a copy of the TSIG key in `/root/transfer.key` on `pc` to test the signed AXFR. Open the terminal on `ns1`; `ns2` is the secondary and `pc` (10.25.0.10) the test client.",
+    "blind_alert": "REQUEST [DNS] · Protect the zone transfer with TSIG, sign DNSSEC, and hide the version.",
+    "hints": [
+      "A full zone transfer (AXFR) can be requested with `dig -t AXFR`; without protection, anyone can take it. Generate a TSIG key on `ns1`, share it with `ns2`, and use it in `allow-transfer` on the primary zone and in the secondary's `server` statement. For DNSSEC, sign the zone with `dnssec-keygen` and `dnssec-signzone` or with `dnssec-policy`.",
+      "The `tsig-keygen transfer-key` command generates the key; put it in `/etc/bind/transfer.key`, with permissions only for `root` and the `bind` group. On `ns1`, include that file and in the zone use `allow-transfer { key transfer-key; };`. On `ns2`, include it too and add `server 10.25.0.1 { keys { transfer-key; }; };`. Sign the zone with `dnssec-keygen -a ECDSAP256SHA256 -f KSK lab.local`, `dnssec-keygen -a ECDSAP256SHA256 lab.local`, and `dnssec-signzone -S -o lab.local db.lab.local`; then point the zone at the `.signed` file.",
+      "Commands on `ns1`: `tsig-keygen transfer-key > /etc/bind/transfer.key; chown root:bind /etc/bind/transfer.key; chmod 640 /etc/bind/transfer.key`; `cd /etc/bind`; `dnssec-keygen -a ECDSAP256SHA256 -f KSK -q lab.local`; `dnssec-keygen -a ECDSAP256SHA256 -q lab.local`; `dnssec-signzone -S -o lab.local db.lab.local`; create `/etc/bind/named.conf.local` with `include \"/etc/bind/transfer.key\";` and the `lab.local` zone with `type primary`, `file \"/etc/bind/db.lab.local.signed\"`, and `allow-transfer { key transfer-key; };`; in `/etc/bind/named.conf.options` set `version \"no disponible\";`; start `named -4 -u bind -L /tmp/named.log`. On `ns2`, copy transfer.key, create its zone with `type secondary`, and start named."
+    ],
+    "solution_summary": "The TSIG key signs each AXFR request with a shared HMAC; `allow-transfer { key transfer-key; }` on the primary only gives the zone to whoever signs with that key. The secondary uses `server 10.25.0.1 { keys { transfer-key; }; }`, so all its zone requests are signed; without the key on the client, the AXFR fails. Hiding the version avoids revealing the exact BIND implementation. DNSSEC with `dnssec-keygen` + `dnssec-signzone` creates the RRSIG signatures and publishes the DNSKEY records; `dig +dnssec` returns those records and the validator can check the chain of trust.",
+    "checks": {
+      "el secundario ya tiene la zona lab.local y responde el SOA": "the secondary already has the lab.local zone and answers the SOA",
+      "un AXFR sin clave TSIG falla con transfer failed": "an AXFR without the TSIG key fails with transfer failed",
+      "con la clave TSIG correcta el AXFR entrega la zona completa": "with the correct TSIG key the AXFR returns the entire zone",
+      "la zona está firmada y devuelve registros RRSIG y DNSKEY": "the zone is signed and returns RRSIG and DNSKEY records",
+      "la consulta de versión del servidor DNS no revela la versión real": "the DNS server version query does not reveal the real version",
+      "el secundario sirve la zona firmada con DNSSEC": "the secondary serves the DNSSEC-signed zone",
+      "el primario no entrega la zona a ns2 si la petición no lleva la clave TSIG": "the primary does not give the zone to ns2 if the request does not carry the TSIG key"
+    },
+    "nodes": {
+      "ns1": {
+        "runs": "Primary DNS server · lab.local zone",
+        "look": [
+          "the TSIG key and its permissions",
+          "the signed zone files",
+          "the primary zone configuration"
+        ]
+      },
+      "ns2": {
+        "runs": "Secondary DNS server · copies the protected zone",
+        "look": [
+          "where it copies the zone from",
+          "the .key file of the TSIG key",
+          "the transfer result"
+        ]
+      },
+      "pc": {
+        "runs": "Client workstation · dig with and without key",
+        "look": [
+          "the primary and secondary responses",
+          "the DNSSEC records"
+        ]
+      }
+    },
+    "links": [
+      "ethernet lan",
+      "ethernet lan",
+      "ethernet lan"
+    ]
+  },
+  "red-ipv6-slaac": {
+    "title": "Two IPv6 LANs with SLAAC and radvd",
+    "briefing": "Router `r1` joins two separate LANs: `lan_a` and `lan_b`. Workstations `pcA` (lan_a) and `pcB` (lan_b) already have their interfaces ready to autoconfigure via SLAAC, but the router has no IPv6 addresses, does not forward packets, and sends no advertisements. On `r1`, configure address `2001:db8:26:a::1/64` on `lan_a` and `2001:db8:26:b::1/64` on `lan_b`, enable forwarding, and start radvd so it advertises those two /64 prefixes, each on its own network. When done, each workstation must have a global address formed by SLAAC, a default route learned via RA, and `pcA` must be able to ping `pcB` over IPv6. Work on the nodes as root; the terminal opens on `r1` and the workstations are `pcA` and `pcB`.",
+    "blind_alert": "REQUEST [NETWORK] · Configure two IPv6 LANs with static addresses on the router and SLAAC autoconfiguration.",
+    "hints": [
+      "Each workstation only has link-local; to leave its LAN it needs a router with an IPv6 address on each network and forwarding enabled. Router Advertisements (RA) are what deliver the prefix to clients: without them, no global address is formed.",
+      "Look at the router interfaces with `ip -6 addr` and `ip link`. IPv6 forwarding is enabled with `sysctl net.ipv6.conf.all.forwarding`. radvd announces a prefix per interface with `AdvSendAdvert on` and the `prefix` block; check the configuration with `radvd -c` and start `radvd -u radvd`.",
+      "On `r1`: `ip -6 addr add 2001:db8:26:a::1/64 dev eth0`, `ip -6 addr add 2001:db8:26:b::1/64 dev eth1`, and `sysctl -w net.ipv6.conf.all.forwarding=1`. Create `/etc/radvd.conf` with two `interface` blocks (eth0 and eth1); each with `AdvSendAdvert on; MinRtrAdvInterval 3; MaxRtrAdvInterval 10;` and its `prefix … { AdvOnLink on; AdvAutonomous on; };`. Start `radvd -u radvd`."
+    ],
+    "solution_summary": "radvd sends Router Advertisements out each interface and the client, with autoconfiguration enabled, forms its global address from the announced prefix (SLAAC) and a default route toward the router. IPv6 forwarding on `r1` allows packets from one LAN to reach the other.",
+    "checks": {
+      "el router tiene una dirección IPv6 del prefijo de lan_a en su interfaz hacia pcA": "the router has an IPv6 address from the lan_a prefix on its pcA-facing interface",
+      "el router tiene una dirección IPv6 del prefijo de lan_b en su interfaz hacia pcB": "the router has an IPv6 address from the lan_b prefix on its pcB-facing interface",
+      "el router reenvía paquetes IPv6": "the router forwards IPv6 packets",
+      "radvd está en marcha en el router": "radvd is running on the router",
+      "pcA obtiene por SLAAC una dirección global del prefijo de su LAN": "pcA obtains a global address from its LAN prefix via SLAAC",
+      "pcA aprende una ruta por defecto por RA": "pcA learns a default route via RA",
+      "pcB obtiene por SLAAC una dirección global del prefijo de su LAN": "pcB obtains a global address from its LAN prefix via SLAAC",
+      "pcB aprende una ruta por defecto por RA": "pcB learns a default route via RA",
+      "pcA hace ping por IPv6 a pcB en la otra LAN": "pcA pings pcB over IPv6 on the other LAN"
+    },
+    "nodes": {
+      "r1": {
+        "runs": "Router · joins lan_a and lan_b",
+        "look": [
+          "the IPv6 addresses of the interfaces",
+          "IPv6 forwarding",
+          "the radvd configuration"
+        ]
+      },
+      "pcA": {
+        "runs": "Workstation · lan_a, gets its address via SLAAC",
+        "look": [
+          "the IPv6 addresses",
+          "the default route"
+        ]
+      },
+      "pcB": {
+        "runs": "Workstation · lan_b, gets its address via SLAAC",
+        "look": [
+          "the IPv6 addresses",
+          "the default route"
+        ]
+      }
+    },
+    "links": [
+      "ethernet lan_a",
+      "ethernet lan_b"
+    ]
+  },
+  "red-ssh-tuneles": {
+    "title": "SSH tunnels to an internal service",
+    "briefing": "Server `interno` has a maintenance web that only listens on its `127.0.0.1:8080`; from `cliente` it cannot be reached directly because it is behind `bastion`. And `cliente` has its own service on its `127.0.0.1:8081` that `interno` needs to see.\n1. SSH key access from `cliente` (root) to user `ana` on `bastion` and, jumping through it, to `interno` (`ana`'s initial password is `clave`).\n2. In `cliente`'s `/root/.ssh/config`, an alias `interno` that jumps through `bastion`.\n3. Local tunnel: port `9000` on `cliente` reaches `interno`'s web.\n4. Remote tunnel: port `9100` on `interno` reaches `cliente`'s service `8081`.\n5. Harden sshd on `bastion` and `interno`: no passwords, no root, and only user `ana` (there are other users). The tunnels must keep working.\nThe tunnels stay in the background.",
+    "blind_alert": "REQUEST [SSH] · Access an internal service through tunnels and harden sshd.",
+    "hints": [
+      "Key-based SSH avoids passwords: generate a pair on `cliente`, copy the public key to `~ana/.ssh/authorized_keys` on `bastion` and on `interno` (the latter is reached with `-J`). The `-L` and `-R` tunnels are created with `ssh -f -N` and do not show up as a normal local service.",
+      "For the jump: `ssh-keygen`, `ssh-copy-id`, and in `~/.ssh/config` a `Host interno` block with `HostName`, `User`, and `ProxyJump`. To harden, a file in `/etc/ssh/sshd_config.d/` with `PasswordAuthentication`, `PermitRootLogin`, and `AllowUsers`; without systemd, sshd is reloaded with `kill -HUP $(cat /run/sshd.pid)`. The tunnels: `ssh -f -N` with `-L` (local) and `-R` (remote).",
+      "Commands: on `cliente`, `ssh-keygen -t ed25519 -N \"\"`, `ssh-copy-id -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null ana@10.27.1.1`, and to copy to `interno` using `ProxyJump`; write `/root/.ssh/config` with the blocks `Host bastion` (HostName 10.27.1.1, User ana) and `Host interno` (HostName 10.27.2.10, User ana, ProxyJump bastion). On `bastion` and `interno`, create `/etc/ssh/sshd_config.d/lab.conf` with `PasswordAuthentication no`, `PermitRootLogin no`, `AllowUsers ana`, and `AllowTcpForwarding yes`; reload with `kill -HUP`. Launch the tunnels with `ssh -f -N` and check with `curl` on the local ports."
+    ],
+    "solution_summary": "The public key is installed in `authorized_keys` on `bastion` and `interno`; `ProxyJump` opens an SSH connection to the bastion and, inside it, another one to interno. `ssh -f -N -L` creates a local tunnel on `cliente` that forwards requests to the internal service; `-R` does the opposite: it publishes a port on `interno` that returns to `cliente`'s service. Hardening sshd disables passwords and limits users, but keeps `AllowTcpForwarding` so the tunnels work.",
+    "checks": {
+      "cliente entra en bastion como ana con clave, sin contraseña": "cliente logs into bastion as ana with a key, without a password",
+      "cliente salta por bastion hasta interno con clave": "cliente jumps through bastion to interno with a key",
+      "el alias interno de ~/.ssh/config lleva a ana en interno saltando por bastion": "the interno alias in ~/.ssh/config reaches ana on interno by jumping through bastion",
+      "sshd en bastion rechaza a root aunque tenga una clave válida": "sshd on bastion rejects root even with a valid key",
+      "sshd en bastion rechaza a un usuario distinto de ana aunque tenga una clave válida": "sshd on bastion rejects a user other than ana even with a valid key",
+      "sshd en bastion no acepta contraseñas": "sshd on bastion does not accept passwords",
+      "sshd en interno rechaza a root aunque tenga una clave válida": "sshd on interno rejects root even with a valid key",
+      "sshd en interno rechaza a un usuario distinto de ana aunque tenga una clave válida": "sshd on interno rejects a user other than ana even with a valid key",
+      "sshd en interno no acepta contraseñas": "sshd on interno does not accept passwords",
+      "el puerto 9100 de interno lo abre la sesión SSH de ana (túnel remoto)": "port 9100 on interno is opened by ana's SSH session (remote tunnel)",
+      "el túnel local de cliente (puerto 9000) lo abre ssh y entrega la web interna": "the local tunnel on cliente (port 9000) is opened by ssh and delivers the internal web",
+      "interno ve en su puerto 9100 el servicio de cliente": "interno sees cliente's service on its port 9100"
+    },
+    "nodes": {
+      "cliente": {
+        "runs": "Client · launches the SSH tunnels",
+        "look": [
+          "the SSH keys and configuration",
+          "the forwarded local ports",
+          "the service responses"
+        ]
+      },
+      "bastion": {
+        "runs": "Bastion · sshd and jump toward interno",
+        "look": [
+          "the sshd configuration",
+          "ana's authorized keys"
+        ]
+      },
+      "interno": {
+        "runs": "Internal server · sshd and web only on localhost",
+        "look": [
+          "the sshd configuration",
+          "the local maintenance web"
+        ]
+      }
+    },
+    "links": [
+      "ethernet fuera",
+      "ethernet interna"
+    ]
   }
 }
