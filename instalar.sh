@@ -114,7 +114,8 @@ main() {   # todo dentro de una función: con «curl | bash» bash lee el script
 
     paso "Descargando Chaos Lab en $DIR"
     if [ -d "$DIR/.git" ]; then
-        git -C "$DIR" pull --ff-only -q </dev/null || aviso "No pude actualizar $DIR (¿cambios locales?). Sigo con lo que hay."
+        { git -C "$DIR" fetch -q origin "$RAMA" && git -C "$DIR" checkout -q -B "$RAMA" "origin/$RAMA"; } </dev/null 2>/dev/null \
+            || aviso "No pude actualizar $DIR (¿cambios locales?). Sigo con lo que hay."
     elif [ -e "$DIR" ]; then
         muere "$DIR ya existe y no es Chaos Lab. Bórralo o elige otra carpeta con CHAOS_DIR=/ruta."
     else
