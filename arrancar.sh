@@ -17,6 +17,11 @@ RAIZ="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 RT="${CHAOS_RUNTIME:-}"
 [ -z "$RT" ] && { command -v podman >/dev/null 2>&1 && RT=podman || RT=docker; }
 export CHAOS_RUNTIME="$RT"
+if ! command -v "$RT" >/dev/null 2>&1 && [ "${1:-}" != "--estado" ] && [ "${1:-}" != "--status" ]; then
+    echo "❌ No hay Podman ni Docker. Instálalos (o usa instalar.sh, que lo pone todo):"
+    echo "   curl -fsSL https://raw.githubusercontent.com/vladimircarpiomorales/chaos-lab/main/instalar.sh | bash"
+    exit 1
+fi
 PUERTO="${CHAOS_PORT:-7820}"
 HOST="${CHAOS_HOST:-127.0.0.1}"
 URL="http://${HOST}:${PUERTO}/"
@@ -62,12 +67,19 @@ if ! vivo; then
     cd "$RAIZ"
     # Python: .venv propio si existe; si no, el del sistema si ya tiene FastAPI; si no, crear .venv (una vez, necesita internet)
     PY="python3"
+    # .venv a medias (p. ej. sin python3-venv la primera vez): se borra y se rehace
+    if [ -e "${RAIZ}/.venv" ] && ! "${RAIZ}/.venv/bin/python" -c "import fastapi, uvicorn, websockets" 2>/dev/null; then
+        rm -rf "${RAIZ}/.venv"
+    fi
     if [ -x "${RAIZ}/.venv/bin/python" ]; then
         PY="${RAIZ}/.venv/bin/python"
     elif ! python3 -c "import fastapi, uvicorn, websockets" 2>/dev/null; then
         echo "🐍 Creando entorno Python en .venv (solo la primera vez)..."
-        python3 -m venv "${RAIZ}/.venv" && "${RAIZ}/.venv/bin/pip" install -q -r "${RAIZ}/requirements.txt" \
-            || { echo "❌ No se pudo preparar .venv. Instala python3-venv o: pip install -r requirements.txt"; exit 1; }
+        if ! { python3 -m venv "${RAIZ}/.venv" && "${RAIZ}/.venv/bin/pip" install -q -r "${RAIZ}/requirements.txt"; }; then
+            rm -rf "${RAIZ}/.venv"
+            echo "❌ No se pudo preparar .venv. En Debian/Ubuntu: sudo apt install python3-venv (o usa instalar.sh, que lo pone todo)."
+            exit 1
+        fi
         PY="${RAIZ}/.venv/bin/python"
     fi
     # Primera vez: construir las imágenes propias (herramientas de serie, sin apt al desplegar). Necesita internet una vez.
