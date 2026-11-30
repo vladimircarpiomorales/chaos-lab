@@ -96,7 +96,7 @@
    {
     "node": "cli",
     "marca": "node:cli",
-    "script": "comprueba \"ns1 contesta portal.corp.lab con el flag aa (autoritativo) y la IP del portal\" bash -c 'dig +time=2 +tries=1 @10.10.10.10 portal.corp.lab | grep -q \"flags: qr aa\" && [ \"$(dig +time=2 +tries=1 +short @10.10.10.10 portal.corp.lab)\" = 10.10.10.50 ]'\ncomprueba \"intranet y www son alias (CNAME) de portal\" bash -c '[ \"$(dig +time=2 +tries=1 +short @10.10.10.10 intranet.corp.lab CNAME)\" = portal.corp.lab. ] && [ \"$(dig +time=2 +tries=1 +short @10.10.10.10 www.corp.lab CNAME)\" = portal.corp.lab. ]'\ncomprueba \"inversa IPv4: la IP del correo devuelve correo.corp.lab.\" bash -c '[ \"$(dig +time=2 +tries=1 +short @10.10.10.10 -x 10.10.10.25)\" = correo.corp.lab. ]'\ncomprueba \"inversa IPv6: la dirección de cli devuelve cli.corp.lab.\" bash -c '[ \"$(dig +time=2 +tries=1 +short @10.10.10.10 -x fd00:10::100)\" = cli.corp.lab. ]'\ncomprueba \"un puesto generado (pc-115) resuelve y tiene su PTR\" bash -c '[ \"$(dig +time=2 +tries=1 +short @10.10.10.10 pc-115.corp.lab)\" = 10.10.10.115 ] && [ \"$(dig +time=2 +tries=1 +short @10.10.10.10 -x 10.10.10.115)\" = pc-115.corp.lab. ]'\ncomprueba \"el MX de corp.lab es correo.corp.lab con la preferencia pedida\" bash -c '[ \"$(dig +time=2 +tries=1 +short @10.10.10.10 corp.lab MX)\" = \"10 correo.corp.lab.\" ]'\ncomprueba \"el servicio LDAP está publicado con su registro SRV\" bash -c 'dig +time=2 +tries=1 +short @10.10.10.10 _ldap._tcp.corp.lab SRV | grep -q \"389 ldap.corp.lab.\"'\ncomprueba \"ns1 ofrece recursión a la red interna (flag ra)\" bash -c 'dig +time=2 +tries=1 @10.10.10.10 portal.corp.lab | grep -q \"flags: qr aa rd ra\"'\ncomprueba \"cli resuelve con ns1 y el dominio de búsqueda (getent hosts portal)\" bash -c 'getent hosts portal | grep -q 10.10.10.50'\n"
+    "script": "comprueba \"ns1 contesta portal.corp.lab con el flag aa (autoritativo) y la IP del portal\" bash -c 'dig +time=2 +tries=1 @10.10.10.10 portal.corp.lab | grep -q \"flags: qr aa\" && [ \"$(dig +time=2 +tries=1 +short @10.10.10.10 portal.corp.lab)\" = 10.10.10.50 ]'\ncomprueba \"intranet y www son alias (CNAME) de portal\" bash -c '[ \"$(dig +time=2 +tries=1 +short @10.10.10.10 intranet.corp.lab CNAME)\" = portal.corp.lab. ] && [ \"$(dig +time=2 +tries=1 +short @10.10.10.10 www.corp.lab CNAME)\" = portal.corp.lab. ]'\ncomprueba \"inversa IPv4: la IP del correo devuelve correo.corp.lab.\" bash -c '[ \"$(dig +time=2 +tries=1 +short @10.10.10.10 -x 10.10.10.25)\" = correo.corp.lab. ]'\ncomprueba \"inversa IPv6: la dirección de cli devuelve cli.corp.lab.\" bash -c '[ \"$(dig +time=2 +tries=1 +short @10.10.10.10 -x fd00:10::100)\" = cli.corp.lab. ]'\ncomprueba \"un puesto generado (pc-115) resuelve y tiene su PTR\" bash -c '[ \"$(dig +time=2 +tries=1 +short @10.10.10.10 pc-115.corp.lab)\" = 10.10.10.115 ] && [ \"$(dig +time=2 +tries=1 +short @10.10.10.10 -x 10.10.10.115)\" = pc-115.corp.lab. ]'\ncomprueba \"el MX de corp.lab es correo.corp.lab con la preferencia pedida\" bash -c '[ \"$(dig +time=2 +tries=1 +short @10.10.10.10 corp.lab MX)\" = \"10 correo.corp.lab.\" ]'\ncomprueba \"el servicio LDAP está publicado con su registro SRV\" bash -c 'dig +time=2 +tries=1 +short @10.10.10.10 _ldap._tcp.corp.lab SRV | grep -q \"389 ldap.corp.lab.\"'\ncomprueba \"ns1 ofrece recursión a la red interna (flag ra)\" bash -c 'dig +time=2 +tries=1 @10.10.10.10 portal.corp.lab | grep -q \"flags: qr aa rd ra\"'\ncomprueba \"ns1 no entrega la zona entera (AXFR rechazado)\" bash -c 'dig +time=2 +tries=1 @10.10.10.10 corp.lab AXFR | grep -q \"Transfer failed\"'\ncomprueba \"ldap, el TXT de SPF y las direcciones IPv6 de ns1, ns2 y cli están publicados\" bash -c '[ \"$(dig +time=2 +tries=1 +short @10.10.10.10 ldap.corp.lab)\" = 10.10.10.30 ] && dig +time=2 +tries=1 +short @10.10.10.10 corp.lab TXT | grep -qi \"v=spf1\" && [ \"$(dig +time=2 +tries=1 +short @10.10.10.10 ns1.corp.lab AAAA)\" = fd00:10::10 ] && [ \"$(dig +time=2 +tries=1 +short @10.10.10.10 ns2.corp.lab AAAA)\" = fd00:10::11 ] && [ \"$(dig +time=2 +tries=1 +short @10.10.10.10 cli.corp.lab AAAA)\" = fd00:10::100 ]'\ncomprueba \"cli resuelve con ns1 y el dominio de búsqueda (getent hosts portal)\" bash -c 'grep -Eq \"^[[:space:]]*nameserver[[:space:]]+10\\.10\\.10\\.10\\b\" /etc/resolv.conf && grep -Eq \"^[[:space:]]*(search|domain)[[:space:]].*\\bcorp\\.lab\\b\" /etc/resolv.conf && getent hosts portal | grep -q \"^10\\.10\\.10\\.50[[:space:]]\"'\n"
    }
   ]
  },
@@ -230,7 +230,7 @@
   "id": "dns-secundario-tsig",
   "reto": "dns-secundario-tsig",
   "title": "Un secundario para corp.lab: TSIG, firewalld y transferencias",
-  "briefing": "El DNS de `corp.lab` debe quedar tolerante a fallos: `ns1` (Debian, 10.10.10.10) es el primario y ahora hay que añadir `ns2` (Rocky Linux, 10.10.10.11) como secundario autoritativo. Las transferencias de zona tienen que ir firmadas con una clave TSIG compartida y, en `ns2`, el servicio DNS debe estar permitido en firewalld. `cli` (10.10.10.100) tiene que usar también a `ns2` como resolver. Aquí no hay systemd: en `ns1` y `ns2` el servicio se controla con `named-svc start|stop|restart|status` (en `ns2` ese es el modo normal de fase 2; `named-chroot` es para fases posteriores). Abre la terminal en `ns1`; `ns2` es el secundario Rocky y `cli` el cliente.",
+  "briefing": "El DNS de `corp.lab` debe quedar tolerante a fallos: `ns1` (Debian, 10.10.10.10) es el primario y ahora hay que añadir `ns2` (Rocky Linux, 10.10.10.11) como secundario autoritativo. Las transferencias de zona tienen que ir firmadas con una clave TSIG compartida (`ns1-ns2`, guardada en `/etc/bind/ns1-ns2.key` en `ns1` y en `/etc/named/ns1-ns2.key` en `ns2`), con las zonas copiadas en `/var/named/slaves/` de `ns2` como `db.corp.lab`, `db.10.10.10` y `db.fd00-10` en formato texto y, en `ns2`, el servicio DNS debe estar permitido en firewalld. `cli` (10.10.10.100) tiene que usar también a `ns2` como resolver. Aquí no hay systemd: en `ns1` y `ns2` el servicio se controla con `named-svc start|stop|restart|status` (en `ns2` ese es el modo normal de fase 2; `named-chroot` es para fases posteriores). Abre la terminal en `ns1`; `ns2` es el secundario Rocky y `cli` el cliente.",
   "hints": [
    "La clave TSIG se genera en `ns1` con `tsig-keygen -a hmac-sha256 ns1-ns2 > /etc/bind/ns1-ns2.key`, dueño root:bind y modo 640. En `named.conf.local` se incluye y cada zona debe tener `allow-transfer { key \"ns1-ns2\"; };`. No basta con permitir transferir por IP.",
    "En `ns2` la configuración vive en `/etc/named.conf` (modelo Red Hat): `listen-on` en 10.10.10.11/fd00:10::11, `allow-query { any; }`, `allow-recursion` para la red interna, `allow-transfer { none; }`, la zona raíz como siempre, y las tres zonas de corp.lab como `type slave` con `masters { 10.10.10.10 key \"ns1-ns2\"; fd00:10::10 key \"ns1-ns2\"; };`, fichero `slaves/db.*` y `masterfile-format text`. La clave se copia a `/etc/named/ns1-ns2.key` (root:named, 640). Después `firewall-cmd --permanent --add-service=dns && firewall-cmd --reload`, comprueba con `named-checkconf` y arranca con `named-svc start`.",
@@ -350,12 +350,12 @@
    {
     "node": "ns2",
     "marca": "node:ns2",
-    "script": "reint() { local i; for i in 1 2 3 4 5 6 7 8; do \"$@\" && return 0; sleep 1; done; return 1; }\ncomprueba \"ns2 da servicio y su cortafuegos deja llegar las consultas\" reint bash -c 'named-svc status >/dev/null 2>&1 && firewall-cmd --list-services | grep -qw dns'\ncomprueba \"ns2 guarda en disco su copia de las tres zonas\" reint bash -c 'grep -q portal /var/named/slaves/db.corp.lab && ls /var/named/slaves/db.10.10.10 /var/named/slaves/db.fd00-10'\n"
+    "script": "reint() { local i; for i in 1 2 3 4 5 6 7 8; do \"$@\" && return 0; sleep 1; done; return 1; }\ncomprueba \"ns2 da servicio y su cortafuegos deja llegar las consultas\" reint bash -c 'named-svc status >/dev/null 2>&1 && firewall-cmd --list-services | grep -qw dns && firewall-cmd --permanent --list-services | grep -qw dns'\ncomprueba \"ns2 guarda en disco su copia de las tres zonas\" reint bash -c 'grep -q portal /var/named/slaves/db.corp.lab && ls /var/named/slaves/db.10.10.10 /var/named/slaves/db.fd00-10'\n"
    },
    {
     "node": "cli",
     "marca": "node:cli",
-    "script": "reint() { local i; for i in 1 2 3 4 5 6 7 8; do \"$@\" && return 0; sleep 1; done; return 1; }\ncomprueba \"ns2 contesta portal.corp.lab con aa desde cli\" reint bash -c 'dig +time=2 +tries=1 @10.10.10.11 portal.corp.lab | grep -q \"flags: qr aa\"'\ncomprueba \"mismo serial en ns1 y ns2\" reint bash -c '[ \"$(dig +time=2 +tries=1 +short @10.10.10.10 corp.lab SOA | cut -d\" \" -f3)\" = \"$(dig +time=2 +tries=1 +short @10.10.10.11 corp.lab SOA | cut -d\" \" -f3)\" ]'\ncomprueba \"cli no puede llevarse la zona entera\" bash -c 'dig +time=2 +tries=1 @10.10.10.10 corp.lab AXFR | grep -q \"Transfer failed\"'\n"
+    "script": "reint() { local i; for i in 1 2 3 4 5 6 7 8; do \"$@\" && return 0; sleep 1; done; return 1; }\ncomprueba \"ns2 contesta portal.corp.lab con aa desde cli\" reint bash -c 'dig +time=2 +tries=1 @10.10.10.11 portal.corp.lab | grep -q \"flags: qr aa\"'\ncomprueba \"mismo serial en ns1 y ns2\" reint bash -c '[ \"$(dig +time=2 +tries=1 +short @10.10.10.10 corp.lab SOA | cut -d\" \" -f3)\" = \"$(dig +time=2 +tries=1 +short @10.10.10.11 corp.lab SOA | cut -d\" \" -f3)\" ]'\ncomprueba \"cli no puede llevarse la zona entera\" bash -c 'dig +time=2 +tries=1 @10.10.10.10 corp.lab AXFR | grep -q \"Transfer failed\"'\n\ncomprueba \"cli tiene a ns1 y ns2 como nameserver en /etc/resolv.conf\" bash -c 'grep -Eq \"^[[:space:]]*nameserver[[:space:]]+10\\.10\\.10\\.10\\b\" /etc/resolv.conf && grep -Eq \"^[[:space:]]*nameserver[[:space:]]+10\\.10\\.10\\.11\\b\" /etc/resolv.conf'"
    },
    {
     "node": "ns2",
@@ -368,11 +368,11 @@
   "id": "dns-delegacion-glue",
   "reto": "dns-delegacion-glue",
   "title": "Delegación de dev.corp.lab con glue y reenvío selectivo",
-  "briefing": "Hay que delegar el subdominio `dev.corp.lab` a un servidor propio (`dev`, 172.16.20.20, en la DMZ). En `ns1`, la zona directa `corp.lab` debe publicar el registro `NS` de `dev` con su *glue* y además la zona `corp.lab` no debe enviar las consultas de lo delegado a los forwarders. En `ns2` debe aparecer la nueva zona inversa de la DMZ (`20.16.172.in-addr.arpa`) y una zona `type forward` para `dev.corp.lab` hacia `ns1` (porque `ns2` no llega a la DMZ). `dev` monta su propio servidor autoritativo de `dev.corp.lab` con una zona forward de `corp.lab` hacia `ns1`. `cli` debe resolver `git.dev.corp.lab` a 172.16.20.31 y la inversa de la DMZ. Nodos: `ns1`, `ns2`, `dev` y `cli`. Sin systemd: `named-svc` en todos. Abre la terminal en `ns1`.",
+  "briefing": "Hay que delegar el subdominio `dev.corp.lab` a un servidor propio (`dev`, 172.16.20.20, en la DMZ). En `ns1`, la zona directa `corp.lab` debe publicar el registro `NS` de `dev` (`ns1.dev.corp.lab`, 172.16.20.20) con su *glue* y además la zona `corp.lab` no debe enviar las consultas de lo delegado a los forwarders. En `ns1` hay que crear también la zona inversa de la DMZ (`20.16.172.in-addr.arpa`, con el PTR de 172.16.20.10 y el de 172.16.20.20) y en `ns2` debe aparecer copiada como `/var/named/slaves/db.172.16.20`, además de  una zona `type forward` para `dev.corp.lab` hacia `ns1` (porque `ns2` no llega a la DMZ). `dev` monta su propio servidor autoritativo de `dev.corp.lab` (`ns1` 172.16.20.20, `git` 172.16.20.31, `jenkins` 172.16.20.32 y `wiki` como CNAME de `git`) con una zona forward de `corp.lab` hacia `ns1`. `cli` debe resolver `git.dev.corp.lab` a 172.16.20.31 y la inversa de la DMZ. Nodos: `ns1`, `ns2`, `dev` y `cli`. Sin systemd: `named-svc` en todos. Abre la terminal en `ns1`.",
   "hints": [
    "La delegación en `db.corp.lab` son dos registros: `dev IN NS ns1.dev` y `ns1.dev IN A 172.16.20.20` (el glue, imprescindible porque el NS está dentro del propio subdominio). Después se sube el serial y se recarga. En `named.conf.local`, la zona `corp.lab` de `ns1` necesita un `forwarders { };` para que lo delegado no acabe en los forwarders globales.",
    "En `ns2` añade `zone \"20.16.172.in-addr.arpa\"` como `type slave` de `ns1` (con la TSIG) y crea `zone \"dev.corp.lab\" { type forward; forward only; forwarders { 10.10.10.10; }; };`. En `dev`, configura BIND con su zona primary `dev.corp.lab` (git 172.16.20.31, jenkins 172.16.20.32, wiki CNAME git) y la zona `corp.lab` tipo forward hacia 172.16.20.10.",
-   "En `ns1/https`: edita `db.corp.lab` para añadir la delegación, sube el serial con `perl -0pi -e 's/\\b(20\\d{8})\\b/$1+1/e' /etc/bind/zonas/db.corp.lab`, crea `/etc/bind/zonas/db.172.16.20` con los PTR de ns1 y ns1.dev, y actualiza `named.conf.local` (corp.lab con `forwarders { };` y la zona inversa de la DMZ). Recarga con `named-checkconf -z && rndc reconfig && rndc reload corp.lab`. En `ns2`, reescribe `/etc/named.conf` con la DMZ y el forward de dev.corp.lab, y recarga con `rndc reconfig`. En `dev`, escribe `named.conf.options` (escucha en 172.16.20.20, recursión solo para la DMZ, `validate-except { \"corp.lab\"; }`), `named.conf.local` (zona primary dev.corp.lab y forward only de corp.lab), `db.dev.corp.lab` y arranca `named-svc start`."
+   "En `ns1`: edita `db.corp.lab` para añadir la delegación, sube el serial con `perl -0pi -e 's/\\b(20\\d{8})\\b/$1+1/e' /etc/bind/zonas/db.corp.lab`, crea `/etc/bind/zonas/db.172.16.20` con los PTR de ns1 y ns1.dev, y actualiza `named.conf.local` (corp.lab con `forwarders { };` y la zona inversa de la DMZ). Recarga con `named-checkconf -z && rndc reconfig && rndc reload corp.lab`. En `ns2`, reescribe `/etc/named.conf` con la DMZ y el forward de dev.corp.lab, y recarga con `rndc reconfig`. En `dev`, escribe `named.conf.options` (escucha en 172.16.20.20, recursión solo para la DMZ, `validate-except { \"corp.lab\"; }`), `named.conf.local` (zona primary dev.corp.lab y forward only de corp.lab), `db.dev.corp.lab` y arranca `named-svc start`."
   ],
   "solution_summary": "La zona madre solo conoce la delegación: `dev IN NS ns1.dev` y el glue `ns1.dev IN A 172.16.20.20`; cualquier consulta de `dev.corp.lab` se contesta con eso (AUTHORITY + ADDITIONAL, sin `aa`). Para que no intervengan los forwarders globales, la zona `corp.lab` de `ns1` declara `forwarders { };`, que desactiva el forward justo en esa zona. El servidor `dev` es autoritativo de `dev.corp.lab` y, para resolver el resto de `corp.lab`, reenvía a `ns1`. `ns2` no llega a la DMZ, así que para `dev.corp.lab` usa una zona forward hacia `ns1`; además copia la inversa de la DMZ por AXFR. `cli` resuelve siguiendo la delegación y también la inversa mediante `ns2`.",
   "difficulty": "Avanzado",
@@ -534,7 +534,7 @@
   "id": "dns-vistas-split",
   "reto": "dns-vistas-split",
   "title": "Split-horizon: vistas interna/externa, chroot y endurecimiento",
-  "briefing": "Hay que montar split-horizon en `ns1`: la vista `interna` (para la LAN y `dev`) seguirá dando los datos privados de `corp.lab`, y la vista `externa` solo lo público (`portal` 203.0.113.50, `correo` 203.0.113.25, sin `ldap` ni recursión). `ns2` pasa a correr en chroot (`named-chroot`) y `ext` (172.16.20.100) usará un `/etc/resolv.conf` clásico apuntando a `ns1` por la DMZ. Endurece también `ns1`: oculta la versión, registra las consultas en `/var/log/named/consultas.log` y mantén las transferencias a `ns2` protegidas. En `ns2` oculta también la versión y debe seguir copiando de la vista interna. Nodos: `ns1`, `ns2`, `dev`, `cli` y `ext`. Sin systemd: en `ns1` y `dev` `named-svc start|stop|restart`, en `ns2` se para `named-svc` y se arranca `named-chroot start` (lo verás editando igual en `/etc/named.conf`: es un enlace al chroot). Abre la terminal en `ns1`.",
+  "briefing": "Hay que montar split-horizon en `ns1`: la vista `interna` (para la LAN y `dev`) seguirá dando los datos privados de `corp.lab`, y la vista `externa` solo lo público (`portal` 203.0.113.50, `correo` 203.0.113.25, sin `ldap` ni recursión). `ns2` pasa a correr en chroot (`named-chroot`) y `ext` (172.16.20.100) usará un `/etc/resolv.conf` clásico apuntando a `ns1` por la DMZ. Endurece también `ns1`: oculta la versión con el texto `\"no disponible\"`, registra las consultas en `/var/log/named/consultas.log` y mantén las transferencias a `ns2` protegidas. En `ns2` oculta también la versión con ese mismo texto y debe seguir copiando de la vista interna. Nodos: `ns1`, `ns2`, `dev`, `cli` y `ext`. Sin systemd: en `ns1` y `dev` `named-svc start|stop|restart`, en `ns2` se para `named-svc` y se arranca `named-chroot start` (lo verás editando igual en `/etc/named.conf`: es un enlace al chroot). Abre la terminal en `ns1`.",
   "hints": [
    "Con vistas, todas las zonas van dentro de una vista. En `named.conf` mantén los includes de `named.conf.options` y `named.conf.local`, y en `named.conf.local` crea `view \"interna\"` (match-clients con la ACL red-interna, que incluye 172.16.20.20; recursión sí) y `view \"externa\"` (match-clients any, recursión no). Dentro de interna van las zonas de siempre, incluida la raíz; externa sirve el fichero `db.corp.lab.externa` sin transferencias.",
    "En `named.conf.options` añade `version \"no disponible\"; hostname none; server-id none;` y un bloque `logging` con channel a `/var/log/named/consultas.log` y categoría `queries`. Crea `db.corp.lab.externa` con la vista pública. En `ns2`, añade `version \"no disponible\";` a su `named.conf`, para named normal y arranca `named-chroot`.",
@@ -651,7 +651,7 @@
     "runs": "Cliente · resolv.conf clásico",
     "look": [
      "dig @10.10.10.10",
-     "version.bind chaos txt",
+     "la consulta de versión de BIND",
      "/etc/resolv.conf"
     ]
    },
@@ -813,7 +813,7 @@
     "runs": "Servidor secundario · Rocky Linux, BIND 9.18 en chroot y firewalld",
     "look": [
      "la copia de la zona que guarda el secundario",
-     "grep RRSIG",
+     "los registros de firma en la zona transferida",
      "named-chroot"
     ]
    },
@@ -834,7 +834,7 @@
     "runs": "Servidor del subdominio dev.corp.lab · Debian, BIND 9.20 · valida DNSSEC",
     "look": [
      "/etc/bind/corp.lab.anchor",
-     "/etc/bind/named.conf.options sin validate-except",
+     "las opciones de validación DNSSEC de dev",
      "dig +dnssec @127.0.0.1"
     ]
    },
@@ -891,7 +891,7 @@
    {
     "node": "ns2",
     "marca": "node:ns2",
-    "script": "reint() { local i; for i in 1 2 3 4 5 6 7 8; do \"$@\" && return 0; sleep 1; done; return 1; }\ncomprueba \"ns2 recibió la zona firmada por AXFR\" reint bash -c 'grep -q RRSIG /var/named/slaves/db.corp.lab'\n"
+    "script": "reint() { local i; for i in 1 2 3 4 5 6 7 8; do \"$@\" && return 0; sleep 1; done; return 1; }\ncomprueba \"ns2 recibió la zona firmada por AXFR y sirve las firmas\" reint bash -c 'grep -q RRSIG /var/named/slaves/db.corp.lab && dig +time=2 +tries=1 @10.10.10.11 portal.corp.lab +dnssec | grep -q RRSIG'\n"
    },
    {
     "node": "dev",
@@ -913,7 +913,7 @@
   "hints": [
    "`getent hosts` respeta el orden de fuentes de la línea `hosts:` en `/etc/nsswitch.conf`. Mírala para ver quién gana.",
    "La entrada tramposa en `/etc/hosts` incluye `portal.corp.lab` y `portal` con la IP 10.10.10.99.",
-   "Bórrala con `grep -n portal /etc/hosts` y `sed -i '/10.10.10.99/d' /etc/hosts`."
+   "Localiza la línea con `grep -n 10.10.10.99 /etc/hosts` y bórrala editando `/etc/hosts` con `nano` o `vim`, o reescribiendo el fichero sin cambiar su inodo: `grep -v '10.10.10.99' /etc/hosts > /tmp/hosts && cat /tmp/hosts > /etc/hosts` (en contenedores `/etc/hosts` está montado y `sed -i` falla con «Device or resource busy»)."
   ],
   "solution_summary": "Con `files` antes que `dns` en `nsswitch.conf`, `/etc/hosts` tiene prioridad sobre el DNS para `getent`. Una entrada estática con una IP vieja rompe la resolución aunque `dig` consulte directamente al servidor. Borrar la línea devuelve la coherencia.",
   "difficulty": "Básico",
@@ -990,7 +990,7 @@
    {
     "node": "cli",
     "marca": "node:cli",
-    "script": "comprueba \"getent hosts portal.corp.lab devuelve 10.10.10.50\" bash -c 'getent hosts portal.corp.lab | grep -q \"^10.10.10.50 \"'\ncomprueba \"el orden de fuentes de nombres sigue como estaba\" bash -c 'grep -E \"^hosts:.*files.*dns\" /etc/nsswitch.conf'\n"
+    "script": "comprueba \"getent hosts devuelve 10.10.10.50 tanto para portal.corp.lab como para portal\" bash -c 'getent hosts portal.corp.lab | grep -q \"^10.10.10.50 \" && getent hosts portal | grep -q \"^10.10.10.50 \"'\ncomprueba \"el orden de fuentes de nombres sigue como estaba\" bash -c 'grep -E \"^hosts:.*files.*dns\" /etc/nsswitch.conf'\n"
    }
   ]
  },
@@ -1008,7 +1008,7 @@
   "difficulty": "Intermedio",
   "points": 180,
   "estimated_min": 10,
-  "tipo": "averia",
+  "tipo": "tarea",
   "certs": [
    "LPIC-2"
   ],
@@ -1113,7 +1113,7 @@
    {
     "node": "cli",
     "marca": "node:cli",
-    "script": "reint() { local i; for i in 1 2 3 4 5 6 7 8; do \"$@\" && return 0; sleep 1; done; return 1; }\ncomprueba \"ns1 resuelve nas.corp.lab con la IP del briefing\" bash -c '[ \"$(dig +time=2 +tries=1 +short @10.10.10.10 nas.corp.lab)\" = 10.10.10.60 ]'\ncomprueba \"ns2 resuelve nas.corp.lab desde cli\" reint bash -c '[ \"$(dig +time=2 +tries=1 +short @10.10.10.11 nas.corp.lab)\" = 10.10.10.60 ]'\ncomprueba \"ns2 devuelve el PTR de la IP del NAS\" reint bash -c '[ \"$(dig +time=2 +tries=1 +short @10.10.10.11 -x 10.10.10.60)\" = nas.corp.lab. ]'\n"
+    "script": "reint() { local i; for i in 1 2 3 4 5 6 7 8; do \"$@\" && return 0; sleep 1; done; return 1; }\ncomprueba \"ns1 resuelve nas.corp.lab con la IP del briefing\" bash -c '[ \"$(dig +time=2 +tries=1 +short @10.10.10.10 nas.corp.lab)\" = 10.10.10.60 ]'\ncomprueba \"ns2 resuelve nas.corp.lab desde cli\" reint bash -c '[ \"$(dig +time=2 +tries=1 +short @10.10.10.11 nas.corp.lab)\" = 10.10.10.60 ]'\ncomprueba \"ns2 devuelve el PTR de la IP del NAS\" reint bash -c '[ \"$(dig +time=2 +tries=1 +short @10.10.10.11 -x 10.10.10.60)\" = nas.corp.lab. ]'\n\ncomprueba \"los seriales de la directa y la inversa han subido y coinciden en ns1 y ns2\" reint bash -c 's1=$(dig +time=2 +tries=1 +short @10.10.10.10 corp.lab SOA | cut -d\" \" -f3); s2=$(dig +time=2 +tries=1 +short @10.10.10.11 corp.lab SOA | cut -d\" \" -f3); r1=$(dig +time=2 +tries=1 +short @10.10.10.10 10.10.10.in-addr.arpa SOA | cut -d\" \" -f3); r2=$(dig +time=2 +tries=1 +short @10.10.10.11 10.10.10.in-addr.arpa SOA | cut -d\" \" -f3); [ \"$s1\" -ge 2026110302 ] && [ \"$s1\" = \"$s2\" ] && [ \"$r1\" -ge 2026110302 ] && [ \"$r1\" = \"$r2\" ]'"
    }
   ]
  },
@@ -1203,15 +1203,15 @@
    {
     "node": "cli",
     "marca": "node:cli",
-    "script": "comprueba \"el MX de corp.lab apunta al nombre correcto del servidor de correo\" bash -c '[ \"$(dig +time=2 +tries=1 +short @10.10.10.10 corp.lab MX)\" = \"10 correo.corp.lab.\" ]'\n"
+    "script": "comprueba \"el MX de corp.lab apunta al nombre correcto del servidor de correo\" bash -c '[ \"$(dig +time=2 +tries=1 +short @10.10.10.10 corp.lab MX)\" = \"10 correo.corp.lab.\" ]'\n\ncomprueba \"el serial del SOA de corp.lab se ha incrementado respecto al de partida\" bash -c '[ \"$(dig +time=2 +tries=1 +short @10.10.10.10 corp.lab SOA | cut -d\" \" -f3)\" -ge 2026110303 ]'"
    }
   ]
  },
  {
   "id": "dns-no-arranca",
   "reto": "dns-no-arranca",
-  "title": "Falta un punto y coma y named no arranca",
-  "briefing": "`named` en `ns1` no arranca después de un «cambio pequeño» en `/etc/bind/named.conf.local`. `named-svc start` o `restart` se niega. Debes localizar el error con `named-checkconf` (te dice fichero y línea), arreglarlo y dejar el servicio corriendo con la inversa funcionando. Abre la terminal en `ns1`. Sin systemd: `named-svc` gestiona named.",
+  "title": "Error de sintaxis: named se niega a arrancar",
+  "briefing": "`named` en `ns1` no arranca después de un «cambio pequeño» en la configuración de BIND. `named-svc start` o `restart` se niega. Debes localizar el error con `named-checkconf` (te dice fichero y línea), arreglarlo y dejar el servicio corriendo con la inversa funcionando. Abre la terminal en `ns1`. Sin systemd: `named-svc` gestiona named.",
   "hints": [
    "`named-checkconf` señala el fichero y la línea exacta del error.",
    "Se ha escapado un `;` al final de una línea `file` en la zona inversa IPv4.",
@@ -1257,7 +1257,7 @@
     "preparar": "dnslab-fase 1 ns1\nsed -i -e 's|file \"/etc/bind/zonas/db.10.10.10\";|file \"/etc/bind/zonas/db.10.10.10\"|' /etc/bind/named.conf.local\nnamed-svc restart >/dev/null 2>&1 || true",
     "runs": "Servidor primario · Debian, BIND 9.20 (parado)",
     "look": [
-     "/etc/bind/named.conf.local",
+     "/etc/bind/",
      "named-checkconf",
      "named-svc"
     ]
@@ -1358,12 +1358,12 @@
    {
     "node": "ns1",
     "marca": "node:ns1",
-    "script": "reint() { local i; for i in 1 2 3 4 5 6 7 8; do \"$@\" && return 0; sleep 1; done; return 1; }\ncomprueba \"named-checkzone de corp.lab no da errores\" bash -c 'named-checkzone corp.lab /etc/bind/zonas/db.corp.lab'\ncomprueba \"named sirve un serial de corp.lab al menos 2026110302\" reint bash -c '[ \"$(dig +time=2 +tries=1 +short @127.0.0.1 corp.lab SOA | cut -d\" \" -f3)\" -ge 2026110302 ]'\n"
+    "script": "reint() { local i; for i in 1 2 3 4 5 6 7 8; do \"$@\" && return 0; sleep 1; done; return 1; }\ncomprueba \"named-checkzone de corp.lab no da errores\" bash -c 'named-checkzone corp.lab /etc/bind/zonas/db.corp.lab'\ncomprueba \"named sirve el serial actual del fichero de zona (al menos 2026110302)\" reint bash -c 's=$(dig +time=2 +tries=1 +short @127.0.0.1 corp.lab SOA | cut -d\" \" -f3); f=$(named-checkzone corp.lab /etc/bind/zonas/db.corp.lab 2>/dev/null | sed -n \"s/.*loaded serial //p\"); [ \"$s\" -ge 2026110302 ] && [ \"$s\" = \"$f\" ]'\n"
    },
    {
     "node": "cli",
     "marca": "node:cli",
-    "script": "comprueba \"intranet sigue siendo alias de portal en ns1\" bash -c 'dig +time=2 +tries=1 @10.10.10.10 intranet.corp.lab | grep -q CNAME'\n"
+    "script": "comprueba \"intranet sigue siendo alias (CNAME) de portal.corp.lab. en ns1\" bash -c '[ \"$(dig +time=2 +tries=1 +short @10.10.10.10 intranet.corp.lab CNAME)\" = portal.corp.lab. ]'\n"
    }
   ]
  },
@@ -1374,8 +1374,8 @@
   "briefing": "El DNS de corp.lab tiene primario ns1 (Debian, BIND 9.20), secundario ns2 (Rocky Linux, BIND 9.18 con rutas Red Hat) y el cliente cli. ns2 sincroniza las zonas desde ns1 con una transferencia firmada con clave TSIG ns1-ns2. Alguien ha dejado la transferencia de zona corp.lab abierta a cualquiera: desde cli, `dig @10.10.10.10 corp.lab AXFR` se lleva todos los registros internos. Cierra esa transferencia en ns1: debe quedar permitida solo con la clave TSIG, y ns2 debe seguir sincronizando sin errores. Abre la terminal en ns1; cli y ns2 son los nodos de prueba. Aquí no hay systemd: usa `named-svc restart|status` y `rndc`.",
   "hints": [
    "Mira la declaración de cada zona en `/etc/bind/named.conf.local` de ns1. La opción global `allow-transfer { none; };` no es suficiente: una zona puede sobrescribirla con su propio `allow-transfer`.",
-   "En una de las zonas alguien puso `allow-transfer { any; };`. Vuelve a poner `allow-transfer { key \"ns1-ns2\"; };` y recarga la configuración con `rndc reconfig`.",
-   "Comando directo: `sed -i 's/allow-transfer { any; };/allow-transfer { key \"ns1-ns2\"; };/' /etc/bind/named.conf.local && rndc reconfig`. Prueba con `dig @10.10.10.10 corp.lab AXFR` desde cli (debe fallar) y con `dig -k /etc/named/ns1-ns2.key @10.10.10.10 corp.lab AXFR` desde ns2 (debe traer la zona)."
+   "En la zona corp.lab alguien dejó allow-transfer abierto a cualquiera. Cámbialo para exigir la clave TSIG que ya está incluida al principio del fichero y recarga la configuración con rndc.",
+   "Comando directo: `sed -i '0,/allow-transfer { any; };/s//allow-transfer { key \"ns1-ns2\"; };/' /etc/bind/named.conf.local && rndc reconfig`. Prueba con `dig @10.10.10.10 corp.lab AXFR` desde cli (debe fallar) y con `dig -k /etc/named/ns1-ns2.key @10.10.10.10 corp.lab AXFR` desde ns2 (debe traer la zona)."
   ],
   "solution_summary": "La opción `allow-transfer` de una zona tiene prioridad sobre la global. Al dejarla en `any`, BIND entrega la zona completa a cualquier IP, enumerando toda la infraestructura interna. Con la clave TSIG solo quien firma con `ns1-ns2` puede recibir la transferencia. `rndc reconfig` aplica el cambio sin reiniciar named.",
   "difficulty": "Intermedio",
@@ -1492,7 +1492,7 @@
    {
     "node": "ns2",
     "marca": "node:ns2",
-    "script": "comprueba \"AXFR desde ns2 SIN clave: rechazado\" bash -c 'dig +time=2 +tries=1 @10.10.10.10 corp.lab AXFR | grep -q \"Transfer failed\"'\ncomprueba \"AXFR con la clave TSIG desde ns2: funciona\" bash -c 'dig +time=2 +tries=1 @10.10.10.10 corp.lab AXFR -k /etc/named/ns1-ns2.key | grep -q \"XFR size\"'\n"
+    "script": "reint() { local i; for i in 1 2 3 4 5 6 7 8; do \"$@\" && return 0; sleep 1; done; return 1; }\ncomprueba \"AXFR desde ns2 SIN clave: rechazado\" bash -c 'dig +time=2 +tries=1 @10.10.10.10 corp.lab AXFR | grep -q \"Transfer failed\"'\ncomprueba \"AXFR con la clave TSIG desde ns2: funciona\" bash -c 'dig +time=2 +tries=1 @10.10.10.10 corp.lab AXFR -k /etc/named/ns1-ns2.key | grep -q \"XFR size\"'\n\ncomprueba \"ns2 sigue activo, sirve corp.lab como autoritativo y con el mismo serial que ns1\" reint bash -c 'named-svc status >/dev/null 2>&1 && dig +time=2 +tries=1 @10.10.10.11 portal.corp.lab | grep -q \"flags: qr aa\" && [ \"$(dig +time=2 +tries=1 +short @10.10.10.11 corp.lab SOA | cut -d\" \" -f3)\" = \"$(dig +time=2 +tries=1 +short @10.10.10.10 corp.lab SOA | cut -d\" \" -f3)\" ]'"
    }
   ]
  },
@@ -1500,11 +1500,11 @@
   "id": "dns-resolver-abierto",
   "reto": "dns-resolver-abierto",
   "title": "Resolver abierto a Internet (amplificación DNS)",
-  "briefing": "ns1 (Debian, BIND 9.20, 10.10.10.10 / 172.16.20.10) sirve el DNS de corp.lab con vistas: la interna para la LAN (10.10.10.0/24) y la externa para el resto. El nodo ext (172.16.20.100, red DMZ) representa Internet. Ahora, desde ext, `dig @172.16.20.10 www.debian.org` devuelve respuesta y además se ve la zona interna: ns1 se ha convertido en un resolver abierto, algo que se usa para amplificación DNS. Deja ns1 como debe: desde ext las consultas a nombres ajenos deben dar REFUSED y solo debe verse la vista externa; la LAN debe seguir teniendo recursión. Abre la terminal en ns1; ext y cli son los nodos de prueba.",
+  "briefing": "ns1 (Debian, BIND 9.20, 10.10.10.10 / 172.16.20.10) sirve el DNS de corp.lab con vistas: la interna para la LAN (10.10.10.0/24) y la externa para el resto. El nodo ext (172.16.20.100, red DMZ) representa Internet. Ahora, desde ext, `dig @172.16.20.10 www.debian.org` intenta resolver (sale con el flag `ra` y `SERVFAIL` en vez de `REFUSED`, porque aquí no hay Internet) y además `portal.corp.lab` devuelve la IP interna: ns1 se ha convertido en un resolver abierto, algo que se usa para amplificación DNS. Deja ns1 como debe: desde ext las consultas a nombres ajenos deben dar REFUSED y solo debe verse la vista externa; la LAN debe seguir teniendo recursión y `dev` (172.16.20.20, en la DMZ pero de confianza) debe seguir viendo la vista interna. Abre la terminal en ns1; ext, cli y dev son los nodos de prueba.",
   "hints": [
    "Las vistas están en `/etc/bind/named.conf.local` de ns1. Comprueba `match-clients` y `allow-recursion` de la vista `interna`: si coinciden con `any`, todos los clientes caen en la vista interna y obtienen recursión.",
    "La vista interna debe ser solo para la ACL `red-interna` (definida en `/etc/bind/named.conf.options`). La vista externa, con `match-clients { any; };` y `recursion no;`, debe ser la que responda a ext.",
-   "Ejecuta: `sed -i 's/match-clients { any; };/match-clients { red-interna; };/; s/allow-recursion { any; };/allow-recursion { red-interna; };/' /etc/bind/named.conf.local && rndc reconfig && rndc flush`. Después comprueba desde ext con `dig @172.16.20.10 www.debian.org` (REFUSED) y `dig @172.16.20.10 portal.corp.lab` (IP externa)."
+   "Ejecuta: `sed -i '0,/match-clients { any; };/s//match-clients { red-interna; };/; s/allow-recursion { any; };/allow-recursion { red-interna; };/' /etc/bind/named.conf.local && rndc reconfig && rndc flush`. Después comprueba desde ext con `dig @172.16.20.10 www.debian.org` (REFUSED) y `dig @172.16.20.10 portal.corp.lab` (IP externa)."
   ],
   "solution_summary": "Las vistas se evalúan en orden: si la primera (interna) acepta a cualquier cliente (`match-clients { any; }`), la vista externa nunca se usa y todos obtienen los datos internos y recursión. Restaurar el `match-clients` a la ACL `red-interna` y `allow-recursion` a esa misma ACL devuelve a los externos a la vista externa, donde `recursion no` hace que BIND responda REFUSED a las consultas no autoritativas.",
   "difficulty": "Intermedio",
@@ -1554,6 +1554,26 @@
      "la definición de las vistas",
      "las vistas interna y externa",
      "named-svc y rndc"
+    ]
+   },
+   {
+    "role": "dev",
+    "distro": "dnslab-deb",
+    "redes": [
+     "dmz"
+    ],
+    "ips": {
+     "dmz": "172.16.20.20"
+    },
+    "caps": [
+     "NET_ADMIN",
+     "NET_RAW"
+    ],
+    "preparar": "dnslab-fase 4 dev",
+    "runs": "Servidor de dev.corp.lab · Debian, BIND 9.20 · de confianza para ns1",
+    "look": [
+     "qué vista le toca a dev cuando pregunta a ns1",
+     "a qué vista pertenece cada cliente"
     ]
    },
    {
@@ -1607,6 +1627,11 @@
     "from": "ns1",
     "to": "ext",
     "via": "ethernet dmz"
+   },
+   {
+    "from": "ns1",
+    "to": "dev",
+    "via": "ethernet dmz"
    }
   ],
   "comprobar": [
@@ -1619,6 +1644,10 @@
     "node": "cli",
     "marca": "node:cli",
     "script": "comprueba \"desde cli: la respuesta a portal lleva el flag ra (recursión disponible)\" bash -c 'dig +time=2 +tries=1 @10.10.10.10 portal.corp.lab | grep -q \"flags: qr aa rd ra\"'\n"
+   },
+   {
+    "node": "dev",
+    "script": "reint() { local i; for i in 1 2 3 4 5 6 7 8; do \"$@\" && return 0; sleep 1; done; return 1; }\ncomprueba \"dev, que es de confianza, sigue viendo la cara interna de portal.corp.lab\" reint bash -c '[ \"$(dig +time=2 +tries=1 +short @172.16.20.10 portal.corp.lab)\" = 10.10.10.50 ]'"
    }
   ]
  },
@@ -1626,9 +1655,9 @@
   "id": "dns-glue-roto",
   "reto": "dns-glue-roto",
   "title": "Sin el glue la delegación se rompe",
-  "briefing": "Alguien borró en ns1 (Debian, BIND 9.20, 10.10.10.10) la línea `ns1.dev IN A 172.16.20.20` de la zona corp.lab y reinició named. portal.corp.lab sigue resolviendo, pero git.dev.corp.lab ya no. ns1 delega el subdominio dev.corp.lab al servidor dev (172.16.20.20). Investiga con `named-checkzone` el aviso que aparece y arregla la delegación. Abre la terminal en ns1; cli es el cliente y dev el servidor delegado.",
+  "briefing": "Alguien limpió en ns1 (Debian, BIND 9.20, 10.10.10.10) un registro A de la zona corp.lab pensando que sobraba y reinició named. portal.corp.lab sigue resolviendo, pero git.dev.corp.lab ya no. ns1 delega el subdominio dev.corp.lab al servidor dev (172.16.20.20). Investiga con `named-checkzone` el aviso que aparece y arregla la delegación. Abre la terminal en ns1; cli es el cliente y dev el servidor delegado.",
   "hints": [
-   "Ejecuta en ns1: `named-checkzone corp.lab /etc/bind/zonas/db.corp.lab`. Observa el aviso sobre `REQUIRED GLUE`; la zona carga a pesar de él.",
+   "Comprueba la zona corp.lab en ns1 con named-checkzone: aunque la zona carga, verás un aviso sobre la delegación de dev.corp.lab.",
    "El registro NS de `dev` apunta a `ns1.dev`, que está dentro de la propia zona delegada. Sin el registro A (glue) de `ns1.dev`, un resolver no puede saber a qué IP preguntar: dependencia circular.",
    "Añade al final de `/etc/bind/zonas/db.corp.lab` la línea `ns1.dev     IN  A   172.16.20.20`, sube el serial con `perl -0pi -e 's/\\b(20\\d{8})\\b/$1+1/e' /etc/bind/zonas/db.corp.lab` y recarga con `rndc reload corp.lab`."
   ],
@@ -1695,7 +1724,7 @@
      "NET_RAW"
     ],
     "preparar": "dnslab-fase 3 dev",
-    "runs": "Servidor del subdominio dev.corp.lab · Debian, BIND 9.18",
+    "runs": "Servidor del subdominio dev.corp.lab · Debian, BIND 9.20",
     "look": [
      "/etc/bind/zonas/db.dev.corp.lab",
      "jenkins.dev.corp.lab"
@@ -1743,7 +1772,7 @@
    {
     "node": "cli",
     "marca": "node:cli",
-    "script": "reint() { local i; for i in 1 2 3 4 5 6 7 8; do \"$@\" && return 0; sleep 1; done; return 1; }\ncomprueba \"cli: portal.corp.lab = 10.10.10.50\" reint bash -c '[ \"$(dig +time=2 +tries=1 +short @10.10.10.10 portal.corp.lab)\" = 10.10.10.50 ]'\ncomprueba \"cli: git.dev.corp.lab = 172.16.20.31\" reint bash -c '[ \"$(dig +time=2 +tries=1 +short @10.10.10.10 git.dev.corp.lab)\" = 172.16.20.31 ]'\n"
+    "script": "reint() { local i; for i in 1 2 3 4 5 6 7 8; do \"$@\" && return 0; sleep 1; done; return 1; }\ncomprueba \"cli: portal.corp.lab = 10.10.10.50\" reint bash -c '[ \"$(dig +time=2 +tries=1 +short @10.10.10.10 portal.corp.lab)\" = 10.10.10.50 ]'\ncomprueba \"cli: git.dev.corp.lab = 172.16.20.31\" reint bash -c '[ \"$(dig +time=2 +tries=1 +short @10.10.10.10 git.dev.corp.lab)\" = 172.16.20.31 ]'\n\ncomprueba \"ns1 sigue delegando dev.corp.lab a dev: responde con la delegación (NS y glue) y sin aa\" bash -c 'o=$(dig +time=2 +tries=1 @10.10.10.10 git.dev.corp.lab +norecurse); echo \"$o\" | grep -q \"AUTHORITY: 1\" && echo \"$o\" | grep -q \"172.16.20.20\" && ! echo \"$o\" | grep -q \"flags: qr aa\"'"
    }
   ]
  },
@@ -1761,7 +1790,7 @@
   "difficulty": "Intermedio",
   "points": 200,
   "estimated_min": 15,
-  "tipo": "averia",
+  "tipo": "tarea",
   "certs": [
    "LPIC-2"
   ],
@@ -1836,7 +1865,7 @@
    {
     "node": "cli",
     "marca": "node:cli",
-    "script": "comprueba \"portal AAAA = fd00:10::50\" bash -c '[ \"$(dig +time=2 +tries=1 +short @10.10.10.10 portal.corp.lab AAAA)\" = fd00:10::50 ]'\ncomprueba \"seriales subidos en corp.lab y en la inversa IPv6\" bash -c '[ \"$(dig +time=2 +tries=1 +short @10.10.10.10 corp.lab SOA | cut -d\" \" -f3)\" -ge 2026110302 ] && [ \"$(dig +time=2 +tries=1 +short @10.10.10.10 0.0.0.0.0.0.0.0.0.1.0.0.0.0.d.f.ip6.arpa SOA | cut -d\" \" -f3)\" -ge 2026110302 ]'\ncomprueba \"fd00:10::50 -> portal.corp.lab.\" bash -c '[ \"$(dig +time=2 +tries=1 +short @10.10.10.10 -x fd00:10::50)\" = portal.corp.lab. ]'\n"
+    "script": "comprueba \"portal AAAA = fd00:10::50 y conserva su A\" bash -c '[ \"$(dig +time=2 +tries=1 +short @10.10.10.10 portal.corp.lab AAAA)\" = fd00:10::50 ] && [ \"$(dig +time=2 +tries=1 +short @10.10.10.10 portal.corp.lab A)\" = 10.10.10.50 ]'\ncomprueba \"seriales subidos en corp.lab y en la inversa IPv6\" bash -c '[ \"$(dig +time=2 +tries=1 +short @10.10.10.10 corp.lab SOA | cut -d\" \" -f3)\" -ge 2026110302 ] && [ \"$(dig +time=2 +tries=1 +short @10.10.10.10 0.0.0.0.0.0.0.0.0.1.0.0.0.0.d.f.ip6.arpa SOA | cut -d\" \" -f3)\" -ge 2026110302 ]'\ncomprueba \"fd00:10::50 -> portal.corp.lab.\" bash -c '[ \"$(dig +time=2 +tries=1 +short @10.10.10.10 -x fd00:10::50)\" = portal.corp.lab. ]'\n"
    }
   ]
  },
@@ -1854,7 +1883,7 @@
   "difficulty": "Intermedio",
   "points": 240,
   "estimated_min": 20,
-  "tipo": "averia",
+  "tipo": "tarea",
   "certs": [
    "LPIC-2"
   ],
@@ -1987,7 +2016,7 @@
    {
     "node": "ext",
     "marca": "node:ext",
-    "script": "comprueba \"ext: tienda = 203.0.113.70\" bash -c '[ \"$(dig +time=2 +tries=1 +short @172.16.20.10 tienda.corp.lab)\" = 203.0.113.70 ]'\n"
+    "script": "comprueba \"ext: tienda = 203.0.113.70\" bash -c '[ \"$(dig +time=2 +tries=1 +short @172.16.20.10 tienda.corp.lab)\" = 203.0.113.70 ]'\n\ncomprueba \"el serial de la zona de la vista externa también ha subido\" bash -c '[ \"$(dig +time=2 +tries=1 +short @172.16.20.10 corp.lab SOA | cut -d\" \" -f3)\" -ge 2026110302 ]'"
    }
   ]
  },
@@ -1998,7 +2027,7 @@
   "briefing": "En `ns2` (Rocky Linux, 10.10.10.11) `named` responde en local (`dig @127.0.0.1 portal.corp.lab`) pero desde `cli` no hay manera: `dig @10.10.10.11 portal.corp.lab` da «host unreachable». En Red Hat el culpable suele ser `firewalld`: aunque el servicio esté arrancado, el puerto 53 no está abierto. Aquí no hay systemd: `firewall-cmd --state` dice si firewalld está activo y `firewall-cmd --list-services` muestra qué servicios deja pasar. Abre la terminal en `ns2`; `cli` es el cliente de pruebas.",
   "hints": [
    "Comprueba qué servicios deja pasar firewalld en `ns2` con `firewall-cmd --list-services`. Si `dns` no está, el puerto 53 se filtra y las consultas desde la red no llegan.",
-   "El arreglo tiene que ser permanente: `firewall-cmd --permanent --add-service=dns` y luego `firewall-cmd --reload` para aplicarlo sin apagar el firewall. Los cambios permanentes se guardan en la configuración y sobreviven a un reinicio.",
+   "Para que la regla sobreviva a un reinicio no basta con abrir el servicio en caliente: hay que añadir el servicio dns en modo permanente y después recargar firewalld sin detenerlo.",
    "En `ns2`: `firewall-cmd -q --permanent --add-service=dns && firewall-cmd -q --reload`. Después prueba desde `cli` con `dig @10.10.10.11 portal.corp.lab`: debe responder con el flag `aa`."
   ],
   "solution_summary": "Red Hat Enterprise Linux (y Rocky) traen firewalld activo por defecto y su política cierra todos los puertos que no estén explícitamente permitidos. El servicio DNS usa el puerto 53 por UDP y TCP; el servicio predefinido `dns` abre ambos. Añadirlo de forma permanente con `firewall-cmd --permanent --add-service=dns` y recargar con `firewall-cmd --reload` aplica el cambio sin apagar el cortafuegos. La comprobación con `firewall-cmd --list-services` muestra si el servicio está permitido en el runtime.",
@@ -2113,7 +2142,7 @@
    {
     "node": "cli",
     "marca": "node:cli",
-    "script": "reint() { local i; for i in 1 2 3 4 5 6 7 8; do \"$@\" && return 0; sleep 1; done; return 1; }\ncomprueba \"cli consulta a ns2 y obtiene respuesta\" reint bash -c 'dig +time=2 +tries=1 @10.10.10.11 portal.corp.lab | grep -q \"status: NOERROR\"'"
+    "script": "reint() { local i; for i in 1 2 3 4 5 6 7 8; do \"$@\" && return 0; sleep 1; done; return 1; }\ncomprueba \"cli consulta a ns2 por UDP y TCP y obtiene la respuesta autoritativa\" reint bash -c 'dig +time=2 +tries=1 @10.10.10.11 portal.corp.lab | grep -q \"flags: qr aa\" && [ \"$(dig +time=2 +tries=1 +short @10.10.10.11 portal.corp.lab)\" = 10.10.10.50 ] && [ \"$(dig +time=2 +tries=1 +tcp +short @10.10.10.11 portal.corp.lab)\" = 10.10.10.50 ]'"
    }
   ]
  },
@@ -2123,7 +2152,7 @@
   "title": "Los forwarders globales se tragan la delegación",
   "briefing": "`git.dev.corp.lab` ha dejado de resolver desde `cli` a través de `ns1` (10.10.10.10), aunque `dev` (172.16.20.20) sigue funcionando. En `ns1`, `dev.corp.lab` es una zona delegada a `dev`; el problema es que los forwarders globales (1.1.1.1/9.9.9.9) ahora se aplican también a esa zona y, como no hay salida a Internet, acaban en SERVFAIL. La pista está en `/etc/bind/named.conf.local`: falta una línea en la zona `corp.lab`. Aquí no hay systemd: `rndc reload` o `rndc reconfig` aplican los cambios de configuración. Trabaja solo en `ns1`; `cli` es el cliente de pruebas.",
   "hints": [
-   "Compara `/etc/bind/named.conf.local` con la fase 3 original: la zona `corp.lab` debería tener una línea `forwarders { };` para evitar que los forwarders globales se usen en esa zona y rompan la delegación.",
+   "Revisa la declaración de la zona corp.lab en /etc/bind/named.conf.local y las opciones globales en /etc/bind/named.conf.options: los forwarders globales también se están aplicando a los subdominios delegados de corp.lab.",
    "Sin esa línea, las consultas a `dev.corp.lab` (que cuelga de `corp.lab`) se reenvían a 1.1.1.1/9.9.9.9, que en este laboratorio son inalcanzables: de ahí el SERVFAIL. La delegación hacia `dev` no se sigue.",
    "Añade `forwarders { };` dentro del bloque de la zona `corp.lab` en `/etc/bind/named.conf.local` (después de la línea `file \"...\";`) y ejecuta `rndc reconfig && rndc flush`. Verifica desde `cli`: `dig +short @10.10.10.10 git.dev.corp.lab` debe devolver 172.16.20.31."
   ],
@@ -2261,7 +2290,7 @@
    {
     "node": "ns1",
     "marca": "node:ns1",
-    "script": "comprueba \"la zona corp.lab conserva los forwarders { } para no reenviar la delegación\" bash -c 'grep -q \"forwarders { };\" /etc/bind/named.conf.local'"
+    "script": "comprueba \"ns1 mantiene los forwarders globales pero los desactiva en la zona corp.lab\" bash -c 'o=$(named-checkconf -p | tr -d \"\\n\\t\"); echo \"$o\" | grep -Eq \"options \\{([^{}]|\\{[^{}]*\\})*forwarders \\{1\\.1\\.1\\.1;9\\.9\\.9\\.9;\\};\" && echo \"$o\" | grep -Eq \"zone .corp\\.lab. \\{([^{}]|\\{[^{}]*\\})*forwarders \\{\\};\"'"
    },
    {
     "node": "cli",
@@ -2274,11 +2303,11 @@
   "id": "dns-querylog-rhel",
   "reto": "dns-querylog-rhel",
   "title": "Rastrear consultas en el secundario con chroot",
-  "briefing": "En `ns2` (Rocky, named en chroot) necesitas ver quién consulta `ldap.corp.lab`. No hay journal de systemd: el log está en `/var/named/data/named.run`. Para no editar ficheros, BIND tiene `rndc querylog` para activar o desactivar el registro de consultas. Después de activarlo, haz una consulta desde `cli` (`dig @10.10.10.11 ldap.corp.lab`) y apunta en `/root/quien.txt` la IP del cliente. Abre la terminal en `ns2`; `cli` es el cliente.",
+  "briefing": "En `ns2` (Rocky, named en chroot) necesitas ver quién consulta `ldap.corp.lab`. No hay journal de systemd: el log está en `/var/named/data/named.run`. Para no editar ficheros, BIND permite activar el registro de consultas en caliente con `rndc`, sin tocar `named.conf`. Después de activarlo, haz una consulta desde `cli` (`dig @10.10.10.11 ldap.corp.lab`) y apunta en `/root/quien.txt` la IP del cliente. Abre la terminal en `ns2`; `cli` es el cliente.",
   "hints": [
-   "Primero activa el registro de consultas con `rndc querylog on`. Después comprueba el estado con `rndc status | grep query`. El log se escribe en `/var/named/data/named.run`.",
+   "Busca en la ayuda de rndc (`rndc -h`) la suborden que activa el registro de consultas y comprueba luego con `rndc status` que figura como activo. El log se escribe en `/var/named/data/named.run`.",
    "Desde `cli`, lanza `dig @10.10.10.11 ldap.corp.lab` para generar una entrada en el log. Luego busca en `ns2` una línea que contenga `10.10.10.100#` seguida de `ldap.corp.lab`.",
-   "Una vez localizada la consulta, escribe la IP del cliente en `/root/quien.txt` (solo la IP, sin espacios): `echo 10.10.10.100 > /root/quien.txt`. Comprueba con `rndc status` que el query logging sigue activo."
+   "Si no lo has hecho ya, activa el registro con `rndc querylog on`. Una vez localizada la consulta, escribe la IP del cliente en `/root/quien.txt` (solo la IP, sin espacios): `echo 10.10.10.100 > /root/quien.txt`. Comprueba con `rndc status` que el query logging sigue activo."
   ],
   "solution_summary": "`rndc querylog on` activa el registro de consultas sin tocar named.conf. En Red Hat con named-chroot, el log por defecto (`channel default_debug`) se escribe en `data/named.run` dentro del chroot, que fuera corresponde a `/var/named/data/named.run`. Tras activar el registro y generar una consulta desde el cliente, la línea del log contiene la IP de origen (10.10.10.100) y el nombre consultado, separados por `#`. El último paso es extraer esa IP y guardarla en `/root/quien.txt`.",
   "difficulty": "Intermedio",
@@ -2386,7 +2415,7 @@
    {
     "node": "ns2",
     "marca": "node:ns2",
-    "script": "comprueba \"el registro de consultas está activado\" bash -c 'rndc status | grep -q \"query logging is ON\"'\ncomprueba \"el log de named recoge la consulta de cli por ldap.corp.lab\" bash -c 'grep -q \"10.10.10.100#.*ldap.corp.lab\" /var/named/data/named.run'\ncomprueba \"/root/quien.txt contiene solo la IP del cliente\" bash -c '[ \"$(cat /root/quien.txt)\" = \"10.10.10.100\" ]'"
+    "script": "comprueba \"el registro de consultas está activado\" bash -c 'rndc status | grep -q \"query logging is ON\"'\ncomprueba \"el log de named recoge la consulta de cli por ldap.corp.lab\" bash -c 'grep -Eq \"client .* 10\\.10\\.10\\.100#[0-9]+ \\(ldap\\.corp\\.lab\\): query: ldap\\.corp\\.lab IN A\" /var/named/data/named.run'\ncomprueba \"/root/quien.txt contiene solo la IP del cliente\" bash -c '[ \"$(cat /root/quien.txt)\" = \"10.10.10.100\" ]'"
    }
   ]
  },
@@ -2397,14 +2426,14 @@
   "briefing": "La zona `corp.lab` está firmada con DNSSEC (`db.corp.lab.signed`). Hay que dar de alta `vpn.corp.lab` con la IP 10.10.10.80. No toques el fichero `.signed`: los cambios se hacen en `db.corp.lab`, se sube el serial y se vuelve a firmar con `dnssec-signzone`; las claves están en `/etc/bind/zonas/claves`. En `cli`, el ancla está en `/etc/corp.lab.anchor` y `delv` valida la cadena. Aquí no hay systemd: `rndc reload corp.lab in interna` recarga la zona firmada. Abre la terminal en `ns1`; `cli` valida con `delv`.",
   "hints": [
    "El registro `vpn` va en el fichero fuente `/etc/bind/zonas/db.corp.lab`, no en el `.signed`. Recuerda subir el serial del SOA antes de firmar.",
-   "Firma con `dnssec-signzone -S -K claves -N keep -o corp.lab -f db.corp.lab.signed db.corp.lab` desde `/etc/bind/zonas`. El parámetro `-N keep` hace que el `.signed` conserve el serial que hayas puesto en el fuente.",
-   "Después de firmar, recarga la zona firmada con `rndc reload corp.lab in interna`. En `cli`, valida con `delv -a /etc/corp.lab.anchor +root=corp.lab @10.10.10.10 vpn.corp.lab`: debe decir «fully validated» y mostrar 10.10.10.80."
+   "Para firmar usa dnssec-signzone desde /etc/bind/zonas indicando el directorio de claves, búsqueda inteligente de claves, el origen corp.lab y conservando el serial del fuente para generar db.corp.lab.signed a partir de db.corp.lab.",
+   "Desde /etc/bind/zonas, tras subir el serial de db.corp.lab: `dnssec-signzone -S -K claves -N keep -o corp.lab -f db.corp.lab.signed db.corp.lab`. Después recarga la zona firmada con `rndc reload corp.lab in interna`. En `cli`, valida con `delv -a /etc/corp.lab.anchor +root=corp.lab @10.10.10.10 vpn.corp.lab`: debe decir «fully validated» y mostrar 10.10.10.80."
   ],
   "solution_summary": "En una zona firmada, el fichero `.signed` es un producto, no se edita a mano. Los cambios se añaden al fichero fuente (`db.corp.lab`), se incrementa el serial para que el cambio se propague y se vuelve a firmar con `dnssec-signzone`. La opción `-N keep` mantiene el serial del fuente en el fichero firmado. Tras recargar la zona en la vista `interna`, el resolver validador (cli con `delv`) ve la nueva firma y acepta el registro.",
   "difficulty": "Avanzado",
   "points": 300,
   "estimated_min": 20,
-  "tipo": "averia",
+  "tipo": "tarea",
   "certs": [
    "LPIC-2"
   ],
@@ -2419,7 +2448,7 @@
    "RRSIG"
   ],
   "category": "LPIC-2 · 202-450",
-  "blind_alert": "INCIDENTE [DNS] · Hay que dar de alta un registro en una zona firmada sin romper la validación.",
+  "blind_alert": "PETICIÓN [DNS] · Dar de alta un registro en una zona firmada sin romper la validación.",
   "redes": [
    "lan"
   ],
@@ -2478,6 +2507,10 @@
     "node": "cli",
     "marca": "node:cli",
     "script": "reint() { local i; for i in 1 2 3 4 5 6 7 8; do \"$@\" && return 0; sleep 1; done; return 1; }\ncomprueba \"delv valida vpn.corp.lab con el ancla y la IP nueva\" reint bash -c 'delv -a /etc/corp.lab.anchor +root=corp.lab @10.10.10.10 vpn.corp.lab 2>&1 | grep -q \"fully validated\" && delv -a /etc/corp.lab.anchor +root=corp.lab @10.10.10.10 vpn.corp.lab 2>&1 | grep -q 10.10.10.80'"
+   },
+   {
+    "node": "ns1",
+    "script": "comprueba \"el alta está en el fichero fuente db.corp.lab (no en el .signed) y su serial ha subido\" bash -c 'named-checkzone -D -q corp.lab /etc/bind/zonas/db.corp.lab | grep -Eq \"^vpn\\.corp\\.lab\\.[[:space:]]+[0-9]+[[:space:]]+IN[[:space:]]+A[[:space:]]+10\\.10\\.10\\.80$\" && [ \"$(dig +time=2 +tries=1 +short @10.10.10.10 corp.lab SOA | cut -d\" \" -f3)\" -ge 2026110304 ]'"
    }
   ]
  },
@@ -2488,8 +2521,8 @@
   "briefing": "Alguien cambió directamente la IP de `portal` en `/etc/bind/zonas/db.corp.lab.signed` a 10.10.10.66. `ns1` contesta sin problema (no valida), pero `dev`, que valida DNSSEC, devuelve SERVFAIL al pedir `portal.corp.lab`. Repara la zona firmada a partir de `db.corp.lab` (que sigue con la IP correcta) y recarga; `dev` debe validar y devolver 10.10.10.50 con el flag `ad`. Las claves están en `/etc/bind/zonas/claves`. Aquí no hay systemd: `rndc reload corp.lab in interna` y `rndc flush` en `dev`. Abre la terminal en `ns1`; `dev` es el validador.",
   "hints": [
    "El fichero `.signed` no se edita: hay que regenerarlo a partir del fuente `db.corp.lab`. Primero sube el serial del SOA en `db.corp.lab`.",
-   "Usa `dnssec-signzone -S -K claves -N keep -o corp.lab -f db.corp.lab.signed db.corp.lab` desde `/etc/bind/zonas` y luego `rndc reload corp.lab in interna`.",
-   "En `dev`, limpia la caché con `rndc flush` y comprueba con `dig @127.0.0.1 portal.corp.lab +dnssec`: debe venir con flag `ad` y la IP 10.10.10.50."
+   "Para regenerar las firmas usa dnssec-signzone desde /etc/bind/zonas con las claves de claves/ (-S -K claves) manteniendo el serial del fuente (-N keep), y luego recarga la zona corp.lab de la vista interna.",
+   "Desde /etc/bind/zonas: `dnssec-signzone -S -K claves -N keep -o corp.lab -f db.corp.lab.signed db.corp.lab` y `rndc reload corp.lab in interna`. En `dev`, limpia la caché con `rndc flush` y comprueba con `dig @127.0.0.1 portal.corp.lab +dnssec`: debe venir con flag `ad` y la IP 10.10.10.50."
   ],
   "solution_summary": "Modificar directamente el fichero firmado rompe las firmas RRSIG: los datos ya no coinciden con la criptografía y el validador devuelve SERVFAIL. La reparación consiste en volver a generar el fichero firmado desde la fuente no modificada (`db.corp.lab`), tras subir el serial. `dnssec-signzone` con `-N keep` produce un `.signed` con las firmas coherentes. Después hay que recargar la zona en `ns1` y vaciar la caché del validador (`dev`) con `rndc flush` para que descarte la respuesta rota cacheada.",
   "difficulty": "Avanzado",
@@ -2573,6 +2606,10 @@
     "node": "dev",
     "marca": "node:dev",
     "script": "reint() { local i; for i in 1 2 3 4 5 6 7 8; do \"$@\" && return 0; sleep 1; done; return 1; }\ncomprueba \"dev valida portal.corp.lab con flag ad y la IP correcta\" reint bash -c 'o=$(dig +time=2 +tries=1 @127.0.0.1 portal.corp.lab +dnssec); echo \"$o\" | grep -qE \"flags: qr rd ra ad\" && echo \"$o\" | grep -qE \"IN[[:space:]]+A[[:space:]]+10.10.10.50\"'"
+   },
+   {
+    "node": "ns1",
+    "script": "reint() { local i; for i in 1 2 3 4 5 6 7 8; do \"$@\" && return 0; sleep 1; done; return 1; }\ncomprueba \"la zona corp.lab se ha vuelto a firmar con un serial nuevo\" reint bash -c '[ \"$(dig +time=2 +tries=1 +short @10.10.10.10 corp.lab SOA | cut -d\" \" -f3)\" -ge 2026110304 ]'"
    }
   ]
  }

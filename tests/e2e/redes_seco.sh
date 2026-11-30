@@ -5,6 +5,7 @@
 # orden y el check_script (bloques por nodo); el corrector debe empezar con algún ✘ y, tras la solución
 # (tests/e2e/soluciones/<id>.sh), acabar todo en ✔. Borra lo que crea al terminar.
 # Uso: tests/e2e/redes_seco.sh [id …] [-v]     (sin ids: todos los del pack; -v muestra la salida del corrector)
+# Con SECO_MANUAL=1 (un solo id) deja el escenario montado para probar trampas a mano, hasta borrar $TMP/mantener.
 # Con PACK=<pack> y PFX=<prefijo>- sirve para otro pack multinodo de redes manuales (dnslab_seco.sh lo usa así).
 set -uo pipefail
 PACK="${PACK:-redes}"; PFX="${PFX:-redseco-}"; export PACK PFX
@@ -107,6 +108,10 @@ for ID in "${IDS[@]}"; do
             || { echo "✘ $ID: el setup de $r falló"; tail -n 10 "$d/setup.log"; ok=0; break; }
     done
     [ $ok = 1 ] || { rc_total=1; continue; }
+    if [ -n "${SECO_MANUAL:-}" ]; then   # para probar a mano (trampas): deja el escenario montado hasta que se borre $TMP/mantener
+        touch "$TMP/mantener"; echo "MONTADO $ID  (correctores: $d/check-NN.sh en el nodo \$(cat $d/check-NN.node); parar: rm $TMP/mantener)"
+        while [ -e "$TMP/mantener" ]; do sleep 2; done; continue
+    fi
     ANTES="$(corrector "$ID")"; a_mal=$(grep -c '^✘' <<<"$ANTES"); a_bien=$(grep -c '^✔' <<<"$ANTES")
     [ -n "$VERBOSE" ] && { echo "--- antes"; echo "$ANTES"; }
     for r in "${ROLES[@]}"; do

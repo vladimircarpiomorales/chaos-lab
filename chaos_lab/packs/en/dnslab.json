@@ -20,6 +20,8 @@
       "el MX de corp.lab es correo.corp.lab con la preferencia pedida": "the MX of corp.lab is correo.corp.lab with the requested preference",
       "el servicio LDAP está publicado con su registro SRV": "the LDAP service is published with its SRV record",
       "ns1 ofrece recursión a la red interna (flag ra)": "ns1 offers recursion to the internal network (ra flag)",
+      "ns1 no entrega la zona entera (AXFR rechazado)": "ns1 does not hand out the whole zone (AXFR refused)",
+      "ldap, el TXT de SPF y las direcciones IPv6 de ns1, ns2 y cli están publicados": "ldap, the SPF TXT and the IPv6 addresses of ns1, ns2 and cli are published",
       "cli resuelve con ns1 y el dominio de búsqueda (getent hosts portal)": "cli resolves through ns1 and the search domain (getent hosts portal)"
     },
     "nodes": {
