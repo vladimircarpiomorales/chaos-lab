@@ -12,9 +12,9 @@ Designed for real troubleshooting practice (LPIC-1/2, CCNA, AZ-104, SRE on-call)
 
 ## What's included
 
-- **125 scenarios** in two types:
+- **131 scenarios** in two types:
   - **Incidents** (34): arrive broken and you fix them. Proxies and 502s, firewalls, DNS (12 from the dns-lab pack), routing, VPN and MTU, TLS, permissions and ACLs, sudo, cron, and Blue Team (SSH brute force, port scanning, DNS exfiltration).
-  - **Tasks** (91): configure from scratch and a checker verifies each step. They come in *packs* by certification: Linux Essentials, LPIC-1 (101 and 102), and LPIC-2 (201 and 202: networking, VLAN, DNS with TSIG and DNSSEC, DHCP, web with HTTPS, Squid, Samba, email, SSH/VPN and tunnels, LDAP).
+  - **Tasks** (97): configure from scratch and a checker verifies each step. They come in *packs* by certification: Linux Essentials, LPIC-1 (101 and 102), and LPIC-2 (201 and 202: networking, VLAN, DNS with TSIG and DNSSEC, DHCP, web with HTTPS, Squid, Samba, email, SSH/VPN and tunnels, LDAP, booting from USB, CD, and PXE).
 - **Real terminal in every node** (xterm.js over WebSocket): `vim`, `nano`, `Tab`, `Ctrl+C`… Each node ships with nano, vim, less, curl, ss, dig, and ps, and the UI tells you which tools it has.
 - **Topology diagram** (Cytoscape.js) with each network as a box, its machines inside, and the request path; after “Verify” it turns green where it works and red where it doesn't. Click a node to open its terminal.
 - **Interface in Spanish and English** (ES | EN selector in the header; no reload, choice is remembered). Scenarios can include their English translation (`i18n.en`).
@@ -55,6 +55,7 @@ Pick a scenario, click **▶ Deploy**, investigate in the terminals, and click *
 | LPIC-2 · 201-450 | 3 | 3-5 nodes in manual networks without IPAM | routes and return routes hop by hop, service on another interface, VLAN 802.1Q with trunk and router-on-a-stick |
 | LPIC-2 · 202-450 (services) | 12 | 2-4 nodes in manual networks | NAT with nftables, dnsmasq, ISC dhcpd with relay and reservations, BIND primary/secondary, TSIG and DNSSEC, Apache with virtual hosts and nginx as a reverse proxy, HTTPS with your own CA, Squid with ACLs, Samba and vsftpd, Postfix and Dovecot with Sieve, SSH with ProxyJump, -L/-R tunnels, fail2ban and OpenVPN |
 | LPIC-2 · DNS: dns-lab (202-450, +1 from 102-500) | 21 (9 tasks and 12 incidents) | 5 nodes in 2 networks: Debian primary, Rocky Linux secondary with firewalld and chroot, delegated subdomain, and two clients | forward and reverse zones for IPv4/IPv6, serial and NOTIFY, secondary with TSIG, delegation and glue, views (split-horizon), DNSSEC (sign, re-sign, broken signature), forwarders, querylog, /etc/hosts vs DNS |
+| LPIC-2 · Boot (201-450, 202.3) | 6 | 1 node with QEMU: really boots a virtual PC (BIOS and UEFI) | USB stick with SYSLINUX and a menu, CD with ISOLINUX, hybrid BIOS/UEFI ISO, PXELINUX with per-MAC config, your own PXE server with dnsmasq (BIOS and UEFI with shim and GRUB) |
 | LPIC-2 · LDAP (202-450) | 10 | 2 nodes: server and client | ldapsearch/ldapadd/ldapmodify, indexes in cn=config, slapcat, ACLs, StartTLS and ldaps, PAM on the client with SSSD |
 | Networking and routing | 1 | 5 nodes: 3 routers in a triangle | OSPF with FRR (not in LPIC syllabus) |
 
@@ -95,7 +96,7 @@ Optional, in a `.env` file at the repo root (not committed to git):
 | `CHAOS_PANEL_URL` | (empty) | If set, a “← Panel” button appears that returns to that URL (e.g. your dashboard) |
 | `CHAOS_EXPORT_DIR` | `./exports` | Where post-mortems are saved (e.g. a folder in your Obsidian vault) |
 
-The `chaos-debian`, `chaos-rocky`, `chaos-nginx`, `chaos-redis`, `chaos-lpic-debian`, `chaos-lpic-fedora`, `chaos-ldap-srv`, `chaos-ldap-cli`, `chaos-redes`, `chaos-dnslab-deb`, and `chaos-dnslab-rocky` images are built with `images/construir.sh` (run by `arrancar.sh` only if missing; the first time takes a few minutes). If they don't exist, the official images are used, which work but without the bundled tools.
+The `chaos-debian`, `chaos-rocky`, `chaos-nginx`, `chaos-redis`, `chaos-lpic-debian`, `chaos-lpic-fedora`, `chaos-ldap-srv`, `chaos-ldap-cli`, `chaos-redes`, `chaos-dnslab-deb`, `chaos-dnslab-rocky`, and `chaos-arranque` images are built with `images/construir.sh` (run by `arrancar.sh` only if missing; the first time takes a few minutes). If they don't exist, the official images are used, which work but without the bundled tools.
 
 ## Security
 

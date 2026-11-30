@@ -26,5 +26,147 @@
       }
     },
     "links": []
+  },
+  "arranque-syslinux-menu": {
+    "title": "A SYSLINUX menu with two boot entries",
+    "briefing": "Build `/lab/menu.img`, a virtual pendrive just like the one in challenge 1 but with a **SYSLINUX** menu with two entries: the default entry (`normal`) boots with `console=ttyS0 quiet reto=2`; the rescue entry (`rescate`) boots with `console=ttyS0 quiet single`. The menu must show a title containing `LPIC-2` and, if nobody touches anything, boot the default entry after 5 seconds. The configuration lives in `/syslinux/syslinux.cfg`; `menu.c32` and its library `libutil.c32` must be copied to the same folder on the FAT. The kernel and initramfs go in the partition root. Your terminal opens in `/lab` and you are root. This container **cannot mount** images: use the mtools to write inside the FAT. To test your image power on a virtual PC with `arrancar menu.img` (quit by hand with Ctrl-a then x).",
+    "blind_alert": "REQUEST [BOOT] · Prepare a pendrive image with a two-entry SYSLINUX menu.",
+    "hints": [
+      "You can start from the challenge 1 image if you have it (`cp usb.img menu.img`) or create it again with `truncate`, `sfdisk`, `mkfs.vfat`, `syslinux`, and `dd`. Then you only have to overwrite files inside the FAT with `mcopy -o`.",
+      "The `menu.c32` module enables the text menu: declare it with `UI menu.c32` and copy it to `/syslinux/` together with `libutil.c32`. `MENU TITLE` sets the title, `MENU LABEL` the text of each entry, and `TIMEOUT` is in **tenths of a second** (50 = 5 s).",
+      "`cp usb.img menu.img` if it exists; if not, create it just like in challenge 1 (label `LPICMENU`). Then: `mcopy -o -i menu.img@@1M menu.cfg ::/syslinux/syslinux.cfg` and `mcopy -o -i menu.img@@1M /usr/lib/syslinux/modules/bios/menu.c32 /usr/lib/syslinux/modules/bios/libutil.c32 ::/syslinux/`. The `syslinux.cfg` has `SERIAL 0 115200`, `UI menu.c32`, `MENU TITLE LPIC-2 arranque`, `DEFAULT normal`, `TIMEOUT 50`, `LABEL normal` with `MENU LABEL Linux normal`, `LINUX /vmlinuz`, `INITRD /initrd.gz`, `APPEND console=ttyS0 quiet reto=2`, and `LABEL rescate` with `MENU LABEL Modo rescate`, `LINUX /vmlinuz`, `INITRD /initrd.gz`, `APPEND console=ttyS0 quiet single`."
+    ],
+    "solution_summary": "The menu is enabled with `UI menu.c32`, a COM32 module that must be copied along with `libutil.c32` to `/syslinux`. `MENU TITLE` and `MENU LABEL` customize the texts; `DEFAULT` selects the entry that boots on its own and `TIMEOUT` is measured in tenths (50 = 5 s). The rescue entry adds `single` to its `APPEND`. The trap: forgetting to copy `menu.c32` or `libutil.c32` (SYSLINUX can't find them in the image) or setting `TIMEOUT 5` thinking it is seconds.",
+    "checks": {
+      "Existe /lab/menu.img": "/lab/menu.img exists",
+      "El menú usa UI menu.c32": "The menu uses UI menu.c32",
+      "La espera es de 5 segundos": "The timeout is 5 seconds",
+      "Al menos dos entradas en el menú": "At least two entries in the menu",
+      "Hay una entrada de rescate con single": "There is a rescue entry with single",
+      "El menú enseña el título LPIC-2": "The menu shows the LPIC-2 title",
+      "La entrada por defecto arranca con reto=2": "The default entry boots with reto=2"
+    },
+    "nodes": {
+      "arranque": {
+        "runs": "Lab PC · QEMU, SYSLINUX, xorriso, dnsmasq",
+        "look": [
+          "the /lab directory and the material it ships with",
+          "the manuals of the boot tools (man)"
+        ]
+      }
+    },
+    "links": []
+  },
+  "arranque-isolinux-cd": {
+    "title": "A CD that boots with ISOLINUX",
+    "briefing": "Build `/lab/cd.iso`, a CD image that boots the lab kernel with **ISOLINUX** and passes it the parameters `console=ttyS0 reto=3`. A CD boots using the **El Torito** standard: prepare a folder with `isolinux/isolinux.bin`, `isolinux/ldlinux.c32`, `isolinux/isolinux.cfg`, and the kernel files in `boot/`, and turn it into an ISO with `xorriso -as mkisofs`. This container does not mount images and does not use mtools for CDs: you work with regular files. To test the image power on a virtual PC with `arrancar cd.iso cd` (quit by hand with Ctrl-a then x).",
+    "blind_alert": "REQUEST [BOOT] · Prepare a CD image that boots with ISOLINUX.",
+    "hints": [
+      "ISOLINUX has no installer: prepare a file tree and make the ISO with `xorriso -as mkisofs`. The El Torito boot image is `isolinux.bin`; its path inside the ISO is passed with `-b` and the catalog is created with `-c`.",
+      "Copy `isolinux.bin` from `/usr/lib/ISOLINUX/` and `ldlinux.c32` from `/usr/lib/syslinux/modules/bios/` to `iso/isolinux/`. Write `iso/isolinux/isolinux.cfg` with the same SYSLINUX syntax but using `KERNEL` and `INITRD` for the files in `/boot/`.",
+      "Commands: `mkdir -p iso/isolinux iso/boot`; `cp /usr/lib/ISOLINUX/isolinux.bin /usr/lib/syslinux/modules/bios/ldlinux.c32 iso/isolinux/`; `cp material/vmlinuz material/initrd.gz iso/boot/`. In `iso/isolinux/isolinux.cfg`: `SERIAL 0 115200`, `DEFAULT lpic2`, `TIMEOUT 20`, `LABEL lpic2`, `KERNEL /boot/vmlinuz`, `INITRD /boot/initrd.gz`, `APPEND console=ttyS0 quiet reto=3`. And the ISO: `xorriso -as mkisofs -quiet -o cd.iso -V LPIC2 -c isolinux/boot.cat -b isolinux/isolinux.bin -no-emul-boot -boot-load-size 4 -boot-info-table iso/`."
+    ],
+    "solution_summary": "The ISO boots via El Torito: `xorriso` writes a catalog (`boot.cat`) that points to `isolinux.bin`; `-b` is the path inside the ISO, `-c` where to create the catalog, `-no-emul-boot` avoids floppy emulation, `-boot-load-size 4` loads the first sectors, and `-boot-info-table` patches the image with its LBA. In `isolinux.cfg` you must use `KERNEL` instead of `LINUX` and copy `ldlinux.c32` next to `isolinux.bin`. The trap: forgetting `ldlinux.c32` or confusing `KERNEL` with `LINUX`.",
+    "checks": {
+      "Existe /lab/cd.iso": "/lab/cd.iso exists",
+      "Lo arranca ISOLINUX como CD (El Torito)": "ISOLINUX boots it as a CD (El Torito)",
+      "El núcleo recibe el parámetro reto=3": "The kernel gets the parameter reto=3"
+    },
+    "nodes": {
+      "arranque": {
+        "runs": "Lab PC · QEMU, SYSLINUX, xorriso, dnsmasq",
+        "look": [
+          "the /lab directory and the material it ships with",
+          "the manuals of the boot tools (man)"
+        ]
+      }
+    },
+    "links": []
+  },
+  "arranque-iso-hibrida": {
+    "title": "A hybrid ISO: CD and USB, BIOS and UEFI",
+    "briefing": "Build `/lab/hibrida.iso`, a **hybrid ISO** that boots the kernel with `reto=4` in all four ways: as a BIOS CD (`arrancar hibrida.iso cd`), as a BIOS USB (`arrancar hibrida.iso usb`), as a UEFI CD (`arrancar hibrida.iso uefi-cd`), and as a UEFI USB (`arrancar hibrida.iso uefi-usb`). For BIOS use the ISOLINUX part from challenge 3 and write `isohdpfx.bin` as the hybrid MBR. For UEFI prepare a partitionless FAT image (`efiboot.img`) with **systemd-boot** (`EFI/BOOT/BOOTX64.EFI`) and its configuration, embed it as a second El Torito image, and mark it as an EFI partition for USB. The container does not mount images; to write to `efiboot.img` use mtools without `@@1M` (partitionless FAT). Test all four modes with the commands shown (quit by hand with Ctrl-a then x).",
+    "blind_alert": "REQUEST [BOOT] · Prepare a hybrid ISO that boots from CD and USB, with BIOS and with UEFI.",
+    "hints": [
+      "Reuse the ISOLINUX tree in a folder `h` with its `isolinux.cfg` pointing to `/boot/vmlinuz` and `APPEND console=ttyS0 quiet reto=4`. For USB BIOS, `xorriso` must write the hybrid MBR with `-isohybrid-mbr /usr/lib/ISOLINUX/isohdpfx.bin`.",
+      "Create `efiboot.img` with `truncate -s 20M efiboot.img; mkfs.vfat -n EFIBOOT efiboot.img` (partitionless). Inside, create `EFI/BOOT/` and copy `systemd-bootx64.efi` renamed to `BOOTX64.EFI`; configure `loader/loader.conf` and `loader/entries/lpic2.conf`. Copy `efiboot.img` to `h/boot/`. Then add the second El Torito entry with `-eltorito-alt-boot -e boot/efiboot.img -no-emul-boot` and mark it as an EFI partition with `-isohybrid-gpt-basdat`.",
+      "Commands: create the ISOLINUX tree and config; create `efiboot.img` and write to it with `mmd -i efiboot.img ::/EFI ::/EFI/BOOT ::/loader ::/loader/entries`; `mcopy -i efiboot.img /usr/lib/systemd/boot/efi/systemd-bootx64.efi ::/EFI/BOOT/BOOTX64.EFI`; `loader/loader.conf` with `default lpic2.conf` and `timeout 2`; `loader/entries/lpic2.conf` with `title LPIC-2 UEFI`, `linux /vmlinuz`, `initrd /initrd.gz`, `options console=ttyS0 quiet reto=4`; copy `material/vmlinuz` and `material/initrd.gz` to the root of `efiboot.img`; `cp efiboot.img h/boot/`; and `xorriso -as mkisofs -quiet -o hibrida.iso -V LPIC2 -isohybrid-mbr /usr/lib/ISOLINUX/isohdpfx.bin -c isolinux/boot.cat -b isolinux/isolinux.bin -no-emul-boot -boot-load-size 4 -boot-info-table -eltorito-alt-boot -e boot/efiboot.img -no-emul-boot -isohybrid-gpt-basdat h/`."
+    ],
+    "solution_summary": "The hybrid ISO combines two technologies: for BIOS it uses `isolinux.bin` (El Torito) and `isohdpfx.bin` as the hybrid MBR, so when written to a USB drive the BIOS boots it as a disk. For UEFI it includes a FAT image `efiboot.img` with systemd-boot; the `-eltorito-alt-boot -e` option adds it as a second El Torito image and `-isohybrid-gpt-basdat` marks it as an EFI GPT partition when used as USB. Inside `efiboot.img`, `loader/loader.conf` selects the entry and `loader/entries/lpic2.conf` boots the kernel with `reto=4`. The traps: forgetting `-isohybrid-mbr` (it won't boot from BIOS USB), forgetting the second El Torito image or the GPT mark for UEFI, or confusing the mtools offset (`@@1M` is not used because `efiboot.img` has no partitions).",
+    "checks": {
+      "Existe /lab/hibrida.iso": "/lab/hibrida.iso exists",
+      "Arranca como CD con BIOS": "Boots as a BIOS CD",
+      "Arranca como USB con BIOS": "Boots as a BIOS USB",
+      "Arranca como CD con UEFI": "Boots as a UEFI CD",
+      "Arranca como USB con UEFI": "Boots as a UEFI USB"
+    },
+    "nodes": {
+      "arranque": {
+        "runs": "Lab PC · QEMU, SYSLINUX, xorriso, dnsmasq",
+        "look": [
+          "the /lab directory and the material it ships with",
+          "the manuals of the boot tools (man)"
+        ]
+      }
+    },
+    "links": []
+  },
+  "arranque-pxelinux-mac": {
+    "title": "Network boot with PXELINUX and a per-MAC file",
+    "briefing": "Prepare the `/lab/tftp/` folder so a virtual PC boots over the network with **PXELINUX**. The DHCP+TFTP service is provided by QEMU in `red` mode: `arrancar /lab/tftp red` uses the folder as the TFTP root and expects `pxelinux.0`. There are two possible clients: the MAC **52:54:00:12:34:56** (the one `arrancar` uses by default) must boot with its own configuration file and receive the `reto=5` parameter; any other MAC (for example `MAC=52:54:00:99:99:99 arrancar /lab/tftp red`) must boot with the default configuration and **without** `reto=5`. In all cases the kernel must receive `console=ttyS0`. You need `pxelinux.0`, `ldlinux.c32`, the `vmlinuz` kernel, the `initrd.gz`, and a `pxelinux.cfg/` folder with the per-MAC file (lowercase, with hyphens and the `01-` prefix) and another `default`. The `KERNEL` and `INITRD` paths are relative to the TFTP root. You are root, your terminal opens in `/lab`, and the material is in `/lab/material`.",
+    "blind_alert": "REQUEST [BOOT] · Prepare a TFTP folder so two PCs boot over the network with PXELINUX according to their MAC.",
+    "hints": [
+      "Think in layers: first copy to `/lab/tftp` the files PXELINUX needs (`pxelinux.0`, `ldlinux.c32`) and the two kernel files; then create `pxelinux.cfg/` and write two almost identical configurations with `SERIAL`, `DEFAULT`, a `LABEL`, and `APPEND`. Before booting, check that the paths end up at the TFTP root.",
+      "The paths in the image are `/usr/lib/PXELINUX/pxelinux.0` and `/usr/lib/syslinux/modules/bios/ldlinux.c32`. The per-MAC filename is `01-` + MAC in lowercase with hyphens: `01-52-54-00-12-34-56`. For the other MAC, `arrancar` reads the `MAC` environment variable; test it with `MAC=52:54:00:99:99:99 arrancar /lab/tftp red`.",
+      "Commands: `mkdir -p tftp/pxelinux.cfg`; `cp /usr/lib/PXELINUX/pxelinux.0 /usr/lib/syslinux/modules/bios/ldlinux.c32 material/vmlinuz material/initrd.gz tftp/`. Write in `tftp/pxelinux.cfg/01-52-54-00-12-34-56` an `APPEND console=ttyS0 quiet reto=5`, and in `tftp/pxelinux.cfg/default` an `APPEND console=ttyS0 quiet origen=default` (without reto). Both with `SERIAL 0 115200`, `DEFAULT d`, `LABEL d`, `KERNEL vmlinuz` and `INITRD initrd.gz`."
+    ],
+    "solution_summary": "PXELINUX boots when the PXE client downloads `pxelinux.0`; it looks for its configuration in `pxelinux.cfg/`, trying first the UUID, then `01-` + MAC (lowercase and hyphens), and then the IP in hexadecimal before falling back to `default`. At boot, `SERIAL` redirects the console to the serial port; `KERNEL` and `INITRD` have paths relative to the TFTP root. Leaving `default` without `reto=5` means any unknown MAC boots the same kernel but without that parameter. The trap is the search order and the exact per-MAC filename (`01-` prefix, not just `01`).",
+    "checks": {
+      "Existe /lab/tftp/pxelinux.0": "/lab/tftp/pxelinux.0 exists",
+      "Existe /lab/tftp/pxelinux.cfg/default": "/lab/tftp/pxelinux.cfg/default exists",
+      "La MAC principal arranca con PXELINUX": "The main MAC boots with PXELINUX",
+      "La MAC principal recibe reto=5": "The main MAC receives reto=5",
+      "Otra MAC arranca con default (sin reto=5)": "Another MAC boots with default (without reto=5)"
+    },
+    "nodes": {
+      "arranque": {
+        "runs": "Lab PC · QEMU, SYSLINUX, xorriso, dnsmasq",
+        "look": [
+          "the /lab directory and the material it ships with",
+          "the manuals of the boot tools (man)"
+        ]
+      }
+    },
+    "links": []
+  },
+  "arranque-pxe-dnsmasq": {
+    "title": "A custom PXE server with dnsmasq for BIOS and UEFI",
+    "briefing": "Set up your own DHCP+TFTP server with **dnsmasq** to network-boot two virtual PCs: one **BIOS** and one **UEFI**. The isolated lab network is brought up with `red-lab` (bridge `labbr0` 10.202.0.1/24 + `tap0`); if you don't run it, the checker will let you know and the PCs won't boot. The TFTP root folder `/lab/tftp` already comes ready for BIOS with PXELINUX (it includes `pxelinux.0`, `ldlinux.c32`, `vmlinuz`, `initrd.gz`, and `pxelinux.cfg/`), so focus on the server and the UEFI boot. You must: place the signed `shim.efi` and `grubx64.efi` in `/lab/tftp/uefi/` (they are in `/opt/efi/`); handle the shim 16 request, which looks for `grubx64.efi` at the **root** of the TFTP; create `/lab/tftp/grub/grub.cfg` with `set timeout=2` and an entry that loads `(tftp)/vmlinuz` with `console=ttyS0 quiet reto=6` and `(tftp)/initrd.gz`; and write `/etc/dnsmasq.d/pxe.conf` with DHCP on `labbr0`, TFTP enabled in `/lab/tftp`, boot filename `pxelinux.0` for BIOS and `uefi/shim.efi` for UEFI x86-64 clients (option 93). No DNS (`port=0`), with `log-dhcp`. Start dnsmasq with `dnsmasq --test` and `dnsmasq`; test with `arrancar - tap` and `arrancar - uefi-tap`. In another terminal, `tail -f /var/log/dnsmasq.log`.",
+    "blind_alert": "REQUEST [BOOT] · Set up a PXE server with dnsmasq that boots a BIOS PC and a UEFI PC over the lab network.",
+    "hints": [
+      "First bring up the network with `red-lab` and check with `ip -br addr show labbr0` and `ip -br link show tap0`. Then prepare the UEFI files: create `tftp/uefi/` and copy `shim.efi` and `grubx64.efi` from `/opt/efi/` (remember that shim 16 requests `grubx64.efi` at the root). Create `tftp/grub/grub.cfg` and configure dnsmasq at the end.",
+      "In `/etc/dnsmasq.d/pxe.conf` you need directives like `interface=labbr0`, `bind-interfaces`, a `dhcp-range` for 10.202.0.0/24, `enable-tftp`, `tftp-root=/lab/tftp`, `dhcp-boot=pxelinux.0`, and option 93 (`dhcp-match=set:efi64,option:client-arch,7` and 9) to send `uefi/shim.efi` only to UEFI. To restart dnsmasq: `kill $(pidof dnsmasq) 2>/dev/null; dnsmasq`.",
+      "Almost the whole pxe.conf file: `port=0`, `interface=labbr0`, `bind-interfaces`, `dhcp-range=10.202.0.100,10.202.0.150,255.255.255.0,1h`, `enable-tftp`, `tftp-root=/lab/tftp`, `dhcp-boot=pxelinux.0`, `dhcp-match=set:efi64,option:client-arch,7`, `dhcp-match=set:efi64,option:client-arch,9`, `dhcp-boot=tag:efi64,uefi/shim.efi`, `log-dhcp`, `log-facility=/var/log/dnsmasq.log`. In `tftp/grub/grub.cfg` use `set timeout=2`, a `menuentry` with `linux (tftp)/vmlinuz ...` and `initrd (tftp)/initrd.gz`. Don't forget to copy `grubx64.efi` to the root of tftp."
+    ],
+    "solution_summary": "dnsmasq acts as DHCP and TFTP: it advertises `pxelinux.0` to BIOS clients and `uefi/shim.efi` to UEFI x86-64 clients via DHCP options 93 (7/9). The signed shim boots, requests `grubx64.efi` at the TFTP root (which is why you must copy it there in addition to `uefi/`), and GRUB reads `grub/grub.cfg`; without `set timeout=2` it would hang waiting. The trap is the name/location of the UEFI files: shim 16 does not respect the `uefi/` folder for `grubx64.efi`.",
+    "checks": {
+      "dnsmasq está en marcha": "dnsmasq is running",
+      "La red del laboratorio está levantada (tap0)": "The lab network is up (tap0)",
+      "El cliente BIOS recibe pxelinux.0 por DHCP": "The BIOS client receives pxelinux.0 via DHCP",
+      "El cliente BIOS arranca el núcleo por PXELINUX": "The BIOS client boots the kernel via PXELINUX",
+      "El cliente UEFI recibe shim.efi por DHCP": "The UEFI client receives shim.efi via DHCP",
+      "shim cargó GRUB": "shim loaded GRUB",
+      "El cliente UEFI arranca el núcleo con reto=6": "The UEFI client boots the kernel with reto=6"
+    },
+    "nodes": {
+      "arranque": {
+        "runs": "Lab PC · QEMU, SYSLINUX, xorriso, dnsmasq",
+        "look": [
+          "the /lab directory and the material it ships with",
+          "the manuals of the boot tools (man)"
+        ]
+      }
+    },
+    "links": []
   }
 }

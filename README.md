@@ -12,9 +12,9 @@ Pensado para practicar troubleshooting de verdad (LPIC-1/2, CCNA, AZ-104, guardi
 
 ## Qué tiene
 
-- **125 escenarios** de dos tipos:
+- **131 escenarios** de dos tipos:
   - **Averías** (34): llega roto y lo arreglas. Proxies y 502, cortafuegos, DNS (12 del pack dns-lab), routing, VPN y MTU, TLS, permisos y ACL, sudo, cron, y Blue Team (fuerza bruta SSH, escaneo de puertos, exfiltración por DNS).
-  - **Tareas** (91): configúralo desde cero y un corrector comprueba cada paso. Vienen en *packs* por certificación: Linux Essentials, LPIC-1 (101 y 102) y LPIC-2 (201 y 202: redes, VLAN, DNS con TSIG y DNSSEC, DHCP, web con HTTPS, Squid, Samba, correo, SSH/VPN y túneles, LDAP).
+  - **Tareas** (97): configúralo desde cero y un corrector comprueba cada paso. Vienen en *packs* por certificación: Linux Essentials, LPIC-1 (101 y 102) y LPIC-2 (201 y 202: redes, VLAN, DNS con TSIG y DNSSEC, DHCP, web con HTTPS, Squid, Samba, correo, SSH/VPN y túneles, LDAP, arranque por USB, CD y PXE).
 - **Terminal real en cada nodo** (xterm.js por WebSocket): `vim`, `nano`, `Tab`, `Ctrl+C`… Cada nodo trae de serie nano, vim, less, curl, ss, dig y ps, y la interfaz te dice qué herramientas tiene.
 - **Esquema de la topología** (Cytoscape.js) con cada red como una caja, sus máquinas dentro y el recorrido de la petición; tras «Verificar» se pone verde donde ya funciona y rojo donde no. Clic en un nodo abre su terminal.
 - **Interfaz en español e inglés** (selector ES | EN en la cabecera; sin recargar, se recuerda la elección). Los escenarios pueden traer su traducción inglesa (`i18n.en`).
@@ -56,6 +56,7 @@ Elige un escenario, pulsa **▶ Desplegar**, investiga en las terminales y pulsa
 | LPIC-2 · 201-450 | 3 | 3-5 nodos en redes manuales sin IPAM | rutas y rutas de vuelta salto a salto, servicio por otra interfaz, VLAN 802.1Q con trunk y router-on-a-stick |
 | LPIC-2 · 202-450 (servicios) | 12 | 2-4 nodos en redes manuales | NAT con nftables, dnsmasq, ISC dhcpd con relay y reservas, BIND primario/secundario, TSIG y DNSSEC, Apache con virtual hosts y nginx como proxy inverso, HTTPS con CA propia, Squid con ACL, Samba y vsftpd, Postfix y Dovecot con Sieve, SSH con ProxyJump, túneles -L/-R, fail2ban y OpenVPN |
 | LPIC-2 · DNS: dns-lab (202-450, +1 de 102-500) | 21 (9 tareas y 12 averías) | 5 nodos en 2 redes: primario Debian, secundario Rocky Linux con firewalld y chroot, subdominio delegado y dos clientes | zonas directas e inversas IPv4/IPv6, serial y NOTIFY, secundario con TSIG, delegación y glue, vistas (split-horizon), DNSSEC (firmar, refirmar, firma rota), forwarders, querylog, /etc/hosts frente a DNS |
+| LPIC-2 · Arranque (201-450, 202.3) | 6 | 1 nodo con QEMU: arranca de verdad un PC virtual (BIOS y UEFI) | pendrive con SYSLINUX y menú, CD con ISOLINUX, ISO híbrida BIOS/UEFI, PXELINUX con configuración por MAC, servidor PXE propio con dnsmasq (BIOS y UEFI con shim y GRUB) |
 | LPIC-2 · LDAP (202-450) | 10 | 2 nodos: servidor y cliente | ldapsearch/ldapadd/ldapmodify, índices en cn=config, slapcat, ACL, StartTLS y ldaps, PAM en el cliente con SSSD |
 | Redes y routing | 1 | 5 nodos: 3 routers en triángulo | OSPF con FRR (no es temario LPIC) |
 
@@ -96,7 +97,7 @@ Opcional, en un fichero `.env` en la raíz del repo (no se sube a git):
 | `CHAOS_PANEL_URL` | (vacío) | Si lo pones, sale un botón «← Panel» que vuelve a esa dirección (p. ej. tu dashboard) |
 | `CHAOS_EXPORT_DIR` | `./exports` | Dónde se guardan los post-mortem (p. ej. una carpeta de tu bóveda de Obsidian) |
 
-Las imágenes `chaos-debian`, `chaos-rocky`, `chaos-nginx`, `chaos-redis`, `chaos-lpic-debian`, `chaos-lpic-fedora`, `chaos-ldap-srv`, `chaos-ldap-cli`, `chaos-redes`, `chaos-dnslab-deb` y `chaos-dnslab-rocky` se construyen con `images/construir.sh` (lo hace `arrancar.sh` solo si faltan; la primera vez tarda unos minutos). Si no existen, se usan las imágenes oficiales, que funcionan pero sin las herramientas de serie.
+Las imágenes `chaos-debian`, `chaos-rocky`, `chaos-nginx`, `chaos-redis`, `chaos-lpic-debian`, `chaos-lpic-fedora`, `chaos-ldap-srv`, `chaos-ldap-cli`, `chaos-redes`, `chaos-dnslab-deb`, `chaos-dnslab-rocky` y `chaos-arranque` se construyen con `images/construir.sh` (lo hace `arrancar.sh` solo si faltan; la primera vez tarda unos minutos). Si no existen, se usan las imágenes oficiales, que funcionan pero sin las herramientas de serie.
 
 ## Seguridad
 
