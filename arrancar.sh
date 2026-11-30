@@ -26,6 +26,18 @@ if ! command -v "$RT" >/dev/null 2>&1 && [ "${1:-}" != "--estado" ] && [ "${1:-}
 fi
 PUERTO="${CHAOS_PORT:-7820}"
 HOST="${CHAOS_HOST:-127.0.0.1}"
+# IP con la que esta máquina sale a la red (la de la ruta por defecto), como la verías con «ip addr»
+ip_red() {
+    local ip
+    ip="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "src") { print $(i + 1); exit }}')"
+    [ -n "$ip" ] || ip="$(hostname -I 2>/dev/null | awk '{print $1}')"
+    echo "$ip"
+}
+# CHAOS_HOST=auto (lo pone --red): se detecta en cada arranque, así sigue valiendo aunque el DHCP cambie la IP
+if [ "$HOST" = "auto" ]; then
+    HOST="$(ip_red)"
+    [ -n "$HOST" ] || { echo "⚠ CHAOS_HOST=auto pero no encuentro la IP de la red: escucho solo en 127.0.0.1" >&2; HOST=127.0.0.1; }
+fi
 # Escuchando en todas las interfaces, la comprobación y el navegador van por 127.0.0.1 (0.0.0.0 no es navegable ni Host aceptado)
 URL_HOST="$HOST"; case "$HOST" in 0.0.0.0|::|"[::]") URL_HOST=127.0.0.1 ;; esac
 URL="http://${URL_HOST}:${PUERTO}/"
@@ -67,9 +79,7 @@ elif [ "$ACCION" = "--reiniciar" ] || [ "$ACCION" = "-r" ]; then
     sleep 0.4
 elif [ "$ACCION" = "--red" ] || [ "$ACCION" = "--local" ]; then
     if [ "$ACCION" = "--red" ]; then
-        # La IP con la que esta máquina sale a la red (la de la ruta por defecto), como la verías con «ip addr»
-        NUEVO="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "src") { print $(i + 1); exit }}')"
-        [ -n "$NUEVO" ] || NUEVO="$(hostname -I 2>/dev/null | awk '{print $1}')"
+        NUEVO="$(ip_red)"
         [ -n "$NUEVO" ] || { echo "❌ No encuentro la IP de esta máquina. Ponla a mano: CHAOS_HOST=<IP> en ${RAIZ}/.env"; exit 1; }
     else
         NUEVO=127.0.0.1
@@ -78,12 +88,13 @@ elif [ "$ACCION" = "--red" ] || [ "$ACCION" = "--local" ]; then
     sleep 0.4
     touch "${RAIZ}/.env"
     sed -i '/^CHAOS_HOST=/d' "${RAIZ}/.env"
-    [ "$ACCION" = "--red" ] && echo "CHAOS_HOST=${NUEVO}" >> "${RAIZ}/.env"
+    [ "$ACCION" = "--red" ] && echo "CHAOS_HOST=auto" >> "${RAIZ}/.env"   # auto: se vuelve a detectar en cada arranque
     HOST="$NUEVO"; URL_HOST="$HOST"; URL="http://${URL_HOST}:${PUERTO}/"
     ABRIR=0
     if [ "$ACCION" = "--red" ]; then
         echo "🌐 Chaos Lab escuchará en ${HOST}: ábrelo desde otro equipo en ${URL}"
         echo "   ⚠ Sin contraseña: quien llegue a esa IP tiene una shell root en los contenedores. Solo en redes que controles."
+        echo "   Si la IP cambia (DHCP), basta con ./arrancar.sh --reiniciar: se detecta en cada arranque."
         echo "   Para volver a solo local: ./arrancar.sh --local"
     fi
 fi

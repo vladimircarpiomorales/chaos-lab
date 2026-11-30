@@ -94,6 +94,42 @@ cd chaos-lab
 
 Elige un escenario, pulsa **▶ Desplegar**, investiga en las terminales y pulsa **Verificar** cuando creas que está arreglado.
 
+### Entrar desde otro equipo (máquina sin navegador)
+
+Por defecto Chaos Lab solo escucha **dentro de la máquina** (`127.0.0.1`). Para usarlo desde otro equipo, por ejemplo una VM de laboratorio sin escritorio y tu portátil:
+
+```bash
+./arrancar.sh --red        # detecta la IP, la deja en automático y reinicia
+```
+
+Te dice la dirección que debes abrir en el otro equipo, por ejemplo `http://192.168.122.29:7820/`. Para volver a solo local: `./arrancar.sh --local`.
+
+**Dónde está el ajuste.** En el fichero `~/chaos-lab/.env`, en la línea `CHAOS_HOST`:
+
+| Valor | Qué hace |
+|---|---|
+| (sin la línea) o `CHAOS_HOST=127.0.0.1` | Solo desde la propia máquina (lo normal) |
+| `CHAOS_HOST=auto` | Detecta la IP de red **en cada arranque** (lo que pone `--red`). Si el DHCP te cambia la IP, basta con `./arrancar.sh --reiniciar` |
+| `CHAOS_HOST=192.168.1.50` | Una IP fija que eliges tú. Si la máquina deja de tener esa IP, Chaos Lab no arrancará: cámbiala aquí |
+
+**Cambiarlo a mano**:
+
+```bash
+ip -4 addr                       # mira tu IP (o: hostname -I)
+nano ~/chaos-lab/.env            # deja una sola línea CHAOS_HOST=… con el valor que quieras
+./arrancar.sh --reiniciar        # aplica el cambio
+./arrancar.sh --estado           # comprueba que está activo y en qué dirección
+```
+
+**Si no conecta**:
+- *No carga / conexión rechazada*: ¿escucha en la IP buena? `ss -ltn | grep 7820` debe mostrar tu IP, no `127.0.0.1`. ¿Hay cortafuegos? Con `ufw`: `sudo ufw allow 7820/tcp`.
+- *«403 Origen no permitido»*: entras con un nombre o una IP distinta de la de `CHAOS_HOST` (NAT, reenvío de puertos, un nombre DNS). Añádela en `.env`: `CHAOS_ALLOWED_HOSTS=nombre-o-ip` (varias separadas por comas) y reinicia.
+- *La IP cambió*: con `auto`, `./arrancar.sh --reiniciar`; con una IP fija, edítala en `.env`.
+
+**Sin abrir nada a la red** (más seguro): un túnel SSH desde tu equipo, `ssh -N -L 7821:127.0.0.1:7820 usuario@máquina`, y abre `http://127.0.0.1:7821/` mientras el túnel siga abierto.
+
+⚠ Con `--red` no hay contraseña: quien llegue a esa IP tiene una shell de root en los contenedores. Úsalo solo en redes que controles.
+
 ## Escenarios
 
 ### Packs por certificación

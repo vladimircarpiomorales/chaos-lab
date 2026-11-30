@@ -93,6 +93,42 @@ cd chaos-lab
 
 Pick a scenario, click **▶ Deploy**, investigate in the terminals, and click **Verify** when you think it's fixed.
 
+### Connecting from another computer (machine without a browser)
+
+By default Chaos Lab only listens **inside the machine** (`127.0.0.1`). To use it from another computer, for example a lab VM without a desktop and your laptop:
+
+```bash
+./arrancar.sh --red        # detects the IP, sets it to automatic, and restarts
+```
+
+It prints the address to open on the other computer, e.g. `http://192.168.122.29:7820/`. To go back to local only: `./arrancar.sh --local`.
+
+**Where the setting lives.** In `~/chaos-lab/.env`, on the `CHAOS_HOST` line:
+
+| Value | What it does |
+|---|---|
+| (no line) or `CHAOS_HOST=127.0.0.1` | Only from the machine itself (the default) |
+| `CHAOS_HOST=auto` | Detects the network IP **on every start** (what `--red` sets). If DHCP changes your IP, just run `./arrancar.sh --reiniciar` |
+| `CHAOS_HOST=192.168.1.50` | A fixed IP you choose. If the machine no longer has that IP, Chaos Lab won't start: change it here |
+
+**Changing it by hand**:
+
+```bash
+ip -4 addr                       # check your IP (or: hostname -I)
+nano ~/chaos-lab/.env            # keep a single CHAOS_HOST=… line with the value you want
+./arrancar.sh --reiniciar        # apply the change
+./arrancar.sh --estado           # check it's running and on which address
+```
+
+**If it doesn't connect**:
+- *Won't load / connection refused*: is it listening on the right IP? `ss -ltn | grep 7820` should show your IP, not `127.0.0.1`. Is there a firewall? With `ufw`: `sudo ufw allow 7820/tcp`.
+- *"403 Origen no permitido"* (origin not allowed): you're connecting with a name or IP different from `CHAOS_HOST` (NAT, port forwarding, a DNS name). Add it to `.env`: `CHAOS_ALLOWED_HOSTS=name-or-ip` (comma-separated) and restart.
+- *The IP changed*: with `auto`, `./arrancar.sh --reiniciar`; with a fixed IP, edit it in `.env`.
+
+**Without opening anything to the network** (safer): an SSH tunnel from your computer, `ssh -N -L 7821:127.0.0.1:7820 user@machine`, then open `http://127.0.0.1:7821/` while the tunnel stays open.
+
+⚠ With `--red` there's no password: anyone who reaches that IP gets a root shell in the containers. Only use it on networks you control.
+
 ## Scenarios
 
 ### Certification packs
