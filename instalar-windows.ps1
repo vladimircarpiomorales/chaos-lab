@@ -3,7 +3,7 @@
 #   irm https://raw.githubusercontent.com/vladimircarpiomorales/chaos-lab/main/instalar-windows.ps1 | iex
 # Se puede lanzar las veces que haga falta: cada vez sigue desde donde se quedo.
 #   1. Si falta WSL, lo instala con Ubuntu 24.04 y pide reiniciar Windows.
-#   2. Si falta Ubuntu, lo instala y te pide crear tu usuario de Linux.
+#   2. Si falta Ubuntu, lo instala y crea tu usuario de Linux (te pide nombre y contrasena aqui mismo).
 #   3. Dentro de Ubuntu ejecuta instalar.sh (Docker, Python, codigo en ~/chaos-lab).
 #   4. Crea el acceso directo "Chaos Lab" en el escritorio y lo abre.
 # Variables opcionales: $env:CHAOS_DISTRO (Ubuntu-24.04), $env:CHAOS_RAMA (main).
@@ -20,6 +20,12 @@
     function Ok($t)    { Write-Host "OK  $t" -ForegroundColor Green }
     function Aviso($t) { Write-Host "!!  $t" -ForegroundColor Yellow }
     function Falla($t) { Write-Host "XX  $t" -ForegroundColor Red }
+    # Ejecuta un script bash como root dentro de la distro. Va en base64 porque PowerShell 5.1
+    # rompe las comillas dobles de los argumentos de programas externos como wsl.exe.
+    function EnRoot($script) {
+        $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($script -replace "`r", '')))
+        wsl.exe -d $Distro -u root -- bash -c "echo $b64 | base64 -d | bash"
+    }
 
     Paso "Chaos Lab - instalador para Windows"
     $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
@@ -64,43 +70,76 @@
     Paso "2/4 $Distro"
     $distros = @(wsl.exe -l -q 2>$null | ForEach-Object { $_.Trim([char]0, ' ') } | Where-Object { $_ })
     if ($distros -notcontains $Distro) {
-        Aviso "Instalo $Distro. Al terminar te pedira un USUARIO de Linux (minusculas, sin espacios) y una CONTRASENA (al escribirla no se ve; apuntala, la pedira sudo)."
-        Aviso "Cuando veas el prompt de Ubuntu (usuario@PC:~$) escribe  exit  y pulsa Enter para que el instalador siga."
-        wsl.exe --install -d $Distro
+        Aviso "Instalo $Distro (descarga de unos cientos de MB)..."
+        wsl.exe --install -d $Distro --no-launch
         $distros = @(wsl.exe -l -q 2>$null | ForEach-Object { $_.Trim([char]0, ' ') } | Where-Object { $_ })
         if ($distros -notcontains $Distro) {
             Falla "$Distro no aparece instalado. Si WSL pidio reiniciar, reinicia y vuelve a pegar la linea."
             return
         }
     }
-    $usuario = (wsl.exe -d $Distro -- whoami | Out-String).Trim()
-    if (-not $usuario -or $usuario -eq 'root') {
-        Aviso "$Distro aun no tiene tu usuario. Se abre ahora: crea usuario y contrasena y luego escribe  exit."
-        wsl.exe -d $Distro
-        $usuario = (wsl.exe -d $Distro -- whoami | Out-String).Trim()
-        if (-not $usuario -or $usuario -eq 'root') {
-            Falla "Sigue sin usuario normal. Abre Ubuntu desde el menu Inicio, completa el alta y vuelve a pegar la linea."
-            return
-        }
-    }
     $v = (wsl.exe -l -v | Select-String -SimpleMatch $Distro | Out-String)
     if ($v -match '\s1\s*$') { Aviso "Pasando $Distro a WSL2..."; wsl.exe --set-version $Distro 2 }
+    # Usuario de Linux: lo creamos nosotros (sin la pantalla de alta de Ubuntu, que obliga a escribir exit)
+    $usuario = (wsl.exe -d $Distro -- whoami 2>$null | Out-String).Trim()
+    if (-not $usuario -or $usuario -eq 'root') {
+        Write-Host ""
+        Aviso "Ahora creamos tu usuario de Linux (dentro de Ubuntu; no tiene que ser el de Windows)."
+        do {
+            $u = if ($env:CHAOS_WSL_USER) { $env:CHAOS_WSL_USER } else { (Read-Host "    Nombre de usuario (minusculas, sin espacios ni tildes, p. ej. ana)").Trim() }
+            $valido = $u -cmatch '^[a-z_][a-z0-9_-]{0,31}$'
+            if (-not $valido) { Falla "Nombre no valido: solo minusculas, numeros, - y _, empezando por letra."; $env:CHAOS_WSL_USER = $null }
+        } until ($valido)
+        do {
+            if ($env:CHAOS_WSL_PASS) { $p1 = $env:CHAOS_WSL_PASS; $p2 = $p1 } else {
+                $s1 = Read-Host "    Contrasena (no se ve al escribir; apuntala)" -AsSecureString
+                $s2 = Read-Host "    Repite la contrasena" -AsSecureString
+                $p1 = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s1))
+                $p2 = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s2))
+            }
+            $ok = ($p1 -and $p1 -ceq $p2)
+            if (-not $ok) { Falla "Las contrasenas no coinciden o estan vacias. Otra vez." }
+        } until ($ok)
+        # La contrasena viaja por variable de entorno (WSLENV), no por la linea de ordenes
+        $env:CHAOS_U = $u; $env:CHAOS_P = $p1; $env:WSLENV = 'CHAOS_U/u:CHAOS_P/u'
+        EnRoot @'
+set -e
+id "$CHAOS_U" >/dev/null 2>&1 || useradd -m -s /bin/bash -G sudo "$CHAOS_U"
+printf '%s:%s\n' "$CHAOS_U" "$CHAOS_P" | chpasswd
+grep -q '^\[user\]' /etc/wsl.conf 2>/dev/null || printf '\n[user]\ndefault=%s\n' "$CHAOS_U" >> /etc/wsl.conf
+'@
+        $rc = $LASTEXITCODE
+        Remove-Item Env:CHAOS_P, Env:CHAOS_U, Env:WSLENV -ErrorAction SilentlyContinue
+        $p1 = $p2 = $null
+        if ($rc -ne 0) { Falla "No se pudo crear el usuario $u (codigo $rc)."; return }
+        wsl.exe --terminate $Distro | Out-Null
+        $usuario = (wsl.exe -d $Distro -- whoami 2>$null | Out-String).Trim()
+        if ($usuario -ne $u) { Falla "El usuario por defecto de $Distro es '$usuario', no '$u'. Vuelve a pegar la linea."; return }
+    }
     Ok "$Distro listo, usuario de Linux: $usuario"
 
     # --- 3. Chaos Lab dentro de Ubuntu ---
-    Paso "3/4 Chaos Lab dentro de Ubuntu (Docker, Python y el codigo). Te pedira la contrasena de Linux."
+    Paso "3/4 Chaos Lab dentro de Ubuntu (Docker, Python y el codigo). Tarda unos minutos."
+    # sudo sin contrasena SOLO durante la instalacion; se quita al acabar pase lo que pase
+    $sudoers = '/etc/sudoers.d/90-chaoslab-instalar'
+    EnRoot "echo '$usuario ALL=(ALL) NOPASSWD:ALL' > $sudoers && chmod 440 $sudoers"
     $cmd = "curl -fsSL '$Raw/instalar.sh' | CHAOS_RAMA='$Rama' bash -s -- --windows"
-    for ($i = 1; $i -le 2; $i++) {
-        wsl.exe -d $Distro --cd ~ -- bash -lc $cmd
-        if ($LASTEXITCODE -eq 42 -and $i -eq 1) {
-            Aviso "Reinicio $Distro para activar systemd y repito..."
-            wsl.exe --terminate $Distro | Out-Null
-            continue
+    try {
+        for ($i = 1; $i -le 2; $i++) {
+            wsl.exe -d $Distro --cd ~ -- bash -lc $cmd
+            $rc = $LASTEXITCODE
+            if ($rc -eq 42 -and $i -eq 1) {
+                Aviso "Reinicio $Distro para activar systemd y repito..."
+                wsl.exe --terminate $Distro | Out-Null
+                continue
+            }
+            break
         }
-        break
+    } finally {
+        wsl.exe -d $Distro -u root -- rm -f $sudoers
     }
-    if ($LASTEXITCODE -ne 0) {
-        Falla "La instalacion dentro de Ubuntu fallo (codigo $LASTEXITCODE). Lee el mensaje de arriba y vuelve a pegar la linea."
+    if ($rc -ne 0) {
+        Falla "La instalacion dentro de Ubuntu fallo (codigo $rc). Lee el mensaje de arriba y vuelve a pegar la linea."
         return
     }
 
