@@ -172,7 +172,7 @@ function renderStats() {
       <div class="hist-item">
         <div class="hist-row">
           <span>${h.blind_mode ? "🎲 " : ""}${escapeHtml(h.title)}</span>
-          <span class="badge badge-solved">${escapeHtml(t("hist.rank", { rank: h.rank, xp: h.xp }))}</span>
+          <span class="badge ${h.gave_up ? "hist-gaveup" : "badge-solved"}">${escapeHtml(h.gave_up ? t("hist.gaveup") : t("hist.rank", { rank: h.rank, xp: h.xp }))}</span>
         </div>
         <div class="hist-sub">
           ⏱ ${fmtSeconds(h.elapsed_s)} · 💡 ${escapeHtml(t("hist.hints", { n: h.hints_used }))} · ${escapeHtml(h.at)}
@@ -456,9 +456,24 @@ function syncActiveView(active) {
 
   $("btn-reveal-blind").classList.toggle("hidden", !active.blind_masked);
 
+  // Botón de rendirse: manda el servidor (can_give_up); give_up_at_s = segundos que faltan por tiempo
+  const giveupBtn = $("btn-giveup");
+  const giveupDeadline = Date.now() / 1000 + (active.give_up_at_s || 0);
+  const updateGiveup = () => {
+    const byTime = active.give_up_at_s != null && Date.now() / 1000 >= giveupDeadline;
+    const ok = !active.solved && !active.gave_up && (active.can_give_up || byTime);
+    giveupBtn.classList.toggle("hidden", !!active.solved || !!active.gave_up);
+    giveupBtn.disabled = !ok;
+    giveupBtn.title = ok
+      ? t("giveup.tip.ready")
+      : t("giveup.tip.locked", { total: active.total_hints, min: active.give_up_min });
+  };
+  updateGiveup();
+
   // Reloj en vivo
   const startedClientEpoch = Date.now() / 1000 - (active.elapsed_s || 0);
   const updateClock = () => {
+    updateGiveup();
     if (active.solved) {
       $("timer-val").textContent = fmtSeconds(active.elapsed_s);
       return;
@@ -513,6 +528,15 @@ function syncActiveView(active) {
     $("victory-solution").textContent = L(active, "solution_summary") || "";
   } else {
     $("victory-card").classList.add("hidden");
+  }
+
+  // Rendición: solución visible, sin victoria
+  if (active.gave_up && !active.solved) {
+    $("giveup-card").classList.remove("hidden");
+    $("giveup-meta").textContent = t(active.passed_after_giveup ? "giveup.passed" : "giveup.note");
+    $("giveup-solution").textContent = L(active, "solution_summary") || "";
+  } else {
+    $("giveup-card").classList.add("hidden");
   }
 
   // Inicializar terminales si es una nueva sesión
@@ -1164,7 +1188,9 @@ async function runVerify() {
     const res = await api("/api/lab/verify", { method: "POST" });
     if (res.active) state.verifiedSession = res.active.session_id;
     syncActiveView(res.active);
-    if (res.all_passed) {
+    if (res.all_passed && res.active && res.active.gave_up && !res.active.solved) {
+      showToast(t("giveup.passed"));
+    } else if (res.all_passed) {
       showToast(t("toast.solved", { rank: res.active.rank }));
       await refreshCatalog();
     } else {
@@ -1268,6 +1294,19 @@ function bindEvents() {
       syncActiveView(res.active);
       renderScenarioList();
       showToast(t("toast.revealed"));
+    } catch (err) {
+      showToast(t("toast.err", { msg: err.message }));
+    }
+  });
+
+  $("btn-giveup").addEventListener("click", async () => {
+    if (!confirm(t("giveup.confirm"))) return;
+    try {
+      const res = await api("/api/lab/giveup", { method: "POST" });
+      syncActiveView(res.active);
+      renderScenarioList();
+      await refreshCatalog();
+      showToast(t("toast.giveup"));
     } catch (err) {
       showToast(t("toast.err", { msg: err.message }));
     }

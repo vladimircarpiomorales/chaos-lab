@@ -376,6 +376,7 @@ def sanitize_progress(data: Any) -> dict[str, Any]:
                 "xp": _int_ge0(h.get("xp", 0), 100000),
                 "hints_used": _int_ge0(h.get("hints_used", 0), 100),
                 "at": _short_str(h.get("at", ""), 40),
+                "gave_up": h.get("gave_up", False) is True,  # opcional: los progresos viejos no lo traen
             })
         total_xp = _int_ge0(data.get("total_xp", 0))
     except (ValueError, TypeError) as e:
@@ -423,6 +424,31 @@ def _catalog_i18n(item: dict[str, Any]) -> dict[str, Any]:
     if _en_list(en.get("links")):
         out["links"] = _en_list(en.get("links"))
     return {"en": out} if out else {}
+
+
+GIVEUP_DEFAULT_MIN = 30  # minutos estimados si un escenario no trae `estimated_min`
+GIVEUP_MSG_PRONTO = "Aún no puedes rendirte: usa todas las pistas o espera el tiempo indicado."
+
+
+def _giveup_status(act: dict[str, Any]) -> dict[str, Any]:
+    """Cuándo se puede uno rendir: con todas las pistas usadas O a los 2 × estimated_min minutos.
+    `at_s` = segundos que faltan por tiempo (0 si ya toca; None si ya está resuelto o rendido)."""
+    inst = act["instance"]
+    try:
+        est = int(inst.get("estimated_min") or GIVEUP_DEFAULT_MIN)
+    except (TypeError, ValueError):
+        est = GIVEUP_DEFAULT_MIN
+    est = max(1, est)
+    limit_s = 2 * est * 60
+    total = len(inst.get("hints", []))
+    by_hints = total > 0 and act["hints_used"] >= total
+    remaining = max(0, int(limit_s - (time.time() - act["started_at"])))
+    done = bool(act["solved"] or act.get("gave_up"))
+    return {
+        "can": (not act["solved"]) and (by_hints or remaining == 0),
+        "at_s": None if done else remaining,
+        "min": 2 * est,
+    }
 
 
 def _active_i18n(inst: dict[str, Any], hints_used: int, blind: bool, solved: bool) -> dict[str, Any]:
@@ -693,6 +719,8 @@ class ChaosEngine:
             act = self.active
             inst = act["instance"]
             blind = act["blind_mode"] and not act["solved"]
+            show_solution = bool(act["solved"] or act.get("gave_up"))
+            gu = _giveup_status(act)
             revealed_hints = inst["hints"][: act["hints_used"]]
 
             checks_view = []
@@ -750,8 +778,13 @@ class ChaosEngine:
                 "checks": checks_view,
                 "topology": _public_topology(inst.get("topology"), blind, _networks_map(inst)),
                 "timeline": act.get("timeline") or [],
-                "solution_summary": inst["solution_summary"] if act["solved"] else None,
-                "i18n": _active_i18n(inst, act["hints_used"], blind, act["solved"]),
+                "solution_summary": inst["solution_summary"] if show_solution else None,
+                "gave_up": bool(act.get("gave_up")),
+                "passed_after_giveup": bool(act.get("passed_after_giveup")),
+                "can_give_up": gu["can"],
+                "give_up_at_s": gu["at_s"],
+                "give_up_min": gu["min"],
+                "i18n": _active_i18n(inst, act["hints_used"], blind, show_solution),
             }
 
     # -------------------- Lanzamiento --------------------
@@ -942,6 +975,40 @@ class ChaosEngine:
                 self.active["hints_used"] += 1
             return {"ok": True, "active": self.public_active_view()}
 
+    def give_up(self) -> dict[str, Any]:
+        """Rendirse: enseña la solución, 0 XP, no cuenta como resuelto. El lab sigue vivo (idempotente)."""
+        with self._lock:
+            act = self.active
+            if not act:
+                return {"ok": False, "error": "No hay laboratorio activo."}
+            if act["solved"]:
+                return {"ok": False, "error": "Este laboratorio ya está resuelto.", "status": 409}
+            if act.get("gave_up"):
+                return {"ok": True, "active": self.public_active_view()}
+            if not _giveup_status(act)["can"]:
+                return {"ok": False, "error": GIVEUP_MSG_PRONTO, "status": 409}
+            act["gave_up"] = True
+            act["blind_mode"] = False  # en Guardia también se revela la identidad
+            if act.get("record", True):
+                inst = act["instance"]
+                state = self._load_state()
+                state["history"].append(
+                    {
+                        "id": inst["id"],
+                        "title": inst["title"],
+                        "blind_mode": False,
+                        "elapsed_s": max(1, int(time.time() - act["started_at"])),
+                        "rank": "C",
+                        "xp": 0,
+                        "hints_used": act["hints_used"],
+                        "at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
+                        "gave_up": True,
+                    }
+                )
+                state["history"] = state["history"][-100:]
+                self._save_state(state)
+            return {"ok": True, "active": self.public_active_view()}
+
     def reveal_blind_identity(self) -> dict[str, Any]:
         with self._lock:
             if not self.active:
@@ -1047,7 +1114,9 @@ class ChaosEngine:
             total_checks = len(inst.get("checks", []))
             all_passed = total_checks > 0 and passed_count == total_checks
 
-            if all_passed and not act["solved"]:
+            if all_passed and act.get("gave_up"):
+                act["passed_after_giveup"] = True  # superado, pero sin XP, sin rango y sin entrar en solved
+            elif all_passed and not act["solved"]:
                 elapsed = max(1, int(time.time() - act["started_at"]))
                 act["solved"] = True
                 act["solved_elapsed_s"] = elapsed

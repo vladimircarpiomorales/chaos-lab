@@ -177,6 +177,14 @@ async def api_reveal() -> JSONResponse:
     return JSONResponse(res)
 
 
+@app.post("/api/lab/giveup")
+async def api_giveup() -> JSONResponse:
+    res = engine.give_up()
+    if not res.get("ok"):
+        return JSONResponse({"ok": False, "error": res["error"]}, status_code=res.get("status", 400))
+    return JSONResponse(res)
+
+
 @app.post("/api/lab/mentor")
 async def api_mentor(req: MentorRequest) -> JSONResponse:
     if not engine.active:

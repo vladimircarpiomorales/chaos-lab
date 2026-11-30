@@ -706,3 +706,8 @@ html, body {
 .lang-toggle button + button { border-left: 1px solid var(--border); }
 .lang-toggle button:hover { color: var(--text); }
 .lang-toggle button.active { background: var(--accent-soft); color: var(--accent); }
+
+/* Rendición: aviso en tono neutro (no es una victoria) */
+.giveup-card { border-color: var(--border); }
+.giveup-medal { background: var(--bg-1); font-size: 22px; }
+.hist-gaveup { opacity: 0.8; }

@@ -7,7 +7,7 @@
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
   <script>try{var t=localStorage.getItem("chaos-theme")||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark");document.documentElement.dataset.theme=t;}catch(e){}</script>
   <link rel="stylesheet" href="/static/vendor/xterm.css" />
-  <link rel="stylesheet" href="/static/styles.css?v=9" />
+  <link rel="stylesheet" href="/static/styles.css?v=10" />
 </head>
 <body>
   <header class="topbar">
@@ -180,6 +180,9 @@
               <button id="btn-reveal-blind" class="btn btn-ghost hidden" title="Mostrar qué escenario es (pierde bonus ciego)" data-i18n-title="reveal.tip" data-i18n="reveal.btn">
                 👁 Revelar Escenario
               </button>
+              <button id="btn-giveup" class="btn btn-ghost" disabled title="" data-i18n="giveup.btn">
+                🏳 Me rindo / Ver solución
+              </button>
               <button id="btn-remutate" class="btn btn-ghost" title="Redesplegar escenario con nueva semilla aleatoria" data-i18n-title="remutate.tip" data-i18n="remutate.btn">
                 ↻ Re-mutar
               </button>
@@ -233,6 +236,21 @@
           <!-- Panel derecho: Verificador SLO, Pistas y Mentor -->
           <div class="inspector-pane">
             <!-- Bloque de Victoria -->
+            <!-- Bloque de rendición: solución visible, 0 XP -->
+            <div id="giveup-card" class="victory-card giveup-card hidden">
+              <div class="victory-header">
+                <div class="rank-medal giveup-medal">🏳</div>
+                <div>
+                  <h3 data-i18n="giveup.title">Te rendiste</h3>
+                  <p id="giveup-meta" data-i18n="giveup.note">Aplica la solución y pulsa Verificar para comprobarla (0 XP).</p>
+                </div>
+              </div>
+              <div class="solution-box">
+                <strong data-i18n="victory.cause">Causa raíz documentada:</strong>
+                <pre id="giveup-solution"></pre>
+              </div>
+            </div>
+
             <div id="victory-card" class="victory-card hidden">
               <div class="victory-header">
                 <div class="rank-medal" id="victory-rank">S</div>
@@ -361,7 +379,7 @@
   <script src="/static/vendor/xterm.js"></script>
   <script src="/static/vendor/addon-fit.js"></script>
   <script src="/static/vendor/cytoscape.min.js"></script>
-  <script src="/static/i18n.js?v=5"></script>
-  <script src="/static/app.js?v=18"></script>
+  <script src="/static/i18n.js?v=6"></script>
+  <script src="/static/app.js?v=19"></script>
 </body>
 </html>
