@@ -337,9 +337,9 @@
   ]
  },
  "dns-hosts-trampa": {
-  "title": "The /etc/hosts trap: getent and dig do not agree",
-  "briefing": "`cli` resolves `portal.corp.lab` to 10.10.10.50 through the DNS of `ns1` (10.10.10.10), but someone pasted an entry into `/etc/hosts` that makes `getent hosts portal.corp.lab` return 10.10.10.99 and ping goes to a non-existent IP. Compare `getent hosts portal.corp.lab` with `dig +short portal.corp.lab`: the difference is in the source order of `/etc/nsswitch.conf`. Fix it without touching DNS or `nsswitch.conf`. Open the terminal on `cli`; `ns1` is the DNS server. There is no systemd here.",
-  "blind_alert": "INCIDENT [DNS] · getent and dig do not return the same IP for portal.corp.lab.",
+  "title": "DNS answers correctly, yet ping goes elsewhere",
+  "briefing": "From `cli`, `ping portal.corp.lab` goes to an IP that does not answer, while `ns1` (10.10.10.10) returns 10.10.10.50 for the portal. Find out why `cli` does not use that answer and fix it on `cli` without changing the DNS server configuration or `nsswitch.conf`. Open the terminal on `cli`; `ns1` is the DNS server. There is no systemd here.",
+  "blind_alert": "INCIDENT [DNS] · From cli, ping to portal.corp.lab goes to an unresponsive IP even though ns1 returns 10.10.10.50.",
   "hints": [
    "`getent hosts` respects the source order of the `hosts:` line in `/etc/nsswitch.conf`. Look at it to see who wins.",
    "The trap entry in `/etc/hosts` includes `portal.corp.lab` and `portal` with the IP 10.10.10.99.",
@@ -347,7 +347,7 @@
   ],
   "solution_summary": "With `files` before `dns` in `nsswitch.conf`, `/etc/hosts` has priority over DNS for `getent`. A static entry with an old IP breaks resolution even though `dig` queries the server directly. Deleting the line restores consistency.",
   "checks": {
-   "getent hosts devuelve 10.10.10.50 tanto para portal.corp.lab como para portal": "getent hosts returns 10.10.10.50 for both portal.corp.lab and portal",
+   "cli resuelve portal.corp.lab y portal a 10.10.10.50": "cli resolves portal.corp.lab and portal to 10.10.10.50",
    "el orden de fuentes de nombres sigue como estaba": "the name source order remains as it was"
   },
   "nodes": {
@@ -473,9 +473,9 @@
   "links": []
  },
  "dns-cname": {
-  "title": "CNAME and an A at the same name: the zone does not reload",
-  "briefing": "On `ns1`, someone added `intranet IN A 10.10.10.51` right below the CNAME of `intranet`, raised the serial and ran `rndc reload corp.lab`. The zone did not reload and BIND keeps serving the previous version of the file. Compare the serial `ns1` serves with the one in the file; `named-checkzone` will tell you what is happening. Leave the zone correct and get the new version to load. `cli` uses `ns1` as resolver. Open the terminal on `ns1`. Without systemd.",
-  "blind_alert": "INCIDENT [DNS] · The corp.lab zone does not reload after adding a record next to a CNAME.",
+  "title": "The updated zone never gets served",
+  "briefing": "After an update to `corp.lab`, `ns1` still serves the previous version of the zone and the change does not reach clients. Diagnose why the update is not applied and get `ns1` to load a valid zone, keeping `intranet` as an alias of `portal.corp.lab`. `cli` uses `ns1` as resolver. Open the terminal on `ns1`. There is no systemd here.",
+  "blind_alert": "INCIDENT [DNS] · After updating corp.lab, ns1 keeps serving the previous version of the zone.",
   "hints": [
    "`named-checkzone corp.lab /etc/bind/zonas/db.corp.lab` shows you the conflict.",
    "A CNAME cannot share a name with another record; the file is wrong and the reload failed.",
@@ -741,8 +741,8 @@
   ]
  },
  "dns-firewall-rhel": {
-  "title": "Rocky's firewall eats port 53",
-  "briefing": "On `ns2` (Rocky Linux, 10.10.10.11) `named` answers locally (`dig @127.0.0.1 portal.corp.lab`) but from `cli` there is no way: `dig @10.10.10.11 portal.corp.lab` returns “host unreachable”. On Red Hat the usual culprit is `firewalld`: even though the service is running, port 53 is not open. There is no systemd here: `firewall-cmd --state` tells whether firewalld is active, and `firewall-cmd --list-services` shows which services it lets through. Open the terminal on `ns2`; `cli` is the test client.",
+  "title": "Rocky's DNS only answers locally",
+  "briefing": "On `ns2` (Rocky Linux, 10.10.10.11), `named` answers locally (`dig @127.0.0.1 portal.corp.lab`), but from `cli`, `dig @10.10.10.11 portal.corp.lab` returns “host unreachable”. Restore network access to the DNS service. There is no systemd here; use the tools available in the environment. Open the terminal on `ns2`; `cli` is the test client.",
   "blind_alert": "INCIDENT [DNS] · On ns2 named answers locally but from cli port 53 seems closed.",
   "hints": [
    "Check which services firewalld lets through on `ns2` with `firewall-cmd --list-services`. If `dns` is not there, port 53 is filtered and queries from the network do not get through.",
@@ -784,17 +784,17 @@
   ]
  },
  "dns-forwarders-delegacion": {
-  "title": "Global forwarders swallow the delegation",
-  "briefing": "`git.dev.corp.lab` has stopped resolving from `cli` through `ns1` (10.10.10.10), even though `dev` (172.16.20.20) still works. On `ns1`, `dev.corp.lab` is a zone delegated to `dev`; the problem is that the global forwarders (1.1.1.1/9.9.9.9) now also apply to that zone and, since there is no Internet access, they end in SERVFAIL. The clue is in `/etc/bind/named.conf.local`: a line is missing in the `corp.lab` zone. There is no systemd here: `rndc reload` or `rndc reconfig` applies configuration changes. Work only on `ns1`; `cli` is the test client.",
-  "blind_alert": "INCIDENT [DNS] · git.dev.corp.lab does not resolve through ns1; dev works but the delegation breaks.",
+  "title": "A delegated subdomain returns SERVFAIL",
+  "briefing": "`git.dev.corp.lab` has stopped resolving from `cli` through `ns1` (10.10.10.10), even though `dev` (172.16.20.20) still works. Queries fail with SERVFAIL. Diagnose resolution on `ns1` and restore it without changing `dev`. There is no systemd here: `rndc reload` or `rndc reconfig` applies configuration changes. Work only on `ns1`; `cli` is the test client.",
+  "blind_alert": "INCIDENT [DNS] · git.dev.corp.lab does not resolve through ns1 (SERVFAIL), even though dev still works.",
   "hints": [
-   "Review the corp.lab zone declaration in /etc/bind/named.conf.local and the global options in /etc/bind/named.conf.options: the global forwarders are also being applied to corp.lab's delegated subdomains.",
-   "Without that line, queries for `dev.corp.lab` (which hangs from `corp.lab`) are forwarded to 1.1.1.1/9.9.9.9, which in this lab are unreachable: hence the SERVFAIL. The delegation toward `dev` is not followed.",
+   "Compare the global options in `/etc/bind/named.conf.options` with the `corp.lab` zone declaration in `/etc/bind/named.conf.local`. Also look at what `ns1` does with the query: `rndc querylog` or `dig @10.10.10.10 git.dev.corp.lab +norecurse`.",
+   "The global `forwarders` (1.1.1.1/9.9.9.9) are also applied to queries for `dev.corp.lab`, the delegated subdomain under `corp.lab`, because the zone does not disable them. They are unreachable in this lab, so the delegation to `dev` is never followed and you get SERVFAIL.",
    "Add `forwarders { };` inside the `corp.lab` zone block in `/etc/bind/named.conf.local` (after the `file \"...\";` line) and run `rndc reconfig && rndc flush`. Check from `cli`: `dig +short @10.10.10.10 git.dev.corp.lab` must return 172.16.20.31."
   ],
   "solution_summary": "BIND applies the global `forwarders` to all zones unless a zone explicitly disables them. The `corp.lab` zone contains the `dev.corp.lab` delegation; if you do not put an empty `forwarders { };` in that zone, queries for the delegated subdomain are forwarded to the global forwarders instead of following the delegation toward `dev`. Since the forwarders are unreachable, the query ends in SERVFAIL. The solution is to add `forwarders { };` in the `corp.lab` zone block and reload with `rndc reconfig`; then it is a good idea to clear the cache with `rndc flush` to remove cached negative answers.",
   "checks": {
-   "ns1 mantiene los forwarders globales pero los desactiva en la zona corp.lab": "ns1 keeps the global forwarders but disables them in the corp.lab zone",
+   "el arreglo se limita a la zona corp.lab y ns1 conserva sus opciones globales": "the fix is limited to the corp.lab zone and ns1 keeps its global options",
    "git.dev.corp.lab resuelve via ns1 con la dirección de dev": "git.dev.corp.lab resolves via ns1 with dev's address"
   },
   "nodes": {
@@ -911,11 +911,11 @@
  },
  "dns-dnssec-bogus": {
   "title": "Signature that does not match: SERVFAIL when validating",
-  "briefing": "Someone directly changed `portal`'s IP in `/etc/bind/zonas/db.corp.lab.signed` to 10.10.10.66. `ns1` answers without a problem (it does not validate), but `dev`, which validates DNSSEC, returns SERVFAIL when asked for `portal.corp.lab`. Repair the signed zone from `db.corp.lab` (which still has the correct IP) and reload; `dev` must validate and return 10.10.10.50 with the `ad` flag. The keys are in `/etc/bind/zonas/claves`. There is no systemd here: `rndc reload corp.lab in interna` and `rndc flush` on `dev`. Open the terminal on `ns1`; `dev` is the validator.",
-  "blind_alert": "INCIDENT [DNS] · The validator returns SERVFAIL for corp.lab after a manual edit of the signed file.",
+  "briefing": "`ns1` answers for `portal.corp.lab`, but `dev`, which validates DNSSEC, returns SERVFAIL when querying that name. Restore a validatable answer: `dev` must return 10.10.10.50 with the `ad` flag. The keys are in `/etc/bind/zonas/claves`. There is no systemd here: `rndc reload corp.lab in interna` and `rndc flush` on `dev`. Open the terminal on `ns1`; `dev` is the validator.",
+  "blind_alert": "INCIDENT [DNS] · ns1 answers for portal.corp.lab, but the DNSSEC validator dev returns SERVFAIL.",
   "hints": [
-   "The `.signed` file is not edited: it must be regenerated from the source `db.corp.lab`. First bump the SOA serial in `db.corp.lab`.",
-   "To regenerate the signatures, use dnssec-signzone from /etc/bind/zonas with the keys from claves/ (-S -K claves), keeping the source serial (-N keep), and then reload the corp.lab zone in the internal view.",
+   "Ask `ns1` which IP it gives for `portal.corp.lab` and, in `/etc/bind/zonas/`, compare the source `db.corp.lab` with the signed zone `db.corp.lab.signed`.",
+   "Someone hand-edited the IP of `portal` (10.10.10.66) in `db.corp.lab.signed`: the `RRSIG` no longer matches and the validator flags it as bogus. The `.signed` file is never edited: bump the serial in `db.corp.lab` and re-sign with `dnssec-signzone` using the keys in `claves/` and keeping the source serial (`-N keep`).",
    "From /etc/bind/zonas: `dnssec-signzone -S -K claves -N keep -o corp.lab -f db.corp.lab.signed db.corp.lab` and `rndc reload corp.lab in interna`. On `dev`, clear the cache with `rndc flush` and check with `dig @127.0.0.1 portal.corp.lab +dnssec`: it must come back with the `ad` flag and IP 10.10.10.50."
   ],
   "solution_summary": "Directly modifying the signed file breaks the RRSIG signatures: the data no longer matches the cryptography and the validator returns SERVFAIL. The fix is to regenerate the signed file from the unmodified source (`db.corp.lab`), after bumping the serial. `dnssec-signzone` with `-N keep` produces a `.signed` with coherent signatures. Then you must reload the zone on `ns1` and empty the validator's cache (`dev`) with `rndc flush` so it discards the cached broken response.",

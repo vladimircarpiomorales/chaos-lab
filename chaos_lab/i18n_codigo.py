@@ -281,12 +281,12 @@ def _boss_cascade(v: dict[str, Any]) -> dict[str, Any]:
 def _wireguard_overlay(v: dict[str, Any]) -> dict[str, Any]:
     rp, wp, so = v["real_port"], v["wrong_port"], v["subnet_oct"]
     return {
-        "title": "S2S WireGuard Tunnel Down and MTU Blackhole",
-        "briefing": "The `hq-vpn-gw` node manages its tunnel to `branch-vpn-gw` through `/etc/wireguard/wg0.conf` and `wg-apply`, but it has combined faults in the Endpoint port, the AllowedIPs subnet and the MTU size.",
-        "blind_alert": "NOC [VPN-S2S] · The tunnel between `hq-vpn-gw` and `branch-vpn-gw` does not carry traffic to the remote intranet and large HTTP responses get cut off abruptly. Restore `/etc/wireguard/wg0.conf`.",
+        "title": "S2S WireGuard Tunnel Down and Large Responses Cut Off",
+        "briefing": "From `hq-vpn-gw`, the intranet on `branch-vpn-gw` is unreachable and large HTTP responses are interrupted. Diagnose the tunnel and restore end-to-end connectivity. Open the terminal on `hq-vpn-gw`; its configuration is in `/etc/wireguard/wg0.conf` and is applied with `wg-apply`.",
+        "blind_alert": "NOC [VPN-S2S] · The tunnel between `hq-vpn-gw` and `branch-vpn-gw` does not carry traffic to the remote intranet and large HTTP responses get cut off abruptly. Restore end-to-end connectivity.",
         "hints": [
-            "Review `/etc/wireguard/wg0.conf` on `hq-vpn-gw` and run `wg-apply` to see the warnings about handshake, `AllowedIPs` and `MTU`.",
-            f"Check the internal IP of the remote node on `branch-vpn-gw` (`ip -4 addr show wg0` -> `10.{so}.0.2/24`). In `wg0.conf`, `AllowedIPs` pointed to a nonexistent `.99.2/32` subnet.",
+            "Review `/etc/wireguard/wg0.conf` on `hq-vpn-gw`, run `wg-apply` and compare the tunnel network and MTU at both ends (`ip -4 addr show wg0`).",
+            f"Check the internal IP of the remote node on `branch-vpn-gw` (`ip -4 addr show wg0` -> `10.{so}.0.2/24`). In `wg0.conf`, `AllowedIPs` pointed to a nonexistent `.99.2/32` subnet, the `Endpoint` port is not the one `branch-vpn-gw` listens on, and `MTU = 1580` exceeds the tunnel's 1420: large packets do not get through.",
             f"Set `Endpoint = <IP_BRANCH>:{rp}`, `AllowedIPs = 10.{so}.0.0/24` and `MTU = 1420` in `/etc/wireguard/wg0.conf`, and apply with `wg-apply`.",
         ],
         "solution_summary": (

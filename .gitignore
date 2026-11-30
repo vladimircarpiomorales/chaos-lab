@@ -19,3 +19,6 @@ REVISION_ARGON*.md
 TAREA_ARGON*.md
 CONTEXTO_PARA_ARGON*
 RELEASE_*.md
+
+# Encargos e informes de Codex (locales)
+INFORME_*.md

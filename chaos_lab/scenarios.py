@@ -1214,8 +1214,8 @@ chmod +x /usr/local/bin/wg-apply
             },
         ],
         "hints": [
-            "Revisa `/etc/wireguard/wg0.conf` en `hq-vpn-gw` y ejecuta `wg-apply` para ver los avisos de handshake, `AllowedIPs` y `MTU`.",
-            f"Comprueba la IP interna del nodo remoto en `branch-vpn-gw` (`ip -4 addr show wg0` -> `10.{subnet_oct}.0.2/24`). En `wg0.conf`, `AllowedIPs` apuntaba a una subred `.99.2/32` inexistente.",
+            "Revisa `/etc/wireguard/wg0.conf` en `hq-vpn-gw`, ejecuta `wg-apply` y compara la red y la MTU del túnel en los dos extremos (`ip -4 addr show wg0`).",
+            f"Comprueba la IP interna del nodo remoto en `branch-vpn-gw` (`ip -4 addr show wg0` -> `10.{subnet_oct}.0.2/24`). En `wg0.conf`, `AllowedIPs` apuntaba a una subred `.99.2/32` inexistente, el puerto del `Endpoint` no es el que escucha `branch-vpn-gw` y `MTU = 1580` supera los 1420 del túnel: los paquetes grandes no pasan.",
             f"Ajusta `Endpoint = <IP_BRANCH>:{real_port}`, `AllowedIPs = 10.{subnet_oct}.0.0/24` y `MTU = 1420` en `/etc/wireguard/wg0.conf`, y aplica con `wg-apply`.",
         ],
         "topology": {
@@ -1733,6 +1733,7 @@ SCENARIO_CATALOG: list[dict[str, Any]] = [
         "estimated_min": 7,
         "tags": ["Nginx", "Sockets"],
         "certs": ["LPIC-2"],
+        "objetivos_lpi": ["208.4"],
         "blind_alert": (
             "PAGERDUTY [SEV-1] · El balanceador `edge-proxy` devuelve errores 502 en `http://127.0.0.1:8080/health`. "
             "Tienes terminales abiertas en `edge-proxy` y `payments-api`. Restablece el tráfico sin perder el servicio."
@@ -1752,6 +1753,7 @@ SCENARIO_CATALOG: list[dict[str, Any]] = [
         "estimated_min": 6,
         "tags": ["iptables"],
         "certs": ["LPIC-2", "CCNP"],
+        "objetivos_lpi": ["212.1"],
         "blind_alert": (
             "ALERTMANAGER [CRIT] · El recolector `client-probe` dejó de recibir métricas HTTP desde el nodo `metrics-srv`. "
             "El equipo de plataforma jura que el proceso exporter sigue arrancado. Averigua qué ocurre en la red."
@@ -1771,6 +1773,7 @@ SCENARIO_CATALOG: list[dict[str, Any]] = [
         "estimated_min": 5,
         "tags": ["ACLs", "Permisos"],
         "certs": ["LPIC-1"],
+        "objetivos_lpi": ["104.5"],
         "blind_alert": (
             "TICKET OPS-409 · El usuario `alumno` (miembro de `auditores`) recibe `Permission denied` al lanzar "
             "`/srv/vault/close_month.sh`, a pesar de que `ls -l` aparenta tener permisos de grupo suficientes."
@@ -1790,6 +1793,7 @@ SCENARIO_CATALOG: list[dict[str, Any]] = [
         "estimated_min": 6,
         "tags": ["Rocky Linux 9", "Bash", "Entorno"],
         "certs": ["LPIC-1"],
+        "objetivos_lpi": ["105.1", "105.2"],
         "blind_alert": (
             "PAGERDUTY [SEV-2] · Tras un despliegue manual en `rocky-billing`, el demonio `/opt/billing/billingd.sh` "
             "no levanta el puerto local de facturación. Restaura el arranque limpio del servicio."
@@ -1808,7 +1812,8 @@ SCENARIO_CATALOG: list[dict[str, Any]] = [
         "points": 190,
         "estimated_min": 7,
         "tags": ["Procesos", "Cron"],
-        "certs": ["LPIC-2"],
+        "certs": ["LPIC-1"],
+        "objetivos_lpi": ["103.5", "107.2"],
         "blind_alert": (
             "ALERTMANAGER [DISK-URGENT] · `/var/log/ingest/overflow.log` crece decenas de KB por segundo y si matas el proceso "
             "a ciegas reaparece al minuto siguiente. ¡PROHIBIDO reiniciar o matar el proceso crítico `core-dispatcher`!"
@@ -1827,7 +1832,8 @@ SCENARIO_CATALOG: list[dict[str, Any]] = [
         "points": 190,
         "estimated_min": 8,
         "tags": ["DNS", "Redis"],
-        "certs": ["LPIC-2"],
+        "certs": ["LPIC-1"],
+        "objetivos_lpi": ["109.4"],
         "blind_alert": (
             "PAGERDUTY [SEV-2] · `/opt/app/healthcheck.sh` falla en `app-node` al intentar leer el estado de sesión en `cache.internal`. "
             "Tienes acceso tanto a `app-node` como al nodo `redis-cache`."
@@ -1846,7 +1852,8 @@ SCENARIO_CATALOG: list[dict[str, Any]] = [
         "points": 160,
         "estimated_min": 6,
         "tags": ["sudo", "Usuarios"],
-        "certs": ["LPIC-2"],
+        "certs": ["LPIC-1"],
+        "objetivos_lpi": ["110.1", "107.1"],
         "blind_alert": (
             "CONSOLA SERIE DE RESCATE · Un cambio mal aplicado dejó inoperativo `sudo` en todo el servidor y bloqueó "
             "el acceso del operador `alumno`, rompiendo el pipeline `/usr/local/bin/deploy-check`."
@@ -1866,6 +1873,7 @@ SCENARIO_CATALOG: list[dict[str, Any]] = [
         "estimated_min": 9,
         "tags": ["iproute2", "Routing"],
         "certs": ["LPIC-2", "CCNP"],
+        "objetivos_lpi": ["205.3"],
         "blind_alert": (
             "NOC TICKET [NET-88] · Desde `gateway-rtr` es imposible conectar con el servicio interno en el puerto `8090` de la VIP "
             "anunciada en la interfaz `lo` de `branch-srv` (`RTNETLINK` / paquetes descartados). Restablece la ruta IPv4."
@@ -1885,6 +1893,7 @@ SCENARIO_CATALOG: list[dict[str, Any]] = [
         "estimated_min": 7,
         "tags": ["Nginx", "VirtualHosts", "Permisos"],
         "certs": ["LPIC-2"],
+        "objetivos_lpi": ["208.4"],
         "blind_alert": (
             "PAGERDUTY [WEB-04] · Las peticiones a `http://portal.corp.local/` devuelven una página fantasma de mantenimiento "
             "o errores HTTP 503/403 en lugar del portal productivo."
@@ -1903,7 +1912,8 @@ SCENARIO_CATALOG: list[dict[str, Any]] = [
         "points": 350,
         "estimated_min": 12,
         "tags": ["Nginx", "Firewall", "Redis"],
-        "certs": [],
+        "certs": ["LPIC-2"],
+        "objetivos_lpi": ["208.4", "212.1"],
         "blind_alert": (
             "INCIDENTE MAYOR [SEV-0 · 03:14 AM] · Caída total de transacciones en `/api/tx` a través de `edge-lb:8080`. "
             "Topología de 3 nodos (`edge-lb` -> `core-api` -> `vault-db`). Hay múltiples fallos simultáneos en distintas capas."
@@ -1916,20 +1926,22 @@ SCENARIO_CATALOG: list[dict[str, Any]] = [
     },
     {
         "id": "vpn-wireguard-overlay",
-        "title": "Túnel WireGuard S2S Caído y Bloqueo por MTU",
+        "title": "Túnel WireGuard S2S Caído y Respuestas Grandes Cortadas",
         "category": "Redes y routing",
         "difficulty": "Avanzado",
         "points": 250,
         "estimated_min": 9,
         "tags": ["WireGuard", "MTU"],
-        "certs": ["LPIC-2", "CCNP"],
+        "certs": ["CCNP"],
+        "objetivos_lpi": [],
         "blind_alert": (
             "NOC [VPN-S2S] · El túnel entre `hq-vpn-gw` y `branch-vpn-gw` no levanta tráfico hacia la intranet remota "
-            "y las respuestas HTTP grandes se cortan en seco. Restablece `/etc/wireguard/wg0.conf`."
+            "y las respuestas HTTP grandes se cortan en seco. Restablece la conectividad extremo a extremo."
         ),
         "briefing": (
-            "El nodo `hq-vpn-gw` gestiona su túnel hacia `branch-vpn-gw` mediante `/etc/wireguard/wg0.conf` y `wg-apply`, "
-            "pero tiene fallos combinados de puerto Endpoint, subred AllowedIPs y tamaño de MTU."
+            "Desde `hq-vpn-gw` no se alcanza la intranet de `branch-vpn-gw` y las respuestas HTTP grandes se interrumpen. "
+            "Diagnostica el túnel y restablece la conectividad extremo a extremo. Abre la terminal en `hq-vpn-gw`; "
+            "su configuración está en `/etc/wireguard/wg0.conf` y se aplica con `wg-apply`."
         ),
         "builder": _build_wireguard_overlay,
     },
@@ -1942,6 +1954,7 @@ SCENARIO_CATALOG: list[dict[str, Any]] = [
         "estimated_min": 8,
         "tags": ["OpenSSL", "TLS/PKI"],
         "certs": ["LPIC-2", "AZ-104"],
+        "objetivos_lpi": ["208.2"],
         "blind_alert": (
             "SECOPS [TLS-ERR] · Los clientes estrictos en `api-client` rechazan la conexión HTTPS contra `vault.corp.internal` "
             "pese a confiar en la CA raíz `/etc/ssl/corp/ca.crt`. Prohibido desactivar la verificación TLS en el cliente."
@@ -1961,6 +1974,7 @@ SCENARIO_CATALOG: list[dict[str, Any]] = [
         "estimated_min": 8,
         "tags": ["DNS/BIND", "SOA"],
         "certs": ["LPIC-2"],
+        "objetivos_lpi": ["207.2"],
         "blind_alert": (
             "PAGERDUTY [DNS-53] · Los clientes en `app-client` no logran resolver `portal.corp.lan` contra `ns1-master` "
             "tras una edición manual fallida en `/etc/bind/zones/db.corp.lan`."
@@ -1980,6 +1994,7 @@ SCENARIO_CATALOG: list[dict[str, Any]] = [
         "estimated_min": 11,
         "tags": ["UDR/NVA", "NSG"],
         "certs": ["AZ-104"],
+        "objetivos_lpi": [],
         "blind_alert": (
             "AZURE MONITOR [VNET-CRIT] · `vnet-web` no alcanza la VIP del backend en `vnet-db` a través del Virtual Appliance `nva-fw`. "
             "Revisa tablas de rutas UDR, IP Forwarding del NVA y reglas de prioridad en `NSG_INBOUND`."
@@ -1999,6 +2014,7 @@ SCENARIO_CATALOG: list[dict[str, Any]] = [
         "estimated_min": 9,
         "tags": ["sshd", "auth.log", "nftables"],
         "certs": ["LPIC-2"],
+        "objetivos_lpi": ["212.1", "212.3", "212.4"],
         "blind_alert": (
             "SIEM [SSH-BRUTE] · `ssh-victim` acumula una ráfaga de `Failed password` y usuarios inexistentes en `/var/log/auth.log`. "
             "El equipo de operaciones sigue necesitando entrar por SSH desde `ops-client`. Contén el ataque sin cortar el acceso legítimo."
@@ -2018,6 +2034,7 @@ SCENARIO_CATALOG: list[dict[str, Any]] = [
         "estimated_min": 8,
         "tags": ["nftables", "Detección"],
         "certs": ["LPIC-2", "CCNA"],
+        "objetivos_lpi": ["212.1", "212.4"],
         "blind_alert": (
             "IDS [RECON-SCAN] · `edge-srv` registra un pico de conexiones nuevas hacia cientos de puertos distintos. "
             "El servicio de inventario debe seguir accesible para `app-client`. Localiza el origen y mitígalo."
@@ -2036,7 +2053,8 @@ SCENARIO_CATALOG: list[dict[str, Any]] = [
         "points": 280,
         "estimated_min": 11,
         "tags": ["DNS", "cron", "nftables"],
-        "certs": [],
+        "certs": ["LPIC-1", "LPIC-2"],
+        "objetivos_lpi": ["103.5", "107.2", "212.1", "212.4"],
         "blind_alert": (
             "EDR [DNS-TUNNEL] · `infected-host` emite consultas DNS anómalas de gran longitud hacia el exterior. "
             "Hay datos de clientes en `/srv/finance`. Corta la fuga sin romper la resolución interna."
