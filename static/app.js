@@ -337,7 +337,9 @@ function closePreview() {
   $("pv-modal").classList.add("hidden");
   const id = state.previewId;
   state.previewId = null;
-  if (id) document.querySelector(`.sc-card[data-id="${CSS.escape(id)}"]`)?.focus();
+  if (!id) return;
+  if (!$("cov-modal").classList.contains("hidden")) $("cov-modal").querySelector(`[data-cov-preview="${CSS.escape(id)}"]`)?.focus();
+  else document.querySelector(`.sc-card[data-id="${CSS.escape(id)}"]`)?.focus();
 }
 
 /* -------------------- Lanzar / Detener / Sincronizar -------------------- */
@@ -1224,8 +1226,8 @@ function bindEvents() {
   $("btn-close-pv").addEventListener("click", closePreview);
   $("pv-modal").addEventListener("click", (e) => { if (e.target.id === "pv-modal") closePreview(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && state.previewId) closePreview(); });
-  $("btn-pv-launch").addEventListener("click", () => { const id = state.previewId; closePreview(); launchScenario(id, false); });
-  $("btn-pv-blind").addEventListener("click", () => { const id = state.previewId; closePreview(); launchScenario(id, true); });
+  $("btn-pv-launch").addEventListener("click", () => { const id = state.previewId; closePreview(); closeCoverage(); launchScenario(id, false); });
+  $("btn-pv-blind").addEventListener("click", () => { const id = state.previewId; closePreview(); closeCoverage(); launchScenario(id, true); });
   // Clic (o Enter/Espacio) en una tarjeta del catálogo: abre su ficha sin desplegar nada
   const scList = $("scenario-list");
   scList.addEventListener("click", (e) => {
@@ -1431,7 +1433,7 @@ async function loadCoverageData() {
 function coverageIndex() {
   const idx = {};
   for (const sc of state.scenarios) {
-    for (const o of sc.objetivos_lpi || []) (idx[o] = idx[o] || []).push(sc);
+    for (const o of new Set(sc.objetivos_lpi || [])) (idx[o] = idx[o] || []).push(sc);
   }
   return idx;
 }

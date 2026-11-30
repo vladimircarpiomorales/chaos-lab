@@ -345,13 +345,13 @@
        "id": "200.1",
        "peso": 6,
        "en": "Measure and Troubleshoot Resource Usage",
-       "es": "Medir recursos"
+       "es": "Medir y diagnosticar el uso de recursos"
       },
       {
        "id": "200.2",
        "peso": 2,
        "en": "Predict Future Resource Needs",
-       "es": "Predecir recursos"
+       "es": "Predecir las necesidades futuras de recursos"
       }
      ]
     },
@@ -370,13 +370,13 @@
        "id": "201.2",
        "peso": 3,
        "en": "Compiling a Linux kernel",
-       "es": "Compilar un kernel"
+       "es": "Compilar un kernel de Linux"
       },
       {
        "id": "201.3",
        "peso": 4,
        "en": "Kernel runtime management and troubleshooting",
-       "es": "Gestión del kernel en ejecución"
+       "es": "Gestión del kernel en ejecución y resolución de problemas"
       }
      ]
     },
@@ -426,7 +426,7 @@
        "id": "203.3",
        "peso": 2,
        "en": "Creating and configuring filesystem options",
-       "es": "Opciones del sistema de archivos"
+       "es": "Crear y configurar opciones del sistema de archivos"
       }
      ]
     },
@@ -445,7 +445,7 @@
        "id": "204.2",
        "peso": 2,
        "en": "Adjusting Storage Device Access",
-       "es": "Acceso a dispositivos de almacenamiento"
+       "es": "Ajustar el acceso a los dispositivos de almacenamiento"
       },
       {
        "id": "204.3",
@@ -501,7 +501,7 @@
        "id": "206.3",
        "peso": 1,
        "en": "Notify users on system-related issues",
-       "es": "Notificar problemas a los usuarios"
+       "es": "Notificar a los usuarios problemas del sistema"
       }
      ]
     }
@@ -575,7 +575,7 @@
        "id": "209.1",
        "peso": 5,
        "en": "Samba Server Configuration",
-       "es": "Servidor Samba"
+       "es": "Configuración del servidor Samba"
       },
       {
        "id": "209.2",
@@ -625,19 +625,19 @@
        "id": "211.1",
        "peso": 4,
        "en": "Using e-mail servers",
-       "es": "Servidores de correo electrónico"
+       "es": "Uso de servidores de correo electrónico"
       },
       {
        "id": "211.2",
        "peso": 2,
        "en": "Managing E-Mail Delivery",
-       "es": "Entrega de correo electrónico"
+       "es": "Gestión de la entrega de correo electrónico"
       },
       {
        "id": "211.3",
        "peso": 2,
        "en": "Managing Mailbox Access",
-       "es": "Acceso al buzón"
+       "es": "Gestión del acceso a los buzones"
       }
      ]
     },
@@ -656,7 +656,7 @@
        "id": "212.2",
        "peso": 2,
        "en": "Managing FTP servers",
-       "es": "Servidores FTP"
+       "es": "Gestión de servidores FTP"
       },
       {
        "id": "212.3",
