@@ -37,7 +37,7 @@ curl -fsSL https://raw.githubusercontent.com/vladimircarpiomorales/chaos-lab/mai
 ```
 
 - It will ask for your `sudo` password.
-- The first run builds the images: it takes a while and uses about 3.5 GB.
+- The first run downloads the prebuilt images (from GHCR): it takes a while and uses about 3.5 GB.
 - When it finishes, open `http://127.0.0.1:7820/`.
 - If it adds you to the `docker` or `kvm` groups, **log out and back in** so `arrancar.sh` and `docker` work without `sudo` (otherwise Docker will say "permission denied"). The lab it just started already works.
 
@@ -183,7 +183,7 @@ Optional, in a `.env` file at the repo root (not committed to git):
 | `CHAOS_PANEL_URL` | (empty) | If set, a “← Panel” button appears that returns to that URL (e.g. your dashboard) |
 | `CHAOS_EXPORT_DIR` | `./exports` | Where post-mortems are saved (e.g. a folder in your Obsidian vault) |
 
-The `chaos-debian`, `chaos-rocky`, `chaos-nginx`, `chaos-redis`, `chaos-lpic-debian`, `chaos-lpic-fedora`, `chaos-ldap-srv`, `chaos-ldap-cli`, `chaos-redes`, `chaos-dnslab-deb`, `chaos-dnslab-rocky`, and `chaos-arranque` images are built with `images/construir.sh` (run by `arrancar.sh` only if missing; the first time takes a few minutes). If they don't exist, the official images are used, which work but without the bundled tools.
+The `chaos-debian`, `chaos-rocky`, `chaos-nginx`, `chaos-redis`, `chaos-lpic-debian`, `chaos-lpic-fedora`, `chaos-ldap-srv`, `chaos-ldap-cli`, `chaos-redes`, `chaos-dnslab-deb`, `chaos-dnslab-rocky`, and `chaos-arranque` images are published to GHCR (`ghcr.io/vladimircarpiomorales/chaos-<name>:<VERSION>`) with each release, and `arrancar.sh` downloads them only if missing. If it can't download them, or with `CHAOS_CONSTRUIR=1 ./arrancar.sh`, it builds them locally with `images/construir.sh` (about 15 minutes). If that fails too, the official images are used, which work but without the bundled tools. These are lab images: user `alumno` has password `alumno`, the LDAP admin `admin`, and the TSIG/DNSSEC keys and LDAP CA in the published images are the same for everyone (they only work inside the containers; build locally if you want your own keys).
 
 ## Security
 

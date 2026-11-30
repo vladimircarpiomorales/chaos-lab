@@ -10,6 +10,8 @@ ver() { cat "${DIR}/$1/VERSION" 2>/dev/null || echo 1; }
 # Motor de contenedores: CHAOS_RUNTIME=podman|docker, o el primero que haya (podman → docker)
 RT="${CHAOS_RUNTIME:-}"
 [ -z "$RT" ] && { command -v podman >/dev/null 2>&1 && RT=podman || RT=docker; }
+# Enlaza cada imagen con el repo (GHCR la asocia al publicarla desde el CI)
+LBL=(--label "org.opencontainers.image.source=https://github.com/vladimircarpiomorales/chaos-lab")
 # ldap-srv y ldap-cli comparten una CA de laboratorio que se genera en cada construcción (en un directorio
 # temporal, nunca en el repo): por eso se construyen siempre juntas, aunque se pida solo una.
 construir_ldap() {
@@ -19,7 +21,7 @@ construir_ldap() {
     cp -r "${DIR}/ldap-srv" "${DIR}/ldap-cli" "$ctx/"
     for n in ldap-srv ldap-cli; do
         echo "→ localhost/chaos-${n}:$(ver "$n")"
-        "$RT" build -f "${DIR}/${n}/Containerfile" -t "localhost/chaos-${n}:$(ver "$n")" "$ctx"
+        "$RT" build "${LBL[@]}" -f "${DIR}/${n}/Containerfile" -t "localhost/chaos-${n}:$(ver "$n")" "$ctx"
     done
 }
 # dnslab-deb y dnslab-rocky (laboratorio DNS) comparten la clave TSIG y las claves DNSSEC de corp.lab, que se generan en
@@ -29,12 +31,12 @@ construir_dnslab() {
     local ctx n base; ctx="$(mktemp -d)"
     trap 'rm -rf "$ctx"' RETURN
     base="localhost/chaos-redes:$(ver redes)"
-    "$RT" image inspect "$base" >/dev/null 2>&1 || { echo "→ $base (base de dnslab-deb)"; "$RT" build -f "${DIR}/redes/Containerfile" -t "$base" "${DIR}/redes"; }
+    "$RT" image inspect "$base" >/dev/null 2>&1 || { echo "→ $base (base de dnslab-deb)"; "$RT" build "${LBL[@]}" -f "${DIR}/redes/Containerfile" -t "$base" "${DIR}/redes"; }
     "${DIR}/dnslab-claves.sh" "${ctx}/claves" "$base" "$RT"
     cp -r "${DIR}/dnslab-comun" "${DIR}/dnslab-deb" "${DIR}/dnslab-rocky" "$ctx/"
     for n in dnslab-deb dnslab-rocky; do
         echo "→ localhost/chaos-${n}:$(ver "$n")"
-        "$RT" build -f "${DIR}/${n}/Containerfile" -t "localhost/chaos-${n}:$(ver "$n")" "$ctx"
+        "$RT" build "${LBL[@]}" -f "${DIR}/${n}/Containerfile" -t "localhost/chaos-${n}:$(ver "$n")" "$ctx"
     done
 }
 LDAP_HECHO=0
@@ -50,7 +52,7 @@ for nombre in "${@:-debian lpic-debian lpic-fedora rocky nginx redis ldap-srv re
                 DNSLAB_HECHO=1;;
             *)
                 echo "→ localhost/chaos-${n}:$(ver "$n")"
-                "$RT" build -f "${DIR}/${n}/Containerfile" -t "localhost/chaos-${n}:$(ver "$n")" "${DIR}/${n}";;
+                "$RT" build "${LBL[@]}" -f "${DIR}/${n}/Containerfile" -t "localhost/chaos-${n}:$(ver "$n")" "${DIR}/${n}";;
         esac
     done
 done

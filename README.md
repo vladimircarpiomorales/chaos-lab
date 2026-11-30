@@ -37,7 +37,7 @@ curl -fsSL https://raw.githubusercontent.com/vladimircarpiomorales/chaos-lab/mai
 ```
 
 - Te pedirá la contraseña de `sudo`.
-- La primera vez construye las imágenes: tarda un rato y ocupa unos 3,5 GB.
+- La primera vez descarga las imágenes ya hechas (de GHCR): tarda un rato y ocupa unos 3,5 GB.
 - Al terminar, abre `http://127.0.0.1:7820/`.
 - Si te añade a los grupos `docker` o `kvm`, **cierra la sesión y vuelve a entrar** para que `arrancar.sh` y `docker` funcionen sin `sudo` (si no, Docker dará «permission denied»). El laboratorio que acaba de arrancar ya funciona.
 
@@ -184,7 +184,7 @@ Opcional, en un fichero `.env` en la raíz del repo (no se sube a git):
 | `CHAOS_PANEL_URL` | (vacío) | Si lo pones, sale un botón «← Panel» que vuelve a esa dirección (p. ej. tu dashboard) |
 | `CHAOS_EXPORT_DIR` | `./exports` | Dónde se guardan los post-mortem (p. ej. una carpeta de tu bóveda de Obsidian) |
 
-Las imágenes `chaos-debian`, `chaos-rocky`, `chaos-nginx`, `chaos-redis`, `chaos-lpic-debian`, `chaos-lpic-fedora`, `chaos-ldap-srv`, `chaos-ldap-cli`, `chaos-redes`, `chaos-dnslab-deb`, `chaos-dnslab-rocky` y `chaos-arranque` se construyen con `images/construir.sh` (lo hace `arrancar.sh` solo si faltan; la primera vez tarda unos minutos). Si no existen, se usan las imágenes oficiales, que funcionan pero sin las herramientas de serie.
+Las imágenes `chaos-debian`, `chaos-rocky`, `chaos-nginx`, `chaos-redis`, `chaos-lpic-debian`, `chaos-lpic-fedora`, `chaos-ldap-srv`, `chaos-ldap-cli`, `chaos-redes`, `chaos-dnslab-deb`, `chaos-dnslab-rocky` y `chaos-arranque` se publican en GHCR (`ghcr.io/vladimircarpiomorales/chaos-<nombre>:<VERSION>`) con cada release, y `arrancar.sh` las descarga solo si faltan. Si no puede descargarlas, o con `CHAOS_CONSTRUIR=1 ./arrancar.sh`, las construye en local con `images/construir.sh` (unos 15 minutos). Si tampoco puede, usa las imágenes oficiales, que funcionan pero sin las herramientas de serie. Son imágenes de laboratorio: el usuario `alumno` tiene la contraseña `alumno`, el admin de LDAP `admin`, y las claves TSIG/DNSSEC y la CA del LDAP de las imágenes publicadas son las mismas para todos (solo valen dentro de los contenedores; constrúyelas en local si quieres claves propias).
 
 ## Seguridad
 

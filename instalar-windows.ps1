@@ -196,7 +196,7 @@ grep -q '^\[user\]' /etc/wsl.conf 2>/dev/null || printf '\n[user]\ndefault=%s\n'
     Ok (T "Creado: $lnk" "Created: $lnk")
 
     Write-Host ""
-    Ok (T "Instalacion terminada. Arranco Chaos Lab AQUI MISMO: la primera vez construye las imagenes y tarda bastante (unos 3,5 GB)." "Installation finished. Starting Chaos Lab RIGHT HERE: the first time it builds the images and takes a while (about 3.5 GB).")
+    Ok (T "Instalacion terminada. Arranco Chaos Lab AQUI MISMO: la primera vez descarga las imagenes y tarda un rato (unos 3,5 GB)." "Installation finished. Starting Chaos Lab RIGHT HERE: the first time it downloads the images and takes a while (about 3.5 GB).")
     Write-Host (T "    Cuando este listo se abre el navegador. Deja abierta esta ventana mientras practiques" "    The browser opens when it is ready. Keep this window open while you practice")
     Write-Host (T "    (si la cierras, WSL apaga Linux y el laboratorio se para). Ctrl+C para pararlo." "    (if you close it, WSL shuts down Linux and the lab stops). Press Ctrl+C to stop it.")
     Write-Host (T "    Otro dia: doble clic en 'Chaos Lab' del escritorio. La web es http://127.0.0.1:7820/" "    Another day: double-click 'Chaos Lab' on the desktop. The web page is http://127.0.0.1:7820/")

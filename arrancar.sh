@@ -131,13 +131,36 @@ if ! vivo; then
         fi
         PY="${RAIZ}/.venv/bin/python"
     fi
-    # Primera vez: construir las imágenes propias (herramientas de serie, sin apt al desplegar). Necesita internet una vez.
-    for img in debian rocky nginx redis lpic-debian lpic-fedora ldap-srv ldap-cli redes dnslab-deb dnslab-rocky arranque; do
-        ver="$(cat "${RAIZ}/images/${img}/VERSION" 2>/dev/null || echo 1)"
-        if ! "$RT" image inspect "localhost/chaos-${img}:${ver}" >/dev/null 2>&1; then
-            echo "🧱 $(t "Construyendo imagen chaos-${img} (solo la primera vez)..." "Building image chaos-${img} (first time only)...")"
-            "${RAIZ}/images/construir.sh" "$img" >> "$LOG_FILE" 2>&1 \
-                || echo "⚠ $(t "No se pudo construir chaos-${img}: se usará la imagen oficial (ver ${LOG_FILE})" "Could not build chaos-${img}: the official image will be used (see ${LOG_FILE})")"
+    # Primera vez: las imágenes propias (herramientas de serie, sin apt al desplegar). Necesita internet una vez.
+    # Primero se intentan descargar ya hechas de GHCR (las publica el CI en cada release); si no están, se construyen.
+    # CHAOS_CONSTRUIR=1 obliga a construirlas aquí. Las parejas ldap-* y dnslab-* comparten claves generadas al
+    # construir: se descargan o se construyen siempre las dos juntas, nunca una de cada origen.
+    GHCR="${CHAOS_GHCR:-ghcr.io/vladimircarpiomorales}"
+    ver_img() { cat "${RAIZ}/images/$1/VERSION" 2>/dev/null || echo 1; }
+    for grupo in debian rocky nginx redis lpic-debian lpic-fedora "ldap-srv ldap-cli" redes "dnslab-deb dnslab-rocky" arranque; do
+        falta=0
+        for img in $grupo; do
+            "$RT" image inspect "localhost/chaos-${img}:$(ver_img "$img")" >/dev/null 2>&1 || falta=1
+        done
+        [ "$falta" = 1 ] || continue
+        bajado=0
+        if [ "${CHAOS_CONSTRUIR:-0}" != 1 ]; then
+            bajado=1
+            for img in $grupo; do
+                v="$(ver_img "$img")"
+                echo "⬇ $(t "Descargando imagen chaos-${img} (solo la primera vez)..." "Downloading image chaos-${img} (first time only)...")"
+                if "$RT" pull "${GHCR}/chaos-${img}:${v}" >> "$LOG_FILE" 2>&1 \
+                   && "$RT" tag "${GHCR}/chaos-${img}:${v}" "localhost/chaos-${img}:${v}"; then
+                    "$RT" rmi "${GHCR}/chaos-${img}:${v}" >/dev/null 2>&1 || true   # solo quita el nombre, las capas siguen
+                else
+                    bajado=0; break
+                fi
+            done
+        fi
+        if [ "$bajado" = 0 ]; then
+            echo "🧱 $(t "Construyendo imagen ${grupo// / + } (solo la primera vez)..." "Building image ${grupo// / + } (first time only)...")"
+            "${RAIZ}/images/construir.sh" ${grupo%% *} >> "$LOG_FILE" 2>&1 \
+                || echo "⚠ $(t "No se pudo construir ${grupo}: se usará la imagen oficial (ver ${LOG_FILE})" "Could not build ${grupo}: the official image will be used (see ${LOG_FILE})")"
         fi
     done
     setsid nohup env PYTHONPATH="$RAIZ" CHAOS_HOST="$HOST" CHAOS_PORT="$PUERTO" \

@@ -161,7 +161,7 @@ main() {   # todo dentro de una función: con «curl | bash» bash lee el script
         return 0
     fi
 
-    paso "$(t "Primer arranque: prepara Python y construye las imágenes (la primera vez tarda bastante, ~3,5 GB)" "First start: sets up Python and builds the images (the first time takes a while, ~3.5 GB)")"
+    paso "$(t "Primer arranque: prepara Python y descarga las imágenes (la primera vez tarda un rato, ~3,5 GB)" "First start: sets up Python and downloads the images (the first time takes a while, ~3.5 GB)")"
     if [ -n "$SG" ]; then
         CHAOS_RUNTIME="$RT" CHAOS_DIR_ARR="$DIR" sg docker -c '"$CHAOS_DIR_ARR/arrancar.sh"' </dev/null   # sg conserva el entorno
     else

@@ -1,0 +1,47 @@
+name: Imágenes
+
+# Construye las imágenes de los nodos y las publica en GHCR (ghcr.io/<dueño>/chaos-<nombre>:<VERSION>),
+# para que arrancar.sh las descargue en vez de construirlas (~15 min menos la primera vez).
+# Se lanza al publicar una etiqueta vX.Y o a mano desde la pestaña Actions.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: imagenes
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      CHAOS_RUNTIME: podman
+      IMAGENES: debian rocky nginx redis lpic-debian lpic-fedora ldap-srv ldap-cli redes dnslab-deb dnslab-rocky arranque
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Construir todas las imágenes
+        run: ./images/construir.sh debian rocky nginx redis lpic-debian lpic-fedora ldap redes dnslab arranque
+
+      - name: Entrar en GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | podman login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Publicar
+        run: |
+          dueno="$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
+          for img in $IMAGENES; do
+            ver="$(cat "images/${img}/VERSION" 2>/dev/null || echo 1)"
+            for tag in "$ver" latest; do
+              destino="ghcr.io/${dueno}/chaos-${img}:${tag}"
+              podman tag "localhost/chaos-${img}:${ver}" "$destino"
+              podman push "$destino"
+            done
+            echo "✔ chaos-${img}:${ver}" >> "$GITHUB_STEP_SUMMARY"
+          done
