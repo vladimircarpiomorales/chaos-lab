@@ -16,6 +16,7 @@ RUN apt-get update \
       sysstat iftop iptraf-ng \
       zip unzip at gnupg xvfb x11-utils xauth ipcalc netbase wpasupplicant socat tzdata chrony rsyslog logrotate \
       systemd-journal-remote postfix tmux \
+      cups cups-client cups-bsd tigervnc-standalone-server tigervnc-tools x11-xserver-utils xterm dconf-cli \
  && rm -rf /var/lib/apt/lists/*
 # Usuario de prácticas (el jugador trabaja como alumno, con sudo y contraseña «alumno»)
 RUN useradd -m -s /bin/bash alumno \

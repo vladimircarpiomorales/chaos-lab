@@ -42,7 +42,7 @@ IMAGE_CANDIDATES: dict[str, list[str]] = {
         "docker.io/library/debian:trixie",
     ],
     "lpic-debian": [
-        "localhost/chaos-lpic-debian:1",
+        "localhost/chaos-lpic-debian:2",
         "docker.io/library/debian:trixie",
     ],
     "lpic-fedora": [

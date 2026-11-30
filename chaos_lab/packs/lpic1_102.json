@@ -883,5 +883,109 @@
     "blind_alert": "INCIDENCIA [SCRIPT] · El script de archivado y rotación de copias de producción falla con algunos directorios y no rota bien los archivos antiguos.",
     "preparar": "set -u\nexport RETO=/home/alumno/retos/r105-script-produccion\n\n# dataset con nombres con espacios y uno con guion\nmkdir -p datos/subdir\necho 'informe final' > 'datos/-informe final.txt'\necho 'reporte anual' > 'datos/reporte anual.txt'\necho 'datos internos' > 'datos/subdir/datos internos.txt'\necho 'otro' > 'datos/otro.txt'\n\n# script roto\ncat > archivar.sh <<'F'\n#!/bin/bash\n# Script de archivado de producción con errores\nORIGEN=\"$1\"\nCONSERVAR=\"${2:-5}\"\n\nmkdir -p archivos\n\n# Empaqueta todo el contenido de ORIGEN\nFILES=$(ls \"$ORIGEN\")\nNOMBRE=\"backup-$(date +%Y%m%d%H%M%S)\"\ntar -czf \"archivos/$NOMBRE.tar.gz\" $FILES\n\n# Rotación: conserva solo los N más recientes\ntotal=$(ls archivos/*.tar.gz | wc -l)\nif [ \"$total\" > \"$CONSERVAR\" ]; then\n  while [ \"$total\" -gt \"$CONSERVAR\" ]; do\n    antiguo=$(ls -t archivos/*.tar.gz | tail -n 1)\n    rm -f \"$antiguo\"\n    total=$(ls archivos/*.tar.gz | wc -l)\n  done\nfi\n\nexit 0\nF\nchmod +x archivar.sh",
     "comprobar": "set -u\n\n# Cada prueba corre en un subshell, en una copia temporal del script (no depende del estado del reto)\nnueva_copia() {\n    T=$(mktemp -d) || return 1\n    trap 'cd /; rm -rf \"$T\"' EXIT\n    cp archivar.sh \"$T/\" || return 1\n    cd \"$T\" || return 1\n}\n\ntest_dataset_completo() (\n    D=$PWD/datos\n    nueva_copia || exit 1\n    cp -a \"$D\" datos\n    ./archivar.sh datos 5 >/dev/null 2>&1 || exit 1\n    [ \"$(ls archivos/*.tar.gz 2>/dev/null | wc -l)\" -eq 1 ] || exit 1\n    tarfile=$(ls archivos/*.tar.gz)\n    tar -tzf \"$tarfile\" | grep -v '/$' | sed -E 's#^\\./##; s#^datos/##' | sort > lista_tar\n    (cd datos && find . -type f | sed 's#^\\./##' | sort) > lista_find\n    [ -s lista_find ] && cmp -s lista_tar lista_find\n)\n\ntest_rotacion() (\n    N=$1; MAX=$2\n    nueva_copia || exit 1\n    mkdir datos archivos\n    echo x > datos/x.txt\n    for i in $(seq 1 \"$MAX\"); do\n        f=$(printf 'archivos/backup-%02d.tar.gz' \"$i\")\n        tar -czf \"$f\" datos\n        touch -d \"@$((1704067200 + i * 86400))\" \"$f\"\n    done\n    ./archivar.sh datos \"$N\" >/dev/null 2>&1 || exit 1\n    [ \"$(ls archivos/*.tar.gz | wc -l)\" -eq \"$N\" ] || exit 1\n    # sobreviven los más recientes: el nuevo y los N-1 últimos de los antiguos\n    for i in $(seq $((MAX - N + 2)) \"$MAX\"); do\n        [ -f \"$(printf 'archivos/backup-%02d.tar.gz' \"$i\")\" ] || exit 1\n    done\n    [ ! -f archivos/backup-01.tar.gz ] || exit 1\n    # sin ficheros basura con nombre numérico\n    [ -z \"$(find . -maxdepth 1 -type f -regex '\\./[0-9]+')\" ]\n)\n\ntest_origen_inexistente() (\n    nueva_copia || exit 1\n    ./archivar.sh noexiste 5 >/dev/null 2>&1 && exit 1\n    [ -z \"$(find . -name '*.tar.gz' 2>/dev/null)\" ]\n)\n\nscript_es_el_programa() (\n    # sigue siendo el archivador: con ORIGEN crea un archivo en archivos/ que contiene el origen\n    nueva_copia || exit 1\n    mkdir origen; echo contenido-unico-7731 > origen/f.txt\n    ./archivar.sh origen 2 >/dev/null 2>&1 || exit 1\n    tar -xzOf archivos/*.tar.gz 2>/dev/null | grep -q contenido-unico-7731\n)\n\nbash_n_ok() { bash -n archivar.sh; }\n\ncomprueba \"bash -n no detecta errores de sintaxis\" bash_n_ok\ncomprueba \"con datos funciona y el archivo generado contiene todos los ficheros\" test_dataset_completo\ncomprueba \"con CONSERVAR=10 rota hasta dejar los 10 más recientes\" test_rotacion 10 12\ncomprueba \"con CONSERVAR=3 rota hasta dejar los 3 más recientes\" test_rotacion 3 5\ncomprueba \"con origen inexistente sale no cero y no deja archivo\" test_origen_inexistente\ncomprueba \"el script sigue archivando el origen que se le pasa\" script_es_el_programa\n"
+  },
+  {
+    "id": "lpic1-impresion-cola",
+    "reto": "r108-impresion-cola",
+    "title": "Impresora de oficina que no imprime y trabajos viejos atascados",
+    "briefing": "Desde esta máquina no sale nada por la impresora de la oficina. Ejecutas `lp informe.txt` o `lpr informe.txt` sin indicar impresora y los documentos no llegan, y hay trabajos viejos atascados que no deberían imprimirse.\nDebes dejar funcionando la cola `oficina` (que apunta a `socket://127.0.0.1:9100`) de forma que los trabajos se envíen sin tener que usar `-d`. Además, cancela los trabajos viejos SIN imprimirlos. La cola `antigua` debe seguir existiendo.\nEl usuario de trabajo es `alumno`; usa `sudo` para administrar CUPS. Tu terminal se abre en `$RETO`.",
+    "hints": [
+      "CUPS gestiona las colas de impresión y cada una tiene su estado y su configuración. Empieza mirando el estado general con `lpstat`.",
+      "`lpstat -p oficina` muestra si está habilitada y si acepta. `lpstat -d` muestra el destino por defecto. Para ver los trabajos atascados, `lpstat -o oficina`. Los comandos de administración son `cupsenable`, `cupsaccept` y `lpadmin`.",
+      "Primero cancela los trabajos viejos con `cancel -a oficina` (la cola está parada, así no llegan a imprimirse); después `sudo cupsenable oficina`, `sudo cupsaccept oficina` y `sudo lpadmin -d oficina`. Verifica con `lpstat -p oficina`, `lpstat -d` y que el puerto de la impresora sigue siendo el 9100."
+    ],
+    "solution_summary": "La cola `oficina` estaba deshabilitada con `cupsdisable` y rechazaba trabajos con `cupsreject`, por lo que los envíos directos no se imprimían. Además el destino por defecto era `antigua`, una cola que apunta a un puerto sin servicio; por eso `lp` y `lpr` sin `-d` no llegaban a la impresora de oficina. Había 2 trabajos viejos encolados con la cola parada. Se arregla cancelando antes los trabajos viejos con `cancel -a oficina` (si se habilita primero la cola, los imprime), y después `cupsenable oficina`, `cupsaccept oficina` y `lpadmin -d oficina`.",
+    "difficulty": "Intermedio",
+    "points": 220,
+    "estimated_min": 15,
+    "tipo": "averia",
+    "certs": [
+      "LPIC-1"
+    ],
+    "tags": [
+      "CUPS",
+      "lp",
+      "lpr",
+      "lpadmin",
+      "cupsdisable",
+      "cupsreject",
+      "colas"
+    ],
+    "objetivos_lpi": [
+      "108.4"
+    ],
+    "category": "LPIC-1 · 102-500",
+    "blind_alert": "INCIDENCIA [IMPRESIÓN] · La impresora de la oficina no imprime y hay trabajos atascados. El usuario dice que lanza `lp` y `lpr` sin más y no sale nada.",
+    "preparar": "mkdir -p /run/cups\n/usr/sbin/cupsd >/tmp/cups.log 2>&1 &\nfor i in $(seq 1 30); do lpstat -r 2>/dev/null | grep -q 'scheduler is running' && break; sleep 1; done\nmkdir -p /var/spool/impresora-falsa\n: > /var/spool/impresora-falsa/recibido\nsetsid nohup socat -u TCP-LISTEN:9100,reuseaddr,fork OPEN:/var/spool/impresora-falsa/recibido,creat,append >/tmp/socat9100.log 2>&1 &\nlpadmin -p antigua -v socket://127.0.0.1:9999 -E -m raw >/tmp/lpadmin.antigua.log 2>&1\nlpadmin -p oficina -v socket://127.0.0.1:9100 -E -m raw >/tmp/lpadmin.oficina.log 2>&1\ncupsdisable oficina\necho \"OLD-JOB-MARK-old1 no imprimir\" > /tmp/old1.txt\necho \"OLD-JOB-MARK-old2 no imprimir\" > /tmp/old2.txt\nlp -d oficina /tmp/old1.txt /tmp/old2.txt >/dev/null 2>&1\ncupsreject oficina\nlpadmin -d antigua",
+    "comprobar": "sonde_lp_llega() {\n  local marca=\"LP-$RANDOM\"\n  echo \"MARCA-$marca\" > /tmp/sonda-$marca\n  runuser -u alumno -- lp /tmp/sonda-$marca >/dev/null 2>&1 || return 1\n  for i in $(seq 1 20); do\n    grep -q -- \"MARCA-$marca\" /var/spool/impresora-falsa/recibido 2>/dev/null && return 0\n    sleep 1\n  done\n  return 1\n}\nsonde_lpr_llega() {\n  local marca=\"LPR-$RANDOM\"\n  echo \"MARCA-$marca\" > /tmp/sonda-$marca\n  runuser -u alumno -- lpr /tmp/sonda-$marca >/dev/null 2>&1 || return 1\n  for i in $(seq 1 20); do\n    grep -q -- \"MARCA-$marca\" /var/spool/impresora-falsa/recibido 2>/dev/null && return 0\n    sleep 1\n  done\n  return 1\n}\nsonde_acepta() {\n  local marca=\"ACE-$RANDOM\"\n  echo \"MARCA-$marca\" > /tmp/sonda-$marca\n  runuser -u alumno -- lp -d oficina /tmp/sonda-$marca >/tmp/lp-acepta.log 2>&1 || return 1\n  for i in $(seq 1 20); do\n    grep -q -- \"MARCA-$marca\" /var/spool/impresora-falsa/recibido 2>/dev/null && return 0\n    sleep 1\n  done\n  return 1\n}\ncomprueba \"la impresora por defecto es oficina\" bash -c 'lpstat -d 2>/dev/null | grep -qi \"oficina\"'\ncomprueba \"lp sin -d imprime en la oficina (llega a la impresora)\" sonde_lp_llega\ncomprueba \"lpr sin -d imprime en la oficina (llega a la impresora)\" sonde_lpr_llega\ncomprueba \"la cola oficina acepta trabajos (no rechaza)\" sonde_acepta\ncomprueba \"la cola oficina está habilitada\" bash -c 'lpstat -p oficina 2>/dev/null | grep -q \"enabled\"'\ncomprueba \"los trabajos viejos no se han impreso y ya no están en cola\" bash -c '! grep -q \"OLD-JOB-MARK\" /var/spool/impresora-falsa/recibido 2>/dev/null && [ -z \"$(lpstat -o oficina 2>/dev/null)\" ]'\ncomprueba \"la cola oficina sigue apuntando a socket://127.0.0.1:9100\" bash -c 'lpstat -v oficina 2>/dev/null | grep -q \"socket://127.0.0.1:9100\"'\ncomprueba \"la cola antigua sigue existiendo\" bash -c 'lpstat -v antigua >/dev/null 2>&1'"
+  },
+  {
+    "id": "lpic1-escritorio-remoto",
+    "reto": "r106-escritorio-remoto",
+    "title": "Acceso gráfico por SSH y VNC con autenticación rota",
+    "briefing": "El equipo de diseño no puede abrir aplicaciones gráficas de este servidor por SSH (`ssh -X diseno@localhost xterm` avisa de que no hay X11 o no puede abrir el display). Además, el escritorio remoto VNC en el puerto 5902 no acepta su contraseña (o no pide ninguna). Auditoría exige que el VNC NO acepte conexiones sin contraseña.\nYa existe el usuario `diseno` y `alumno` tiene acceso por clave pública a `diseno`. El VNC debe seguir ejecutándose como `diseno`, no como root.\nTu terminal se abre en `$RETO`; usa `sudo` para tocar la configuración del sistema.",
+    "hints": [
+      "Hay dos servicios implicados: el servidor SSH y el servidor VNC. Para lo de SSH piensa qué parte de la configuración de `sshd` (incluidos los ficheros que se incluyen desde `/etc/ssh/sshd_config.d/`) afecta a las aplicaciones gráficas. Para VNC, mira con `ps` cómo se lanzó el proceso `Xvnc` y qué hay en `/home/diseno/.vnc`.",
+      "Compara la configuración efectiva de `sshd` (`sshd -T`) con lo que necesita el reenvío gráfico; recuerda que `sshd` no relee los cambios hasta que lo recargues. En VNC, comprueba con qué opciones de seguridad se arrancó `Xvnc` y quién es dueño del fichero de contraseña de `diseno` y qué permisos tiene.",
+      "Edita `/etc/ssh/sshd_config.d/10-no-x11.conf` para dejar `X11Forwarding yes` y recarga `sshd` (en el contenedor no hay systemd: `pkill -HUP -x sshd`). Luego `chown diseno:diseno /home/diseno/.vnc/passwd; chmod 600 /home/diseno/.vnc/passwd`. Por último, mata el Xvnc y relánzalo como `diseno` con `Xvnc :2 -geometry 1024x768 -rfbauth /home/diseno/.vnc/passwd -desktop \"diseno\"`."
+    ],
+    "solution_summary": "1. El reenvío X11 de SSH estaba desactivado por un drop-in en `/etc/ssh/sshd_config.d/10-no-x11.conf` con `X11Forwarding no`; por eso `ssh -X` no podía abrir displays. Se cambia a `yes` y se reinicia `sshd`. 2. El fichero de contraseña VNC de `diseno` pertenecía a root y tenía permisos 644; Xvnc no podía usarlo y no autenticaba. Se corrige dueño y permisos. 3. El servidor VNC se arrancó con `-SecurityTypes None`, escuchando sin pedir contraseña. Se relanza con `-rfbauth` y sin `SecurityTypes None`, de modo que ofrezca VncAuth.",
+    "difficulty": "Avanzado",
+    "points": 300,
+    "estimated_min": 25,
+    "tipo": "averia",
+    "certs": [
+      "LPIC-1"
+    ],
+    "tags": [
+      "SSH",
+      "X11Forwarding",
+      "VNC",
+      "TigerVNC",
+      "Xvnc",
+      "vncpasswd",
+      "sshd"
+    ],
+    "objetivos_lpi": [
+      "106.2"
+    ],
+    "category": "LPIC-1 · 102-500",
+    "blind_alert": "INCIDENCIA [ACCESO REMOTO] · El equipo de diseño no puede abrir X11 por SSH y el VNC no pide contraseña. Auditoría exige autenticación en VNC.",
+    "preparar": "useradd -m -s /bin/bash diseno\necho 'diseno:diseno' | chpasswd\nmkdir -p /home/alumno/.ssh /home/diseno/.ssh /home/diseno/.vnc\nchown alumno:alumno /home/alumno/.ssh\nchmod 700 /home/alumno/.ssh\nrunuser -u alumno -- ssh-keygen -t ed25519 -N '' -f /home/alumno/.ssh/id_ed25519 >/dev/null 2>&1\ncp /home/alumno/.ssh/id_ed25519.pub /home/diseno/.ssh/authorized_keys\nchown -R diseno:diseno /home/diseno/.ssh /home/diseno/.vnc\nchmod 700 /home/diseno/.ssh /home/diseno/.vnc\nchmod 600 /home/diseno/.ssh/authorized_keys\nmkdir -p /run/sshd\nssh-keygen -A >/dev/null 2>&1\nmkdir -p /etc/ssh/sshd_config.d\necho 'X11Forwarding no' > /etc/ssh/sshd_config.d/10-no-x11.conf\nsetsid nohup /usr/sbin/sshd >/tmp/sshd.log 2>&1 &\nrunuser -u alumno -- setsid nohup Xvfb :0 -screen 0 1024x768x24 >/tmp/xvfb0.log 2>&1 &\nrunuser -u alumno -- env HOME=/home/alumno xauth -q add :0 . $(head -c16 /dev/urandom | od -An -tx1 | tr -d ' \\n')\necho 'export DISPLAY=:0' >> /home/alumno/.bashrc\nprintf 'Disen0vnc\\n' | runuser -u diseno -- vncpasswd -f > /home/diseno/.vnc/passwd\nchown root:root /home/diseno/.vnc/passwd\nchmod 644 /home/diseno/.vnc/passwd\nrunuser -u diseno -- setsid nohup Xvnc :2 -geometry 1024x768 -SecurityTypes None -desktop \"diseno\" >/tmp/xvnc2.log 2>&1 &",
+    "comprobar": "sonde_rfb() {\npython3 - <<'PY'\nimport socket, sys\ntry:\n    s = socket.create_connection(('127.0.0.1', 5902), timeout=5)\n    s.settimeout(5)\n    ver = s.recv(12)\n    s.sendall(ver)\n    n = ord(s.recv(1))\n    types = s.recv(n)\n    s.close()\n    sys.exit(0 if (2 in types and 1 not in types) else 1)\nexcept Exception:\n    sys.exit(1)\nPY\n}\ncomprueba \"ssh -X de alumno a diseno puede abrir un display remoto\" bash -c 'runuser -u alumno -- env HOME=/home/alumno DISPLAY=:0 ssh -X -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o PasswordAuthentication=no diseno@localhost \"xdpyinfo >/dev/null 2>&1 && echo OK\" 2>/dev/null | grep -q OK'\ncomprueba \"el puerto 5902 está escuchando\" bash -c 'ss -tln | grep -q \":5902\"'\ncomprueba \"el VNC del puerto 5902 exige contraseña a quien se conecta\" sonde_rfb\ncomprueba \"el fichero de contraseña VNC de diseno está bien protegido\" bash -c 'st=$(stat -c \"%U %a\" /home/diseno/.vnc/passwd); [[ \"$st\" =~ ^diseno\\ [0-7]00$ ]]'\ncomprueba \"el escritorio remoto del puerto 5902 se ejecuta como diseno, no como root\" bash -c 'pgrep -u diseno -f \"Xvnc :2\" >/dev/null 2>&1'"
+  },
+  {
+    "id": "lpic1-accesibilidad-aula",
+    "reto": "r106-accesibilidad-aula",
+    "title": "Perfil de accesibilidad del aula con dconf para todos los usuarios",
+    "briefing": "Esta máquina es la plantilla de los PCs del aula de un centro con alumnado con baja visión y movilidad reducida. Hay que dejar valores por defecto de accesibilidad EN EL SISTEMA para todos los usuarios, mediante la base de datos `local` de dconf, y bloquear los que no deben poder quitarse.\nValores pedidos:\n- Texto escalado: 1,5\n- Alto contraste: activado\n- Teclas persistentes (sticky keys): activadas\n- Teclas lentas (slow keys): activadas con 300 ms\n- Lector de pantalla: activado al iniciar sesión\n- Bloquear: texto escalado y alto contraste\nAdemás, deja en `notas.txt` 3 líneas donde anotes qué es Orca, un dispositivo braille y las teclas de ratón (mouse keys).\nTrabaja como `alumno`; los ficheros del sistema necesitan `sudo`. Tu terminal se abre en `$RETO`.",
+    "hints": [
+      "dconf guarda la configuración del sistema en `/etc/dconf/db/local.d/` y los bloqueos en `/etc/dconf/db/local.d/locks/`. El perfil `/etc/dconf/profile/user` debe leer la base de datos `local`.",
+      "Crea un fichero `.conf` en `/etc/dconf/db/local.d/` con las claves de GNOME y otro en `locks/` con las dos rutas bloqueadas. Asegúrate de que el perfil incluya `system-db:local`. Después ejecuta `sudo dconf update`.",
+      "Las claves son `org.gnome.desktop.interface text-scaling-factor`, `org.gnome.desktop.a11y.interface high-contrast`, `org.gnome.desktop.a11y.keyboard stickykeys-enable`, `slowkeys-enable` y `slowkeys-delay`, y `org.gnome.desktop.a11y.applications screen-reader-enabled`. Elimina o corrige cualquier fichero viejo que ponga `high-contrast=false`."
+    ],
+    "solution_summary": "Se añade `/etc/dconf/db/local.d/00-accesibilidad` con las claves necesarias, se bloquean text-scaling-factor y high-contrast en `/etc/dconf/db/local.d/locks/00-accesibilidad`, se corrige el perfil para que lea `system-db:local` y se elimina el fichero viejo que desactivaba el alto contraste. Ejecutar `dconf update` compila los cambios. `notas.txt` contiene las tres líneas pedidas.",
+    "difficulty": "Intermedio",
+    "points": 220,
+    "estimated_min": 15,
+    "tipo": "tarea",
+    "certs": [
+      "LPIC-1"
+    ],
+    "tags": [
+      "dconf",
+      "GNOME",
+      "accesibilidad",
+      "Orca",
+      "sticky keys",
+      "slow keys"
+    ],
+    "objetivos_lpi": [
+      "106.3"
+    ],
+    "category": "LPIC-1 · 102-500",
+    "blind_alert": "PETICIÓN [ACCESIBILIDAD] · Hay que configurar los valores por defecto de accesibilidad del aula para todos los usuarios y bloquear los que no se deben cambiar.",
+    "preparar": "mkdir -p /etc/dconf/profile /etc/dconf/db/local.d /etc/dconf/db/local.d/locks\ncat > /etc/dconf/profile/user <<'EOF'\nuser-db:user\nEOF\ncat > /etc/dconf/db/local.d/99-viejo <<'EOF'\n[org/gnome/desktop/a11y/interface]\nhigh-contrast=false\nEOF\n: > notas.txt",
+    "comprobar": "dconf_value() {\n  local user=\"$1\"; local key=\"$2\"\n  if command -v dbus-run-session >/dev/null 2>&1; then\n    runuser -u \"$user\" -- dbus-run-session -- dconf read \"$key\" 2>/dev/null\n  else\n    runuser -u \"$user\" -- dconf read \"$key\" 2>/dev/null\n  fi\n}\nsonde_clave_alumno() {\n  [ \"$(dconf_value alumno \"$1\")\" = \"$2\" ]\n}\nsonde_clave_nuevo() {\n  local u=\"sonda_dconf\"; local v\n  userdel -r \"$u\" >/dev/null 2>&1\n  useradd -m \"$u\" >/dev/null 2>&1 || return 1\n  v=$(dconf_value \"$u\" \"$1\")\n  userdel -r \"$u\" >/dev/null 2>&1\n  [ \"$v\" = \"$2\" ]\n}\nsonde_slow_completa() {\n  sonde_clave_alumno /org/gnome/desktop/a11y/keyboard/slowkeys-enable \"true\" &&\n  sonde_clave_alumno /org/gnome/desktop/a11y/keyboard/slowkeys-delay \"300\"\n}\ncomprueba \"texto escalado 1,5 por defecto\" sonde_clave_alumno /org/gnome/desktop/interface/text-scaling-factor \"1.5\"\ncomprueba \"alto contraste activado\" sonde_clave_alumno /org/gnome/desktop/a11y/interface/high-contrast \"true\"\ncomprueba \"teclas persistentes (sticky keys) activadas\" sonde_clave_alumno /org/gnome/desktop/a11y/keyboard/stickykeys-enable \"true\"\ncomprueba \"teclas lentas activadas con 300 ms\" sonde_slow_completa\ncomprueba \"lector de pantalla activado al iniciar sesión\" sonde_clave_alumno /org/gnome/desktop/a11y/applications/screen-reader-enabled \"true\"\ncomprueba \"un usuario nuevo ve el texto escalado 1,5\" sonde_clave_nuevo /org/gnome/desktop/interface/text-scaling-factor \"1.5\"\ncomprueba \"un usuario nuevo ve alto contraste\" sonde_clave_nuevo /org/gnome/desktop/a11y/interface/high-contrast \"true\"\ncomprueba \"escalado y alto contraste están bloqueados\" bash -c 'grep -q \"^/org/gnome/desktop/interface/text-scaling-factor$\" /etc/dconf/db/local.d/locks/* && grep -q \"^/org/gnome/desktop/a11y/interface/high-contrast$\" /etc/dconf/db/local.d/locks/*'\ncomprueba \"notas.txt menciona Orca\" bash -c 'grep -Eqi \"orca|lector de pantalla|screen reader\" notas.txt'\ncomprueba \"notas.txt menciona dispositivo braille\" bash -c 'grep -Eqi \"braille\" notas.txt'\ncomprueba \"notas.txt menciona teclas de ratón\" bash -c 'grep -Eqi \"teclas de ratón|mouse keys|keypad|teclado numérico\" notas.txt'\ncomprueba \"notas.txt tiene al menos 3 líneas\" bash -c '[ $(wc -l < notas.txt) -ge 3 ]'"
   }
 ]

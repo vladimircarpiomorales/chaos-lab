@@ -506,5 +506,69 @@
       "con origen inexistente sale no cero y no deja archivo": "with a nonexistent source it exits nonzero and leaves no file",
       "el script sigue archivando el origen que se le pasa": "the script still archives the source it is given"
     }
+  },
+  "lpic1-impresion-cola": {
+    "title": "The office printer won't print and old jobs are stuck",
+    "briefing": "Nothing comes out of the office printer from this machine. You run `lp informe.txt` or `lpr informe.txt` without specifying a printer and the documents never arrive, and there are old jobs stuck that should not print.\nYou must leave the `oficina` queue (which points to `socket://127.0.0.1:9100`) working so jobs are sent without having to use `-d`. Also cancel the old jobs WITHOUT printing them. The `antigua` queue must keep existing.\nThe working user is `alumno`; use `sudo` to administer CUPS. Your terminal opens in `$RETO`.",
+    "blind_alert": "INCIDENT [PRINTING] · The office printer isn't printing and there are stuck jobs. The user says they just run `lp` and `lpr` and nothing comes out.",
+    "hints": [
+      "CUPS manages print queues and each one has its own state and configuration. Start by looking at the overall status with `lpstat`.",
+      "`lpstat -p oficina` shows whether it is enabled and accepting jobs. `lpstat -d` shows the default destination. To see the stuck jobs, `lpstat -o oficina`. The administration commands are `cupsenable`, `cupsaccept`, and `lpadmin`.",
+      "First cancel the old jobs with `cancel -a oficina` (the queue is stopped, so they won't be printed); then `sudo cupsenable oficina`, `sudo cupsaccept oficina` and `sudo lpadmin -d oficina`. Verify with `lpstat -p oficina`, `lpstat -d`, and that the printer port is still 9100."
+    ],
+    "solution_summary": "The `oficina` queue was disabled with `cupsdisable` and rejected jobs with `cupsreject`, so direct submissions were not printed. In addition the default destination was `antigua`, a queue pointing to a port with no service; that is why `lp` and `lpr` without `-d` never reached the office printer. There were 2 old jobs queued while the queue was stopped. Fix it by first canceling the old jobs with `cancel -a oficina` (if you enable the queue first, it prints them), and then `cupsenable oficina`, `cupsaccept oficina` and `lpadmin -d oficina`.",
+    "checks": {
+      "la impresora por defecto es oficina": "the default printer is oficina",
+      "lp sin -d imprime en la oficina (llega a la impresora)": "lp without -d prints to the office (the job reaches the printer)",
+      "lpr sin -d imprime en la oficina (llega a la impresora)": "lpr without -d prints to the office (the job reaches the printer)",
+      "la cola oficina acepta trabajos (no rechaza)": "the oficina queue accepts jobs (does not reject them)",
+      "la cola oficina está habilitada": "the oficina queue is enabled",
+      "los trabajos viejos no se han impreso y ya no están en cola": "the old jobs have not been printed and are no longer queued",
+      "la cola oficina sigue apuntando a socket://127.0.0.1:9100": "the oficina queue still points to socket://127.0.0.1:9100",
+      "la cola antigua sigue existiendo": "the antigua queue still exists"
+    }
+  },
+  "lpic1-escritorio-remoto": {
+    "title": "Graphical access over SSH and VNC with broken authentication",
+    "briefing": "The design team can't open graphical applications on this server over SSH (`ssh -X diseno@localhost xterm` says there is no X11 or it can't open the display). Also, the VNC remote desktop on port 5902 does not accept its password (or doesn't ask for one). Audit requires that VNC does NOT accept passwordless connections.\nThe user `diseno` already exists and `alumno` has public key access to `diseno`. VNC must keep running as `diseno`, not as root.\nYour terminal opens in `$RETO`; use `sudo` to touch the system configuration.",
+    "blind_alert": "INCIDENT [REMOTE ACCESS] · The design team can't open X11 over SSH and VNC doesn't ask for a password. Audit requires VNC authentication.",
+    "hints": [
+      "There are two services involved: the SSH server and the VNC server. For SSH, think about which part of the `sshd` configuration (including the files included from `/etc/ssh/sshd_config.d/`) affects graphical applications. For VNC, use `ps` to see how the `Xvnc` process was started and what is in `/home/diseno/.vnc`.",
+      "Compare the effective `sshd` configuration (`sshd -T`) with what graphical forwarding needs; remember that `sshd` does not re-read changes until you reload it. For VNC, check which security options `Xvnc` was started with and who owns `diseno`'s password file and what permissions it has.",
+      "Edit `/etc/ssh/sshd_config.d/10-no-x11.conf` to set `X11Forwarding yes` and reload `sshd` (there is no systemd in the container: `pkill -HUP -x sshd`). Then `chown diseno:diseno /home/diseno/.vnc/passwd; chmod 600 /home/diseno/.vnc/passwd`. Finally, kill the Xvnc and relaunch it as `diseno` with `Xvnc :2 -geometry 1024x768 -rfbauth /home/diseno/.vnc/passwd -desktop \"diseno\"`."
+    ],
+    "solution_summary": "1. SSH X11 forwarding was disabled by a drop-in in `/etc/ssh/sshd_config.d/10-no-x11.conf` with `X11Forwarding no`; that is why `ssh -X` couldn't open displays. Change it to `yes` and restart `sshd`. 2. The VNC password file for `diseno` was owned by root and had permissions 644; Xvnc couldn't use it and did not authenticate. Owner and permissions are corrected. 3. The VNC server was started with `-SecurityTypes None`, listening without asking for a password. Relaunch it with `-rfbauth` and without `SecurityTypes None`, so it offers VncAuth.",
+    "checks": {
+      "ssh -X de alumno a diseno puede abrir un display remoto": "ssh -X from alumno to diseno can open a remote display",
+      "el puerto 5902 está escuchando": "port 5902 is listening",
+      "el VNC del puerto 5902 exige contraseña a quien se conecta": "the VNC on port 5902 requires a password from anyone connecting",
+      "el fichero de contraseña VNC de diseno está bien protegido": "diseno's VNC password file is well protected",
+      "el escritorio remoto del puerto 5902 se ejecuta como diseno, no como root": "the remote desktop on port 5902 runs as diseno, not as root"
+    }
+  },
+  "lpic1-accesibilidad-aula": {
+    "title": "Classroom accessibility profile with dconf for all users",
+    "briefing": "This machine is the template for the classroom PCs at a center with students with low vision and reduced mobility. You must set accessibility defaults SYSTEM-WIDE for all users, through the dconf `local` database, and lock the ones that must not be removable.\nRequested values:\n- Text scaling: 1.5\n- High contrast: enabled\n- Sticky keys: enabled\n- Slow keys: enabled at 300 ms\n- Screen reader: enabled at login\n- Lock: text scaling and high contrast\nAlso, leave in `notas.txt` 3 lines where you note what Orca is, a braille device, and mouse keys.\nWork as `alumno`; system files need `sudo`. Your terminal opens in `$RETO`.",
+    "blind_alert": "REQUEST [ACCESSIBILITY] · The classroom accessibility defaults must be configured for all users and the ones that must not be changed must be locked.",
+    "hints": [
+      "dconf stores system configuration in `/etc/dconf/db/local.d/` and locks in `/etc/dconf/db/local.d/locks/`. The profile `/etc/dconf/profile/user` must read the `local` database.",
+      "Create a `.conf` file in `/etc/dconf/db/local.d/` with the GNOME keys and another in `locks/` with the two locked paths. Make sure the profile includes `system-db:local`. Then run `sudo dconf update`.",
+      "The keys are `org.gnome.desktop.interface text-scaling-factor`, `org.gnome.desktop.a11y.interface high-contrast`, `org.gnome.desktop.a11y.keyboard stickykeys-enable`, `slowkeys-enable` and `slowkeys-delay`, and `org.gnome.desktop.a11y.applications screen-reader-enabled`. Delete or fix any old file that sets `high-contrast=false`."
+    ],
+    "solution_summary": "`/etc/dconf/db/local.d/00-accesibilidad` is added with the necessary keys, text-scaling-factor and high-contrast are locked in `/etc/dconf/db/local.d/locks/00-accesibilidad`, the profile is fixed to read `system-db:local`, and the old file that disabled high contrast is removed. Running `dconf update` compiles the changes. `notas.txt` contains the three requested lines.",
+    "checks": {
+      "texto escalado 1,5 por defecto": "text scaling 1.5 by default",
+      "alto contraste activado": "high contrast enabled",
+      "teclas persistentes (sticky keys) activadas": "sticky keys enabled",
+      "teclas lentas activadas con 300 ms": "slow keys enabled at 300 ms",
+      "lector de pantalla activado al iniciar sesión": "screen reader enabled at login",
+      "un usuario nuevo ve el texto escalado 1,5": "a new user sees text scaling 1.5",
+      "un usuario nuevo ve alto contraste": "a new user sees high contrast",
+      "escalado y alto contraste están bloqueados": "text scaling and high contrast are locked",
+      "notas.txt menciona Orca": "notas.txt mentions Orca",
+      "notas.txt menciona dispositivo braille": "notas.txt mentions a braille device",
+      "notas.txt menciona teclas de ratón": "notas.txt mentions mouse keys",
+      "notas.txt tiene al menos 3 líneas": "notas.txt has at least 3 lines"
+    }
   }
 }
