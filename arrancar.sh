@@ -62,6 +62,10 @@ parar() {
 }
 
 ACCION="${1:-}"
+# --red / --local ya reinician: si vienen en cualquier posición (p. ej. «--reiniciar --red»), mandan ellos
+for _arg in "$@"; do
+    case "$_arg" in --red|--local) ACCION="$_arg";; esac
+done
 ABRIR=1
 SEGUIR=0
 if [ "$ACCION" = "--no-abrir" ]; then
