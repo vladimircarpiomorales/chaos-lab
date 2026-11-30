@@ -61,8 +61,8 @@ for sid in ids:
         if prep:
             w(f"{d}/prep-{r}.txt", prep[1:])
         open(f"{d}/timeout-{r}", "w").write(str(n.get("setup_timeout", 25)))
-        ips = engine._design_ips(n, [engine.NETWORK_PREFIX + s for s in (n.get("networks") or inst["networks"][:1])])
-        first = (n.get("networks") or inst["networks"][:1] or [None])[0]
+        ips = engine._design_ips(n, [engine.NETWORK_PREFIX + s for s in (n.get("networks") or inst.get("networks", [])[:1])])
+        first = (n.get("networks") or inst.get("networks", [])[:1] or [None])[0]
         base = "IP_" + engine._env_name(r)
         env.append(f"{base}={ips.get(first, '127.0.0.1')}")
         env += [f"{base}_{engine._env_name(s)}={ip}" for s, ip in ips.items()]
@@ -71,6 +71,7 @@ for sid in ids:
     for i, b in enumerate(blocks):
         open(f"{d}/check-{i:02d}.sh", "w").write(engine._build_check_script(b))
         open(f"{d}/check-{i:02d}.node", "w").write(b["node"])
+        open(f"{d}/check-{i:02d}.timeout", "w").write(str(engine._check_timeout(b)))
     esperadas = sum(len(re.findall(r"^\s*(?:comprueba|ok|mal)\b", b["script"], re.M)) for b in blocks)
     open(f"{d}/esperadas", "w").write(str(esperadas))
 PY
@@ -79,13 +80,14 @@ PY
 corrector() {  # $1 = id ; une las sondas de todos los bloques, en orden
     local d="$TMP/$1" f
     for f in "$d"/check-*.sh; do
-        timeout 60 "$RT" exec -i --user root "${PFX}$(cat "${f%.sh}.node")" bash -s < "$f" 2>&1
+        timeout "$(cat "${f%.sh}.timeout")" "$RT" exec -i --user root "${PFX}$(cat "${f%.sh}.node")" bash -s < "$f" 2>&1
     done
 }
 rc_total=0
 for ID in "${IDS[@]}"; do
     d="$TMP/$ID"; limpiar; ok=1
     for f in "$d"/net-*.txt; do
+        [ -e "$f" ] || continue   # escenario de un solo nodo: sin redes
         mapfile -d '' ARGS < "$f"
         "$RT" "${ARGS[@]}" >/dev/null || { echo "✘ $ID: no se crea la red (${ARGS[*]})"; ok=0; break; }
     done

@@ -1,0 +1,36 @@
+# Imagen del pack «arranque» de Chaos Lab (LPIC-2 202.3): QEMU (+KVM si el nodo recibe /dev/kvm), OVMF, syslinux/extlinux/
+# isolinux/pxelinux, systemd-boot, shim y GRUB firmados (/opt/efi), xorriso, mtools y dnsmasq. Material en /lab/material
+# (vmlinuz de Debian + initrd mínimo que imprime su línea de órdenes y apaga). SIN soluciones: el alumno es root.
+FROM docker.io/library/debian:trixie
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      qemu-system-x86 ovmf syslinux syslinux-common syslinux-utils extlinux isolinux pxelinux \
+      xorriso mtools dosfstools fdisk dnsmasq busybox-static cpio xz-utils file less nano vim-tiny \
+      ca-certificates bash-completion procps ipxe-qemu iproute2 systemd-boot-efi tcpdump \
+ && cd /tmp && apt-get download linux-image-amd64 2>/dev/null; \
+    KPKG=$(apt-cache depends linux-image-amd64 | awk '/Depends: linux-image-[0-9]/{print $2; exit}') \
+ && apt-get download "$KPKG" && dpkg-deb -x "$KPKG"_*.deb /tmp/k \
+ && mkdir -p /lab/material && cp /tmp/k/boot/vmlinuz-* /lab/material/vmlinuz \
+ && apt-get download shim-signed grub-efi-amd64-signed && mkdir -p /opt/efi \
+ && for d in shim-signed_*.deb grub-efi-amd64-signed_*.deb; do dpkg-deb -x $d /tmp/e; done \
+ && cp /tmp/e/usr/lib/shim/shimx64.efi.signed /opt/efi/shimx64.efi \
+ && cp /tmp/e/usr/lib/grub/x86_64-efi-signed/grubnetx64.efi.signed /opt/efi/grubnetx64.efi \
+ && rm -rf /tmp/* /var/lib/apt/lists/*
+# initramfs mínimo: dice quién lo arrancó y apaga
+RUN mkdir -p /tmp/ir/bin /tmp/ir/proc && cp /bin/busybox /tmp/ir/bin/ \
+ && printf '%s\n' '#!/bin/busybox sh' \
+   '/bin/busybox --install -s /bin' \
+   'mount -t proc proc /proc' \
+   'echo' \
+   'echo "=== LPIC2: el nucleo arranco y ejecuto /init ==="' \
+   'echo "cmdline: $(cat /proc/cmdline)"' \
+   'echo' \
+   'poweroff -f' > /tmp/ir/init && chmod +x /tmp/ir/init \
+ && (cd /tmp/ir && find . | cpio -o -H newc --quiet | gzip -9) > /lab/material/initrd.gz \
+ && rm -rf /tmp/ir
+COPY arrancar red-lab /usr/local/bin/
+RUN echo "conf-dir=/etc/dnsmasq.d/,*.conf" >> /etc/dnsmasq.conf
+WORKDIR /lab
+CMD ["bash"]
+LABEL org.opencontainers.image.title="chaos-arranque" \
+      org.opencontainers.image.description="debian:trixie con QEMU, OVMF, syslinux, xorriso, dnsmasq, shim y GRUB firmados para los labs de arranque de Chaos Lab"

@@ -1,0 +1,8 @@
+#!/bin/bash
+# red-lab — crea la red del laboratorio: puente labbr0 (10.202.0.1/24) con la interfaz tap0 donde se enchufa el PC virtual.
+# Tu dnsmasq debe escuchar en labbr0. Para quitarla: red-lab off
+if [ "$1" = off ]; then ip link del tap0 2>/dev/null; ip link del labbr0 2>/dev/null; echo "red quitada"; exit; fi
+ip link show labbr0 >/dev/null 2>&1 || { ip link add labbr0 type bridge && ip addr add 10.202.0.1/24 dev labbr0; }
+ip link show tap0 >/dev/null 2>&1 || { ip tuntap add dev tap0 mode tap && ip link set tap0 master labbr0; }
+ip link set labbr0 up; ip link set tap0 up
+ip -br addr show labbr0; ip -br link show tap0

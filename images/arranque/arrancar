@@ -1,0 +1,28 @@
+#!/bin/bash
+# arrancar <imagen|carpeta> [modo]  — enciende un PC virtual (salir a mano: Ctrl-a y luego x)
+#   usb       la imagen como disco duro/USB (BIOS)        uefi-usb  igual con firmware UEFI
+#   cd        la imagen como CD/DVD (BIOS)                uefi-cd   igual con firmware UEFI
+#   red       PXE con el DHCP+TFTP de QEMU; <carpeta> = raíz TFTP, fichero de arranque pxelinux.0
+#   tap       arrancar - tap: PXE por la red del lab (labbr0, tu dnsmasq)    uefi-tap  igual en UEFI
+# Variables: MAC=52:54:00:12:34:56 (la tarjeta del PC virtual)
+case $1 in tap|uefi-tap) set -- - "$1" ;; esac
+img=$1; modo=${2:-usb}; MAC=${MAC:-52:54:00:12:34:56}
+case $modo in tap|uefi-tap) ;; *) [ -e "$img" ] || { sed -n '2,7p' "$0"; exit 1; } ;; esac
+acel=(); [ -w /dev/kvm ] && acel=(-enable-kvm)
+fw=()
+case $modo in
+  uefi-*) cp /usr/share/OVMF/OVMF_VARS_4M.fd /tmp/vars.fd
+          fw=(-drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd
+              -drive if=pflash,format=raw,file=/tmp/vars.fd -device virtio-rng-pci) ;;
+esac
+case $modo in
+  usb|uefi-usb) disco=(-drive file="$img",format=raw -nic none) ;;
+  cd|uefi-cd)   disco=(-cdrom "$img" -boot d -nic none) ;;
+  red)          disco=(-netdev user,id=n0,tftp="$img",bootfile=pxelinux.0 -device e1000,netdev=n0,mac=$MAC -boot n) ;;
+  tap|uefi-tap)
+    ip link show tap0 >/dev/null 2>&1 || { echo "falta la red del lab: ejecuta  red-lab  primero"; exit 1; }
+    disco=(-netdev tap,id=n0,ifname=tap0,script=no,downscript=no -device e1000,netdev=n0,mac=$MAC -boot n) ;;
+  *) echo "modo desconocido: $modo"; exit 1 ;;
+esac
+set -x
+exec qemu-system-x86_64 "${acel[@]}" -m 512 -nographic -no-reboot "${fw[@]}" "${disco[@]}"

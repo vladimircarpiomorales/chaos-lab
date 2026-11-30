@@ -1,0 +1,30 @@
+{
+  "arranque-usb-syslinux": {
+    "title": "A \"USB stick\" that boots with SYSLINUX",
+    "briefing": "Build `/lab/usb.img`, a 64 MiB virtual pendrive that boots the kernel shipped with the lab (`/lab/material/vmlinuz`, with its `/lab/material/initrd.gz`) using **SYSLINUX**. Requirements: an MBR (dos) partition table with a single, **active** FAT32 (LBA) partition starting at sector 2048 and labelled `LPICUSB`; SYSLINUX installed in the `/syslinux` folder of that partition and its boot code in the MBR; serial console, and a single default entry with a 2 s timeout and the kernel parameters `console=ttyS0 reto=1`. The kernel and the initramfs go in the root of the partition. Your terminal opens in `/lab` and you are root. This container **cannot mount** images: to write inside the FAT use the mtools (`mmd`, `mcopy`… with `-i usb.img@@1M`; `@@1M` is the partition offset). To test your image power on a virtual PC with `arrancar usb.img` (quit by hand with Ctrl-a then x). If all goes well you will see the SYSLINUX banner and then the initramfs message with the kernel command line.",
+    "blind_alert": "REQUEST [BOOT] · Prepare a pendrive image that boots a kernel with a lightweight bootloader.",
+    "hints": [
+      "Think of the disk in layers: a 64 MiB file, its partition table, the partition's filesystem, the bootloader (code in the MBR and files in the FAT) and, last, its configuration and the kernel files. Check each layer before moving to the next.",
+      "Tools: `truncate`, `sfdisk` (the partition can be declared with `start=2048, type=c, bootable`), `mkfs.vfat` (its `--offset` is in sectors), `mmd` and `mcopy` (mtools), `syslinux` (its `--offset` is in **bytes**; look at `--directory` and `--install`) and `dd` for the first 440 bytes of the disk with `conv=notrunc`. The Syslinux MBR is in `/usr/lib/syslinux/mbr/mbr.bin`. In `syslinux.cfg` use `SERIAL`, `DEFAULT`, `TIMEOUT` (in **tenths** of a second), `LABEL`, `LINUX`, `INITRD` and `APPEND`, and copy it to `/syslinux/` in the FAT.",
+      "`truncate -s 64M usb.img`; `printf 'label: dos\\nstart=2048, type=c, bootable\\n' | sfdisk -q usb.img`; `mkfs.vfat -F 32 -n LPICUSB --offset 2048 usb.img $((63*1024))`; `mmd -i usb.img@@1M ::/syslinux`; `syslinux --offset $((2048*512)) --directory /syslinux --install usb.img`; `dd if=/usr/lib/syslinux/mbr/mbr.bin of=usb.img bs=440 count=1 conv=notrunc`. A `syslinux.cfg` with `SERIAL 0 115200`, `DEFAULT lpic2`, `TIMEOUT 20`, `LABEL lpic2`, `LINUX /vmlinuz`, `INITRD /initrd.gz` and `APPEND console=ttyS0 reto=1`; `mcopy -i usb.img@@1M syslinux.cfg ::/syslinux/` and `mcopy -i usb.img@@1M material/vmlinuz material/initrd.gz ::/`."
+    ],
+    "solution_summary": "The BIOS loads the MBR (the 440 bytes of `mbr.bin`), which looks for the active partition and hands control to it; there SYSLINUX (`ldlinux.sys` + `ldlinux.c32`, installed with `--offset` in bytes because the partition starts at sector 2048) reads `/syslinux/syslinux.cfg`. `SERIAL` enables the serial console, `TIMEOUT` is measured in tenths of a second (20 = 2 s) and `APPEND` passes the parameters to the kernel. Without mounting anything, the mtools write into the FAT with `@@1M`. `mkfs.vfat --offset` counts in sectors and `syslinux --offset` in bytes: that is the trap.",
+    "checks": {
+      "Existe /lab/usb.img": "/lab/usb.img exists",
+      "El PC virtual lo arranca como USB con SYSLINUX": "The virtual PC boots it as a USB stick with SYSLINUX",
+      "El núcleo arranca y ejecuta el initramfs": "The kernel boots and runs the initramfs",
+      "El núcleo recibe la consola por el puerto serie": "The kernel gets the serial console",
+      "El núcleo recibe el parámetro reto=1": "The kernel gets the parameter reto=1"
+    },
+    "nodes": {
+      "arranque": {
+        "runs": "Lab PC · QEMU, SYSLINUX, xorriso, dnsmasq",
+        "look": [
+          "the /lab directory and the material it ships with",
+          "the manuals of the boot tools (man)"
+        ]
+      }
+    },
+    "links": []
+  }
+}

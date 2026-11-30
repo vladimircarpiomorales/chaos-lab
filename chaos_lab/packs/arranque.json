@@ -1,0 +1,67 @@
+[
+  {
+    "id": "arranque-usb-syslinux",
+    "reto": "usb-syslinux",
+    "title": "Un «USB» que arranca con SYSLINUX",
+    "tipo": "tarea",
+    "certs": [
+      "LPIC-2"
+    ],
+    "objetivos_lpi": [
+      "202.3"
+    ],
+    "difficulty": "Intermedio",
+    "points": 220,
+    "estimated_min": 20,
+    "tags": [
+      "SYSLINUX",
+      "sfdisk",
+      "mkfs.vfat",
+      "mtools",
+      "syslinux.cfg",
+      "MBR"
+    ],
+    "category": "LPIC-2 · 201-450",
+    "blind_alert": "PETICIÓN [ARRANQUE] · Preparar una imagen de pendrive que arranque un núcleo con un gestor de arranque ligero.",
+    "briefing": "Hay que fabricar `/lab/usb.img`, un pendrive virtual de 64 MiB que arranque el núcleo que trae el laboratorio (`/lab/material/vmlinuz`, con su `/lab/material/initrd.gz`) con **SYSLINUX**. Requisitos: tabla de particiones MBR (dos) con una única partición FAT32 (LBA) **activa** que empiece en el sector 2048 y de etiqueta `LPICUSB`; SYSLINUX instalado en la carpeta `/syslinux` de esa partición y su código de arranque en el MBR; consola por el puerto serie y una única entrada, la de por defecto, con 2 s de espera y los parámetros del núcleo `console=ttyS0 reto=1`. El núcleo y el initramfs van en la raíz de la partición. Tu terminal se abre en `/lab` y eres root. Este contenedor **no puede montar** imágenes: para escribir dentro del FAT usa las mtools (`mmd`, `mcopy`… con `-i usb.img@@1M`; `@@1M` es el desplazamiento de la partición). Para probar tu imagen enciende un PC virtual con `arrancar usb.img` (se sale a mano con Ctrl-a y luego x). Si todo va bien verás el letrero de SYSLINUX y, después, el mensaje del initramfs con la línea de órdenes del núcleo.",
+    "hints": [
+      "Piensa el disco por capas: un fichero de 64 MiB, su tabla de particiones, el sistema de ficheros de la partición, el gestor de arranque (código en el MBR y ficheros en el FAT) y, al final, su configuración y los ficheros del núcleo. Comprueba cada capa antes de pasar a la siguiente.",
+      "Herramientas: `truncate`, `sfdisk` (la partición puede declararse con `start=2048, type=c, bootable`), `mkfs.vfat` (su opción `--offset` va en sectores), `mmd` y `mcopy` (mtools), `syslinux` (su `--offset` va en **bytes**; mira `--directory` e `--install`) y `dd` para los 440 primeros bytes del disco con `conv=notrunc`. El MBR de Syslinux está en `/usr/lib/syslinux/mbr/mbr.bin`. En `syslinux.cfg` usa `SERIAL`, `DEFAULT`, `TIMEOUT` (en **décimas** de segundo), `LABEL`, `LINUX`, `INITRD` y `APPEND`, y cópialo a `/syslinux/` del FAT.",
+      "`truncate -s 64M usb.img`; `printf 'label: dos\\nstart=2048, type=c, bootable\\n' | sfdisk -q usb.img`; `mkfs.vfat -F 32 -n LPICUSB --offset 2048 usb.img $((63*1024))`; `mmd -i usb.img@@1M ::/syslinux`; `syslinux --offset $((2048*512)) --directory /syslinux --install usb.img`; `dd if=/usr/lib/syslinux/mbr/mbr.bin of=usb.img bs=440 count=1 conv=notrunc`. Un `syslinux.cfg` con `SERIAL 0 115200`, `DEFAULT lpic2`, `TIMEOUT 20`, `LABEL lpic2`, `LINUX /vmlinuz`, `INITRD /initrd.gz` y `APPEND console=ttyS0 reto=1`; `mcopy -i usb.img@@1M syslinux.cfg ::/syslinux/` y `mcopy -i usb.img@@1M material/vmlinuz material/initrd.gz ::/`."
+    ],
+    "solution_summary": "El BIOS carga el MBR (los 440 bytes de `mbr.bin`), que busca la partición activa y le pasa el control; allí SYSLINUX (`ldlinux.sys` + `ldlinux.c32`, instalados con `--offset` en bytes porque la partición empieza en el sector 2048) lee `/syslinux/syslinux.cfg`. `SERIAL` activa la consola serie, `TIMEOUT` se mide en décimas de segundo (20 = 2 s) y `APPEND` pasa los parámetros al núcleo. Sin montar nada, las mtools escriben en el FAT con `@@1M`. `mkfs.vfat --offset` cuenta en sectores y `syslinux --offset` en bytes: ahí está la trampa.",
+    "nodos": [
+      {
+        "role": "arranque",
+        "distro": "arranque",
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "devices": [
+          "/dev/kvm",
+          "/dev/net/tun"
+        ],
+        "memory": "768m",
+        "workdir": "/lab",
+        "setup_timeout": 60,
+        "preparar": "rm -f /lab/usb.img /lab/syslinux.cfg\nmkdir -p /lab",
+        "runs": "PC de laboratorio · QEMU, SYSLINUX, xorriso, dnsmasq",
+        "look": [
+          "el directorio /lab y el material que trae",
+          "los manuales de las herramientas de arranque (man)"
+        ]
+      }
+    ],
+    "enlaces": [],
+    "comprobar": [
+      {
+        "node": "arranque",
+        "marca": "node:arranque",
+        "cwd": "/lab",
+        "timeout": 90,
+        "script": "probar() { # imagen modo [segundos] -> salida de QEMU limpia, sin bloquear el corrector\n  timeout \"${3:-60}\" arrancar \"$1\" \"$2\" </dev/null 2>/dev/null | tr -d '\\r' | sed 's/\\x1b\\[[0-9;?]*[a-zA-Z]//g'\n}\nimg=/lab/usb.img\nout=\"\"\n[ -f \"$img\" ] && out=$(probar \"$img\" usb)\ncomprueba \"Existe /lab/usb.img\" test -f \"$img\"\ncomprueba \"El PC virtual lo arranca como USB con SYSLINUX\" grep -qa '^SYSLINUX ' <<<\"$out\"\ncomprueba \"El núcleo arranca y ejecuta el initramfs\" grep -qa 'el nucleo arranco' <<<\"$out\"\ncomprueba \"El núcleo recibe la consola por el puerto serie\" grep -qaE 'cmdline:.*console=ttyS0' <<<\"$out\"\ncomprueba \"El núcleo recibe el parámetro reto=1\" grep -qaE 'cmdline:.*reto=1' <<<\"$out\"\n"
+      }
+    ]
+  }
+]

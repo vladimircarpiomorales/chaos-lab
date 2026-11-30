@@ -98,6 +98,16 @@ El pack `chaos_lab/packs/redes.json` (imagen `images/redes` → `localhost/chaos
 - Sin ruta por defecto: lo que no tiene ruta falla con «Network is unreachable», no se escapa por ninguna puerta trasera.
 - Prueba sin servidor: `tests/e2e/redes_seco.sh [id]` (redes y contenedores `redseco-*`; despliega, comprueba ✘ antes y ✔ después de `tests/e2e/soluciones/<id>.sh`). Ids con prefijo `red-`.
 
+## Pack «arranque» (QEMU dentro del contenedor, LPIC-2 202.3)
+
+`chaos_lab/packs/arranque.json` (imagen `images/arranque` → `localhost/chaos-arranque:1`, `images/construir.sh arranque`; trae QEMU, OVMF, syslinux, xorriso, mtools, dnsmasq, shim y GRUB firmados y el material `/lab/material`; **sin soluciones**, el alumno es root). Un nodo `arranque` con `caps` `NET_ADMIN`/`NET_RAW`, `devices` y `memory`, terminal en `/lab`. Campos de nodo nuevos:
+
+- `devices: ["/dev/kvm", "/dev/net/tun"]` → un `--device` por cada dispositivo que exista en el anfitrión; el que falte se omite con un aviso en el log (QEMU usa TCG, más lento). En Podman, con `/dev/kvm` se añade `--group-add keep-groups` (rootless); en Docker no.
+- `memory: "768m"` → límite de memoria del nodo (por defecto 384m).
+- En un bloque de `comprobar`, `timeout` (segundos, 60 por defecto, máximo 900) para correctores que arrancan QEMU varias veces.
+
+Plantilla: el reto `arranque-usb-syslinux` (el corrector define `probar imagen modo [s]`, que lanza `arrancar … </dev/null` con `timeout` y limpia `\r` y códigos ANSI, y emite siempre todas las etiquetas aunque falte la imagen). Prueba sin servidor: `tests/e2e/arranque_seco.sh [id]` (contenedores `arranqueseco-*`).
+
 ## Traducción al inglés (opcional)
 
 La interfaz está en español e inglés (`static/i18n.js`: diccionarios `es` y `en`; toda clave usada en `app.js` o `index.html` debe estar en los dos, lo comprueba `tests/test_i18n.py`). El español es la fuente; un escenario (pack JSON o código) puede añadir su traducción:
