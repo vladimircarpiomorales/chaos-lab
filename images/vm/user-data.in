@@ -6,6 +6,10 @@ hostname: debian-lab
 manage_etc_hosts: true
 disable_root: false
 ssh_pwauth: true
+package_update: true
+packages:
+  - nfs-kernel-server
+  - nfs-common
 users:
   - name: alumno
     gecos: Alumno
@@ -38,6 +42,8 @@ runcmd:
   - echo "@PUBKEY@" > /root/.ssh/authorized_keys
   - chmod 700 /root/.ssh
   - chmod 600 /root/.ssh/authorized_keys
+  # NFS instalado pero parado y deshabilitado: los escenarios lo montan y lo habilitan
+  - systemctl disable --now nfs-server.service || true
   - update-grub
   - systemctl enable serial-getty@ttyS0.service
   - touch /etc/cloud/cloud-init.disabled
