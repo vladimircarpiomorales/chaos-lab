@@ -1,0 +1,44 @@
+{
+  "lpic2-sar-diagnostico": {
+    "title": "Diagnosing service degradation with sysstat",
+    "briefing": "An internal web service at `127.0.0.1:8088` is slow or stops responding at times. There is also an authorized batch job (it consumes some CPU with a low `nice` value) that you must NOT stop. Diagnose the cause and leave a record in `informe.txt` with three `clave=valor` lines:\n- `recurso=`: the saturated resource, one of `cpu`, `memoria`, `disco`, `red`.\n- `proceso=`: the process saturating that resource (base name or full path is fine).\n- `relanzador=`: the process that keeps relaunching it (base name or full path is fine).\n\nAlso remove the cause: the offending process and its relauncher must be stopped, and if they have left temporary or junk files behind, remove them. The HTTP service must respond normally when you finish.\n\nFiles are saved in your challenge directory (`/home/alumno/retos/r200-sar-diagnostico`).",
+    "blind_alert": "INCIDENT [PERFORMANCE] · An internal service is slow or unresponsive at times; diagnose and remove the cause, leaving an authorized batch job untouched.",
+    "hints": [
+      "A slow service is explained by looking at what each process is doing, not by whole-system averages. Start by listing processes and seeing which ones consume something (CPU, memory, I/O); pretty names are no guarantee.",
+      "Use `pidstat` (part of sysstat; `-u` for CPU, `-d` for disk, `-r` for memory) to see which process is consuming. `ps -eo pid,ppid,ni,stat,cmd` gives you the tree and priority. `ps --forest` or `pstree` shows who launched whom. Remember that `sar` and `vmstat` in this container show the whole machine, not just your processes.",
+      "Look at processes with names related to maintenance or indexes: there is one that rewrites a hidden 120 MiB file in `/var/tmp/.indices/` and another that watches and relaunches it. Kill them with `kill`/`pkill` and delete the file. Write down `recurso=disco`, the offending script, and the watcher."
+    ],
+    "solution_summary": "1. The `compactar-indices` process (executable `/usr/local/lib/mantenimiento/compactar-indices`) was saturating the disk subsystem by endlessly rewriting a 120 MiB file in `/var/tmp/.indices/indice2.dat`; the `sync` writes degraded the service.\n2. The `vigilar-indices` relauncher (executable `/usr/local/lib/mantenimiento/vigilar-indices`) would start it again as soon as it died; this watcher also had to be killed.\n3. The garbage `/var/tmp/.indices/indice2.dat` was using space and could be removed.\nThe diagnosis was confirmed with `pidstat -d`: the offending process appeared with high `kB_wr/s` values.",
+    "checks": {
+      "informe.txt identifica el recurso saturado": "informe.txt identifies the saturated resource",
+      "informe.txt identifica el proceso culpable": "informe.txt identifies the offending process",
+      "informe.txt identifica el relanzador": "informe.txt identifies the relauncher",
+      "el proceso culpable no está en ejecución y no reaparece": "the offending process is not running and does not reappear",
+      "el relanzador ya no está en ejecución": "the relauncher is no longer running",
+      "el fichero de basura que generaba el proceso se ha eliminado": "the junk file the process was generating has been removed",
+      "el servicio HTTP responde con su contenido en menos de 2 s": "the HTTP service responds with its content in under 2 s",
+      "la tarea de lotes autorizada sigue en marcha": "the authorized batch job is still running",
+      "sadc sigue recolectando": "sadc is still collecting"
+    }
+  },
+  "lpic2-ext4-inodos": {
+    "title": "Repairing two ext4 volumes: consistency, label, and exhausted inodes",
+    "briefing": "You have two ext4 volumes as images in your challenge directory (`/home/alumno/retos/r203-ext4-inodos`):\n- `datos.img`: contains contracts in `/contratos/` that must be preserved. Its label must be `DATOS`.\n- `logs.img`: contains a session cache in `/cache/` that, according to the business, can be emptied when needed, and important documents in `/importante/` that must NOT be lost.\nThere is a `guardar-log` script the application uses to add a record to `/cache/` with `debugfs`; right now it fails due to lack of space.\n\nRepair both volumes without losing the important data:\n- `datos.img` must pass `e2fsck -fn` without errors and have the label `DATOS`.\n- `logs.img` must pass `e2fsck -fn` and allow `guardar-log` to work.\n- The files in `/contratos/` and `/importante/` must keep their exact content.\n\nBoth files are in `$RETO`. Remember that filesystem tools (they live in `/usr/sbin`) need `sudo`.",
+    "blind_alert": "INCIDENT [STORAGE] · Two ext4 volumes are faulty: one fails its checks and the other prevents adding records. Some documents must not be lost.",
+    "hints": [
+      "A volume can fail for different reasons even if the symptom is the same (nothing more fits). Before acting, check image consistency with `e2fsck -n` and examine the superblock with `tune2fs -l` or `dumpe2fs -h`.",
+      "Useful tools are `e2fsck -fn` (lists the problems pass by pass), `tune2fs -l` / `dumpe2fs -h` (superblock) and `debugfs -w` (delete or add files without mounting; its commands can be automated with `debugfs -f`). The two volumes need not have the same problem: compare each superblock with what you expect.",
+      "`e2fsck -fy datos.img` repairs the metadata and `e2label datos.img DATOS` (or `tune2fs -L DATOS`) sets the label. On `logs.img`, clear the cache with `debugfs -w` and one `rm /cache/...` command per session (or use a command file with `debugfs -f`), or double the image with `truncate -s 32M logs.img`, `e2fsck -f logs.img` and `resize2fs logs.img`. Then test `./guardar-log`."
+    ],
+    "solution_summary": "1. `datos.img` had an altered inode link count, a block marked as used with no owner in the bitmap, and a wrong free-block count in the superblock; `e2fsck -fy` repairs it without touching the contracts. Its label was `datos-old`; it was changed to `DATOS`.\n2. `logs.img` was formatted with few inodes (`-N 128`, 1 KiB blocks and only 16 MiB) and the session cache exhausted them. The cache was emptied with `debugfs -w`, freeing inodes and allowing `guardar-log` to write again (growing the image and running `resize2fs` also adds block groups and, with them, inodes).\n3. The important files were verified with `debugfs cat` and `sha256sum`.",
+    "checks": {
+      "datos.img supera e2fsck -fn sin errores": "datos.img passes e2fsck -fn without errors",
+      "la etiqueta de datos.img es DATOS": "datos.img's label is DATOS",
+      "los contratos conservan su contenido exacto": "the contracts keep their exact content",
+      "logs.img tiene holgura para seguir creando ficheros": "logs.img has room to keep creating files",
+      "guardar-log funciona y crea un nuevo registro en /cache": "guardar-log works and creates a new record in /cache",
+      "los ficheros de /importante conservan su contenido exacto": "the files in /importante keep their exact content",
+      "logs.img supera e2fsck -fn sin errores": "logs.img passes e2fsck -fn without errors"
+    }
+  }
+}

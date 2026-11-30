@@ -12,8 +12,8 @@ Designed for real troubleshooting practice (LPIC-1/2, CCNA, AZ-104, SRE on-call)
 
 ## What's included
 
-- **141 scenarios** in two types:
-  - **Incidents** (44): arrive broken and you fix them. Proxies and 502s, firewalls, DNS (12 from the dns-lab pack), routing, VPN and MTU, TLS, permissions and ACLs, sudo, cron, Blue Team (SSH brute force, port scanning, DNS exfiltration), and 10 real-world LPIC-2 incidents (Samba, passive FTP, Squid, Apache TLS, mail queue, fail2ban, OpenVPN, DHCP relay, asymmetric routing with rp_filter, SSSD against LDAP).
+- **144 scenarios** in two types:
+  - **Incidents** (47): arrive broken and you fix them. Proxies and 502s, firewalls, DNS (12 from the dns-lab pack), routing, VPN and MTU, TLS, permissions and ACLs, sudo, cron, Blue Team (SSH brute force, port scanning, DNS exfiltration), and 10 real-world LPIC-2 incidents (Samba, passive FTP, Squid, Apache TLS, mail queue, fail2ban, OpenVPN, DHCP relay, asymmetric routing with rp_filter, SSSD against LDAP), plus 3 single-machine ones: tracking down a process that saturates the disk with `pidstat`, a corrupted ext4 with exhausted inodes in unmounted images, and a production Bash script with quoting, comparison and exit-code bugs.
   - **Tasks** (97): configure from scratch and a checker verifies each step. They come in *packs* by certification: Linux Essentials, LPIC-1 (101 and 102), and LPIC-2 (201 and 202: networking, VLAN, DNS with TSIG and DNSSEC, DHCP, web with HTTPS, Squid, Samba, email, SSH/VPN and tunnels, LDAP, booting from USB, CD, and PXE).
 - **Real terminal in every node** (xterm.js over WebSocket): `vim`, `nano`, `Tab`, `Ctrl+C`… Each node ships with nano, vim, less, curl, ss, dig, and ps, and the UI tells you which tools it has.
 - **Topology diagram** (Cytoscape.js) with each network as a box, its machines inside, and the request path; after “Verify” it turns green where it works and red where it doesn't. Click a node to open its terminal.
@@ -137,7 +137,8 @@ nano ~/chaos-lab/.env            # keep a single CHAOS_HOST=… line with the va
 |---|---|---|---|
 | Linux Essentials (010-160) | 14 | Debian | files and permissions, users, searches, packaging, scripts |
 | LPIC-1 · 101-500 | 18 | Debian and Fedora | filters and regular expressions, permissions and links, ext4 and MBR on a disk image, deb/rpm packages, processes, vi, modules, tmux |
-| LPIC-1 · 102-500 | 29 | Debian (+2 3-node labs) | environment and scripts, cron and at, sudo and SSH, X with xauth, network and IPv6, chrony, rsyslog and logrotate, journalctl, mail aliases, GnuPG, routes between two LANs, IPv6 with radvd and SLAAC |
+| LPIC-1 · 102-500 | 30 | Debian (+2 3-node labs) | environment and scripts, cron and at, sudo and SSH, X with xauth, network and IPv6, chrony, rsyslog and logrotate, journalctl, mail aliases, GnuPG, routes between two LANs, IPv6 with radvd and SLAAC |
+| LPIC-2 · 201-450 (1 node) | 2 | Debian | per-process performance (pidstat, ps --forest) and a process that respawns itself; ext4 with corrupted metadata and exhausted inodes, repaired with e2fsck, debugfs and resize2fs on the image |
 | LPIC-2 · 201-450 | 3 | 3-5 nodes in manual networks without IPAM | routes and return routes hop by hop, service on another interface, VLAN 802.1Q with trunk and router-on-a-stick |
 | LPIC-2 · 202-450 (services) | 12 | 2-4 nodes in manual networks | NAT with nftables, dnsmasq, ISC dhcpd with relay and reservations, BIND primary/secondary, TSIG and DNSSEC, Apache with virtual hosts and nginx as a reverse proxy, HTTPS with your own CA, Squid with ACLs, Samba and vsftpd, Postfix and Dovecot with Sieve, SSH with ProxyJump, -L/-R tunnels, fail2ban and OpenVPN |
 | LPIC-2 · DNS: dns-lab (202-450, +1 from 102-500) | 21 (9 tasks and 12 incidents) | 5 nodes in 2 networks: Debian primary, Rocky Linux secondary with firewalld and chroot, delegated subdomain, and two clients | forward and reverse zones for IPv4/IPv6, serial and NOTIFY, secondary with TSIG, delegation and glue, views (split-horizon), DNSSEC (sign, re-sign, broken signature), forwarders, querylog, /etc/hosts vs DNS |

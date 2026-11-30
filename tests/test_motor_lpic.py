@@ -202,10 +202,10 @@ def test_workdir_en_el_exec_del_pty():
 
 # ---------- pack LPIC-1 102-500 ----------
 
-def test_pack_lpic1_carga_27_escenarios():
+def test_pack_lpic1_carga_28_escenarios():
     from chaos_lab.scenarios import SCENARIO_CATALOG, instantiate_scenario
     pack = [s for s in SCENARIO_CATALOG if s["id"].startswith("lpic1-") and s["category"] == "LPIC-1 · 102-500"]
-    assert len(pack) == 27
+    assert len(pack) == 28
     assert len({s["id"] for s in SCENARIO_CATALOG}) == len(SCENARIO_CATALOG), "ids únicos en todo el catálogo"
     for s in pack:
         assert s["tipo"] in ("averia", "tarea") and s["category"] == "LPIC-1 · 102-500" and s["certs"] == ["LPIC-1"]
@@ -213,7 +213,7 @@ def test_pack_lpic1_carga_27_escenarios():
         inst = instantiate_scenario(s["id"], 1)
         assert len(inst["hints"]) == 3 and all(inst["hints"])
         n = inst["nodes"][0]
-        reto = "r102-" + s["id"][len("lpic1-"):]
+        reto = "r105-script-produccion" if s["id"] == "lpic1-script-produccion-roto" else "r102-" + s["id"][len("lpic1-"):]
         assert n["workdir"] == f"/home/alumno/retos/{reto}" and n["distro"] == "lpic-debian" and n["default_user"] == "alumno"
         assert inst["check_script"]["cwd"] == n["workdir"] and "comprueba" in inst["check_script"]["script"]
         assert "apt-get" not in n["setup_sh"]

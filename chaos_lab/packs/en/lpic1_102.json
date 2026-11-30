@@ -487,5 +487,24 @@
       "config define el host servidor-lab con HostName, User y Port": "config defines host servidor-lab with HostName, User, and Port",
       "~/.ssh y sus ficheros son de alumno (no de root)": "~/.ssh and its files belong to alumno (not root)"
     }
+  },
+  "lpic1-script-produccion-roto": {
+    "title": "Fix the production archive and rotation script",
+    "briefing": "The production script `archivar.sh` is broken and you must fix it. It is in your challenge directory (`/home/alumno/retos/r105-script-produccion`). Its usage is:\n```\n./archivar.sh ORIGEN [CONSERVAR]\n```\n- `ORIGEN`: directory with the files to archive (like those in the `datos/` dataset).\n- `CONSERVAR`: number of `.tar.gz` archives to keep in `archivos/`; default is 5.\n\nThe script must package EVERYTHING in `ORIGEN` into a single `archivos/backup-<fecha>.tar.gz`, keep only the `CONSERVAR` most recent ones, and fail with a nonzero exit code if `ORIGEN` does not exist, without leaving junk files behind.\n\nThere is a test dataset in `datos/`. Fix it without changing the interface (it must keep accepting the same arguments and writing to `archivos/`).",
+    "blind_alert": "INCIDENT [SCRIPT] · The production backup archiving and rotation script fails with some directories and does not rotate old archives properly.",
+    "hints": [
+      "Review how the shell expands file names when packaging, which condition drives the rotation loop, and what exit code the script returns when something fails.",
+      "Unquoted variables are split on spaces, and `tar` or `rm` can take a name starting with `-` for an option (there are ways around it, such as `--` or prefixed paths). Inside `[ ]`, `>` does not compare numbers: there is a specific operator for that. You also do not need to list `ORIGEN` with `ls` to package it.",
+      "`tar -czf \"archivos/$NOMBRE.tar.gz\" -C \"$ORIGEN\" .` packages without issue; check its output with `if ! tar …; then ... exit 1; fi`. During rotation, `if [ \"$total\" -gt \"$CONSERVAR\" ]; then` and remove with `rm -f -- \"$antiguo\"`."
+    ],
+    "solution_summary": "1. Unquoted variables (`$ORIGEN`, `$FILES`) caused `tar` to receive names with spaces split apart and the file starting with `-` to be interpreted as an option. Using `-C \"$ORIGEN\" .` packages the contents without relying on listings.\n2. The comparison `[ \"$total\" > \"$CONSERVAR\" ]` is lexicographic and creates a file with a numeric name; with more than 10 files it did not rotate. It was changed to `-gt`.\n3. The script did not check whether `tar` failed: with a nonexistent source it created an empty `.tar.gz` and exited 0. Added `if ! tar …; then exit 1; fi` and validations.",
+    "checks": {
+      "bash -n no detecta errores de sintaxis": "bash -n finds no syntax errors",
+      "con datos funciona y el archivo generado contiene todos los ficheros": "with datos it works and the generated archive contains all the files",
+      "con CONSERVAR=10 rota hasta dejar los 10 más recientes": "with CONSERVAR=10 it rotates down to keep the 10 most recent",
+      "con CONSERVAR=3 rota hasta dejar los 3 más recientes": "with CONSERVAR=3 it rotates down to keep the 3 most recent",
+      "con origen inexistente sale no cero y no deja archivo": "with a nonexistent source it exits nonzero and leaves no file",
+      "el script sigue archivando el origen que se le pasa": "the script still archives the source it is given"
+    }
   }
 }
