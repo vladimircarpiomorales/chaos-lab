@@ -917,6 +917,98 @@ document.addEventListener("DOMContentLoaded", () => {
 
 /* -------------------- Terminales PTY Multi-Nodo -------------------- */
 
+/* -------------------- Teclado del terminal: copiar/pegar, cambiar de nodo, letra -------------------- */
+
+// Copiar que funciona también por HTTP en otra IP (allí navigator.clipboard no existe)
+async function copyText(txt) {
+  if (!txt) return;
+  try {
+    if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(txt); return; }
+  } catch (_) {}
+  const ta = document.createElement("textarea");
+  ta.value = txt;
+  ta.setAttribute("readonly", "");
+  ta.style.cssText = "position:fixed;top:-1000px;left:-1000px;opacity:0";
+  document.body.appendChild(ta);
+  ta.select();
+  try { document.execCommand("copy"); } catch (_) {}
+  ta.remove();
+}
+
+function termFontSize() {
+  let v = 13.5;
+  try { v = parseFloat(localStorage.getItem("chaos-term-font")) || 13.5; } catch (_) {}
+  return Math.min(24, Math.max(9, v));
+}
+
+function setTermFontSize(v) {
+  v = Math.min(24, Math.max(9, v));
+  try { localStorage.setItem("chaos-term-font", String(v)); } catch (_) {}
+  Object.values(state.sessions).forEach((s) => { try { s.term.options.fontSize = v; } catch (_) {} });
+  refitActive();
+}
+
+function refitActive() {
+  const s = state.sessions[state.activeNodeRole];
+  if (!s) return;
+  requestAnimationFrame(() => {
+    try {
+      s.fitAddon.fit();
+      if (s.ws && s.ws.readyState === WebSocket.OPEN) {
+        s.ws.send(JSON.stringify({ type: "resize", cols: s.term.cols, rows: s.term.rows }));
+      }
+    } catch (_) {}
+  });
+}
+
+function cycleNode(step) {
+  const roles = ((state.active && state.active.nodes) || []).map((n) => n.role);
+  if (roles.length < 2) return false;
+  const i = roles.indexOf(state.activeNodeRole);
+  selectNodeTab(roles[(i + step + roles.length) % roles.length]);
+  return true;
+}
+
+// Devuelve false = xterm no procesa la tecla
+function termKeyHandler(e, term) {
+  const k = e.key;
+  const down = e.type === "keydown";
+  const nodes = (state.active && state.active.nodes) || [];
+  // Shift+Tab: siguiente nodo (solo con 2 o más nodos)
+  if (k === "Tab" && e.shiftKey && !e.ctrlKey && !e.altKey && nodes.length > 1) {
+    if (down) { e.preventDefault(); cycleNode(1); }
+    return false;
+  }
+  // Alt+1..9: ir a ese nodo
+  if (e.altKey && !e.ctrlKey && !e.shiftKey && /^Digit[1-9]$/.test(e.code) && nodes.length > 1) {
+    const n = nodes[parseInt(e.code.slice(5), 10) - 1];
+    if (!n) return true;
+    if (down) { e.preventDefault(); selectNodeTab(n.role); }
+    return false;
+  }
+  if (e.ctrlKey && e.shiftKey && !e.altKey) {
+    // Ctrl+Shift+C: copiar la selección
+    if (e.code === "KeyC") {
+      if (down) {
+        e.preventDefault();
+        if (term.hasSelection()) copyText(term.getSelection()).then(() => { term.focus(); showToast(t("toast.copied")); });
+      }
+      return false;
+    }
+    // Ctrl+Shift+V: lo pega el navegador (evento paste nativo, funciona también por HTTP)
+    if (e.code === "KeyV") return false;
+  }
+  // Ctrl+= / Ctrl++ / Ctrl+- / Ctrl+0: tamaño de letra del terminal (no el zoom de la página)
+  if (e.ctrlKey && !e.altKey && (k === "+" || k === "=" || k === "-" || k === "0")) {
+    if (down) {
+      e.preventDefault();
+      setTermFontSize(k === "0" ? 13.5 : termFontSize() + (k === "-" ? -1 : 1));
+    }
+    return false;
+  }
+  return true;
+}
+
 function setupNodeTerminals(nodes) {
   const wrapper = $("terminals-wrapper");
   nodes.forEach((n, idx) => {
@@ -926,7 +1018,7 @@ function setupNodeTerminals(nodes) {
 
     const term = new window.Terminal({
       cursorBlink: true,
-      fontSize: 13.5,
+      fontSize: termFontSize(),
       fontFamily: '"JetBrains Mono", "Fira Code", monospace',
       scrollback: 3000,
       theme: termTheme(),
@@ -934,6 +1026,21 @@ function setupNodeTerminals(nodes) {
     const fitAddon = new window.FitAddon.FitAddon();
     term.loadAddon(fitAddon);
     term.open(slot);
+    term.attachCustomKeyEventHandler((e) => termKeyHandler(e, term));
+    // Seleccionar con el ratón = copiar (como en Linux)
+    slot.addEventListener("mouseup", () => {
+      if (term.hasSelection()) copyText(term.getSelection()).then(() => term.focus());
+    });
+    // Clic derecho: con selección copia; sin ella pega (si el navegador deja leer el portapapeles)
+    slot.addEventListener("contextmenu", (e) => {
+      if (term.hasSelection()) {
+        e.preventDefault();
+        copyText(term.getSelection()).then(() => { term.clearSelection(); term.focus(); showToast(t("toast.copied")); });
+      } else if (navigator.clipboard && navigator.clipboard.readText && window.isSecureContext) {
+        e.preventDefault();
+        navigator.clipboard.readText().then((txt) => { if (txt) term.paste(txt); term.focus(); }).catch(() => {});
+      } // si no, se queda el menú del navegador (tiene «Pegar»)
+    });
 
     state.sessions[n.role] = { term, fitAddon, ws: null, slotEl: slot, node: n };
     connectNodeWs(n.role);
@@ -1014,7 +1121,8 @@ function renderNodeTabs(nodes) {
         <span class="node-ip">${escapeHtml(n.ip)}</span>
       </button>`
     )
-    .join("");
+    .join("") +
+    `<span class="term-keys" title="${escapeHtml(t("term.keysTip"))}">${escapeHtml(t(nodes.length > 1 ? "term.keysMulti" : "term.keys"))}</span>`;
 
   $("node-tabs").querySelectorAll(".node-tab").forEach((btn) => {
     btn.addEventListener("click", () => selectNodeTab(btn.dataset.role));
@@ -1199,7 +1307,7 @@ function bindEvents() {
     if (!state.active || !state.activeNodeRole) return;
     const n = (state.active.nodes || []).find((x) => x.role === state.activeNodeRole);
     if (n && n.cli_attach) {
-      await navigator.clipboard.writeText(n.cli_attach);
+      await copyText(n.cli_attach);
       showToast(t("toast.cli"));
     }
   });
@@ -1221,7 +1329,7 @@ function bindEvents() {
   $("btn-close-pm").addEventListener("click", () => $("pm-modal").classList.add("hidden"));
 
   $("btn-copy-pm").addEventListener("click", async () => {
-    await navigator.clipboard.writeText($("pm-textarea").value);
+    await copyText($("pm-textarea").value);
     showToast(t("toast.pmCopied"));
   });
 
