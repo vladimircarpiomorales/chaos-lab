@@ -56,6 +56,19 @@ irm https://raw.githubusercontent.com/vladimircarpiomorales/chaos-lab/main/insta
 
 Virtualization must be enabled in the BIOS/UEFI (Intel VT-x or AMD-V). If Windows is itself a virtual machine, it needs nested virtualization.
 
+### Uninstall
+
+Removes **only what the installer added**: if you already had Docker, Podman, or Ubuntu, they stay. It shows the list and asks for confirmation before deleting anything.
+
+- **Linux**: `chaos-*` containers, networks, and images, the `~/chaos-lab` folder and, if Chaos Lab installed them, Docker or Podman, the groups, and the `8021q` module.
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/vladimircarpiomorales/chaos-lab/main/desinstalar.sh | bash
+  ```
+- **Windows** (PowerShell as administrator): deletes the Ubuntu the installer created (or, if it was already yours, only removes Chaos Lab from it) and the shortcut. If Chaos Lab installed WSL, it asks separately whether to remove it too.
+  ```powershell
+  irm https://raw.githubusercontent.com/vladimircarpiomorales/chaos-lab/main/desinstalar-windows.ps1 | iex
+  ```
+
 ### Requirements (for a manual install)
 
 - Linux with **Podman 4+** (rootless) **or Docker** 24+. Tested on Debian 13 with Podman 5.4 and Ubuntu 24.04 with Docker 29 (also inside WSL2). If you have both, use Podman; to force one: `CHAOS_RUNTIME=docker` in `.env`.

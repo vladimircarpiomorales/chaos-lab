@@ -15,12 +15,15 @@ main() {   # todo dentro de una función: con «curl | bash» bash lee el script
     local WIN=0; [ "${1:-}" = "--windows" ] && WIN=1
     local SG=""   # «sg docker» si el grupo docker aún no vale en esta sesión
     local RELOGIN=0
+    # Lo que instala este script queda apuntado aquí; desinstalar.sh solo quita eso (no lo que ya tenías)
+    local EST="${XDG_STATE_HOME:-$HOME/.local/state}/chaos-lab/instalado"
 
     paso()  { printf '\n\033[1;36m==> %s\033[0m\n' "$*"; }
     ok()    { printf '\033[1;32m✔ %s\033[0m\n' "$*"; }
     aviso() { printf '\033[1;33m⚠ %s\033[0m\n' "$*"; }
     muere() { printf '\033[1;31m✘ %s\033[0m\n' "$*" >&2; exit 1; }
     en_wsl() { grep -qi microsoft /proc/sys/kernel/osrelease 2>/dev/null; }
+    apunta() { mkdir -p "$(dirname "$EST")"; grep -qxF "$1" "$EST" 2>/dev/null || echo "$1" >> "$EST"; }
 
     [ "$(id -u)" -ne 0 ] || muere "Ejecútalo con tu usuario normal, no como root (pedirá la contraseña de sudo cuando haga falta)."
     command -v sudo >/dev/null 2>&1 || muere "Falta sudo. Instálalo (como root: apt install sudo) y añade tu usuario al grupo sudo."
@@ -68,10 +71,12 @@ main() {   # todo dentro de una función: con «curl | bash» bash lee el script
         fi
         if ! command -v docker >/dev/null 2>&1; then
             sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq docker.io docker-buildx </dev/null
+            apunta "paquete=docker.io"; apunta "paquete=docker-buildx"
         fi
         sudo systemctl enable --now docker >/dev/null 2>&1 || true
         if ! id -nG "$USER" | tr ' ' '\n' | grep -qx docker; then
             sudo usermod -aG docker "$USER"
+            apunta "grupo=docker"
             RELOGIN=1
         fi
         docker info >/dev/null 2>&1 || SG="sg docker -c"
@@ -83,6 +88,7 @@ main() {   # todo dentro de una función: con «curl | bash» bash lee el script
             else
                 sudo dnf install -y -q podman </dev/null
             fi
+            apunta "paquete=podman"
         fi
         # Podman sin root necesita rangos de UID/GID propios
         if ! grep -qs "^$USER:" /etc/subuid; then
@@ -99,6 +105,7 @@ main() {   # todo dentro de una función: con «curl | bash» bash lee el script
     if [ -e /dev/kvm ]; then
         if getent group kvm >/dev/null && ! id -nG "$USER" | tr ' ' '\n' | grep -qx kvm; then
             sudo usermod -aG kvm "$USER"
+            apunta "grupo=kvm"
             RELOGIN=1
         fi
         ok "KVM disponible: el pack de arranque (QEMU) irá rápido"
@@ -106,7 +113,10 @@ main() {   # todo dentro de una función: con «curl | bash» bash lee el script
         aviso "No hay /dev/kvm: el pack de arranque funcionará, pero más lento (QEMU sin aceleración)."
     fi
     if sudo modprobe 8021q 2>/dev/null; then
-        [ -d /etc/modules-load.d ] && echo 8021q | sudo tee /etc/modules-load.d/8021q.conf >/dev/null
+        if [ -d /etc/modules-load.d ] && [ ! -e /etc/modules-load.d/8021q.conf ]; then
+            echo 8021q | sudo tee /etc/modules-load.d/8021q.conf >/dev/null
+            apunta "fichero=/etc/modules-load.d/8021q.conf"
+        fi
         ok "Módulo 8021q cargado (lab de VLAN)"
     else
         aviso "No se pudo cargar el módulo 8021q: el lab de VLAN no funcionará aquí. El resto, sí."
@@ -122,6 +132,7 @@ main() {   # todo dentro de una función: con «curl | bash» bash lee el script
         git clone -q -b "$RAMA" "$REPO" "$DIR" </dev/null
     fi
     ok "Código en $DIR"
+    apunta "runtime=$RT"; apunta "dir=$DIR"
 
     if [ "$WIN" -eq 1 ]; then
         ok "Instalación terminada dentro de Ubuntu."

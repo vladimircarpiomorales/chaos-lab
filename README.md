@@ -56,6 +56,19 @@ irm https://raw.githubusercontent.com/vladimircarpiomorales/chaos-lab/main/insta
 
 El ordenador tiene que tener la virtualización activada en la BIOS/UEFI (Intel VT-x o AMD-V). Si Windows es una máquina virtual, necesita virtualización anidada.
 
+### Desinstalar
+
+Quita **solo lo que puso el instalador**: si Docker, Podman o Ubuntu ya los tenías, se quedan. Antes de borrar te enseña la lista y pide confirmación.
+
+- **Linux**: contenedores, redes e imágenes `chaos-*`, la carpeta `~/chaos-lab` y, si los instaló Chaos Lab, Docker o Podman, los grupos y el módulo `8021q`.
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/vladimircarpiomorales/chaos-lab/main/desinstalar.sh | bash
+  ```
+- **Windows** (PowerShell como administrador): borra el Ubuntu que creó el instalador (o, si ya era tuyo, solo quita Chaos Lab de dentro) y el acceso directo. Si WSL lo instaló Chaos Lab, pregunta aparte si quitarlo también.
+  ```powershell
+  irm https://raw.githubusercontent.com/vladimircarpiomorales/chaos-lab/main/desinstalar-windows.ps1 | iex
+  ```
+
 ### Requisitos (si lo instalas a mano)
 
 - Linux con **Podman 4+** (rootless) **o Docker** 24+. Probado en Debian 13 con Podman 5.4 y en Ubuntu 24.04 con Docker 29 (también dentro de WSL2).

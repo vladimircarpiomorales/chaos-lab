@@ -15,6 +15,12 @@
     $Rama = if ($env:CHAOS_RAMA) { $env:CHAOS_RAMA } else { 'main' }
     $Raw = "https://raw.githubusercontent.com/vladimircarpiomorales/chaos-lab/$Rama"
     $env:WSL_UTF8 = '1'   # que wsl.exe -l no responda en UTF-16
+    # Lo que instala este script queda apuntado; desinstalar-windows.ps1 solo quita eso
+    $Estado = Join-Path $env:LOCALAPPDATA 'ChaosLab\instalado.txt'
+    function Apunta($linea) {
+        New-Item -ItemType Directory -Force -Path (Split-Path $Estado) | Out-Null
+        if (-not ((Test-Path $Estado) -and (Get-Content $Estado) -contains $linea)) { Add-Content -Path $Estado -Value $linea -Encoding ascii }
+    }
 
     function Paso($t)  { Write-Host "`n==> $t" -ForegroundColor Cyan }
     function Ok($t)    { Write-Host "OK  $t" -ForegroundColor Green }
@@ -48,6 +54,7 @@
     if (-not $wslApp -or -not $vmpFeat) {
         Aviso "WSL no esta instalado. Lo instalo junto con $Distro (descarga de unos cientos de MB)."
         wsl.exe --install -d $Distro --no-launch
+        Apunta 'wsl=1'; Apunta "distro=$Distro"
         if ($LASTEXITCODE -ne 0) {
             Falla "La instalacion de WSL fallo (codigo $LASTEXITCODE). Si habla de virtualizacion, activala en la BIOS/UEFI (Intel VT-x o AMD-V)."
             return
@@ -72,6 +79,7 @@
     if ($distros -notcontains $Distro) {
         Aviso "Instalo $Distro (descarga de unos cientos de MB)..."
         wsl.exe --install -d $Distro --no-launch
+        Apunta "distro=$Distro"
         $distros = @(wsl.exe -l -q 2>$null | ForEach-Object { $_.Trim([char]0, ' ') } | Where-Object { $_ })
         if ($distros -notcontains $Distro) {
             Falla "$Distro no aparece instalado. Si WSL pidio reiniciar, reinicia y vuelve a pegar la linea."
@@ -152,6 +160,7 @@ grep -q '^\[user\]' /etc/wsl.conf 2>/dev/null || printf '\n[user]\ndefault=%s\n'
     $a.Arguments = "-d $Distro --cd ~ -- bash -lc `"~/chaos-lab/arrancar.sh --seguir`""
     $a.Description = 'Chaos Lab: arranca el laboratorio y abre el navegador'
     $a.Save()
+    Apunta "acceso=$lnk"
     Ok "Creado: $lnk"
 
     Write-Host ""
