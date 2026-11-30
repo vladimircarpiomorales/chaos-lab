@@ -14,7 +14,10 @@
       "El PC virtual lo arranca como USB con SYSLINUX": "The virtual PC boots it as a USB stick with SYSLINUX",
       "El núcleo arranca y ejecuta el initramfs": "The kernel boots and runs the initramfs",
       "El núcleo recibe la consola por el puerto serie": "The kernel gets the serial console",
-      "El núcleo recibe el parámetro reto=1": "The kernel gets the parameter reto=1"
+      "El núcleo recibe el parámetro reto=1": "The kernel gets the parameter reto=1",
+      "Partición FAT32 (LBA) activa en el sector 2048": "Active FAT32 (LBA) partition at sector 2048",
+      "La partición tiene la etiqueta pedida": "The partition has the requested label",
+      "La configuración está en /syslinux con 2 s de espera": "The config is in /syslinux with a 2 s timeout"
     },
     "nodes": {
       "arranque": {
@@ -44,7 +47,9 @@
       "Al menos dos entradas en el menú": "At least two entries in the menu",
       "Hay una entrada de rescate con single": "There is a rescue entry with single",
       "El menú enseña el título LPIC-2": "The menu shows the LPIC-2 title",
-      "La entrada por defecto arranca con reto=2": "The default entry boots with reto=2"
+      "La entrada por defecto arranca con reto=2": "The default entry boots with reto=2",
+      "Los módulos del menú están en /syslinux": "The menu modules are in /syslinux",
+      "Las entradas normal (por defecto) y rescate existen": "The normal (default) and rescate entries exist"
     },
     "nodes": {
       "arranque": {
@@ -70,7 +75,7 @@
     "checks": {
       "Existe /lab/cd.iso": "/lab/cd.iso exists",
       "Lo arranca ISOLINUX como CD (El Torito)": "ISOLINUX boots it as a CD (El Torito)",
-      "El núcleo recibe el parámetro reto=3": "The kernel gets the parameter reto=3"
+      "El núcleo se carga desde /boot y recibe reto=3": "The kernel loads from /boot and gets reto=3"
     },
     "nodes": {
       "arranque": {
@@ -95,10 +100,10 @@
     "solution_summary": "The hybrid ISO combines two technologies: for BIOS it uses `isolinux.bin` (El Torito) and `isohdpfx.bin` as the hybrid MBR, so when written to a USB drive the BIOS boots it as a disk. For UEFI it includes a FAT image `efiboot.img` with systemd-boot; the `-eltorito-alt-boot -e` option adds it as a second El Torito image and `-isohybrid-gpt-basdat` marks it as an EFI GPT partition when used as USB. Inside `efiboot.img`, `loader/loader.conf` selects the entry and `loader/entries/lpic2.conf` boots the kernel with `reto=4`. The traps: forgetting `-isohybrid-mbr` (it won't boot from BIOS USB), forgetting the second El Torito image or the GPT mark for UEFI, or confusing the mtools offset (`@@1M` is not used because `efiboot.img` has no partitions).",
     "checks": {
       "Existe /lab/hibrida.iso": "/lab/hibrida.iso exists",
-      "Arranca como CD con BIOS": "Boots as a BIOS CD",
-      "Arranca como USB con BIOS": "Boots as a BIOS USB",
-      "Arranca como CD con UEFI": "Boots as a UEFI CD",
-      "Arranca como USB con UEFI": "Boots as a UEFI USB"
+      "Arranca como CD con BIOS (ISOLINUX)": "Boots as a CD with BIOS (ISOLINUX)",
+      "Arranca como USB con BIOS (ISOLINUX)": "Boots as a USB stick with BIOS (ISOLINUX)",
+      "Arranca como CD con UEFI (systemd-boot)": "Boots as a CD with UEFI (systemd-boot)",
+      "Arranca como USB con UEFI (systemd-boot)": "Boots as a USB stick with UEFI (systemd-boot)"
     },
     "nodes": {
       "arranque": {
@@ -141,7 +146,7 @@
   },
   "arranque-pxe-dnsmasq": {
     "title": "A custom PXE server with dnsmasq for BIOS and UEFI",
-    "briefing": "Set up your own DHCP+TFTP server with **dnsmasq** to network-boot two virtual PCs: one **BIOS** and one **UEFI**. The isolated lab network is brought up with `red-lab` (bridge `labbr0` 10.202.0.1/24 + `tap0`); if you don't run it, the checker will let you know and the PCs won't boot. The TFTP root folder `/lab/tftp` already comes ready for BIOS with PXELINUX (it includes `pxelinux.0`, `ldlinux.c32`, `vmlinuz`, `initrd.gz`, and `pxelinux.cfg/`), so focus on the server and the UEFI boot. You must: place the signed `shim.efi` and `grubx64.efi` in `/lab/tftp/uefi/` (they are in `/opt/efi/`); handle the shim 16 request, which looks for `grubx64.efi` at the **root** of the TFTP; create `/lab/tftp/grub/grub.cfg` with `set timeout=2` and an entry that loads `(tftp)/vmlinuz` with `console=ttyS0 quiet reto=6` and `(tftp)/initrd.gz`; and write `/etc/dnsmasq.d/pxe.conf` with DHCP on `labbr0`, TFTP enabled in `/lab/tftp`, boot filename `pxelinux.0` for BIOS and `uefi/shim.efi` for UEFI x86-64 clients (option 93). No DNS (`port=0`), with `log-dhcp`. Start dnsmasq with `dnsmasq --test` and `dnsmasq`; test with `arrancar - tap` and `arrancar - uefi-tap`. In another terminal, `tail -f /var/log/dnsmasq.log`.",
+    "briefing": "Set up your own DHCP+TFTP server with **dnsmasq** to network-boot two virtual PCs: one **BIOS** and one **UEFI**. The isolated lab network is brought up with `red-lab` (bridge `labbr0` 10.202.0.1/24 + `tap0`); if you don't run it, the checker will let you know and the PCs won't boot. The TFTP root folder `/lab/tftp` already comes ready for BIOS with PXELINUX (it includes `pxelinux.0`, `ldlinux.c32`, `vmlinuz`, `initrd.gz`, and `pxelinux.cfg/`), so focus on the server and the UEFI boot. You must: place the signed `shim.efi` and `grubx64.efi` in `/lab/tftp/uefi/` (copy `/opt/efi/shimx64.efi` as `shim.efi` and `/opt/efi/grubnetx64.efi` as `grubx64.efi`); handle the shim 16 request, which looks for `grubx64.efi` at the **root** of the TFTP; create `/lab/tftp/grub/grub.cfg` with `set timeout=2` and an entry that loads `(tftp)/vmlinuz` with `console=ttyS0 quiet reto=6` and `(tftp)/initrd.gz`; and write `/etc/dnsmasq.d/pxe.conf` with DHCP on `labbr0`, TFTP enabled in `/lab/tftp`, boot filename `pxelinux.0` for BIOS and `uefi/shim.efi` for UEFI x86-64 clients (option 93). No DNS (`port=0`), with `log-dhcp`. Start dnsmasq with `dnsmasq --test` and `dnsmasq`; test with `arrancar - tap` and `arrancar - uefi-tap`. In another terminal, `tail -f /var/log/dnsmasq.log`.",
     "blind_alert": "REQUEST [BOOT] · Set up a PXE server with dnsmasq that boots a BIOS PC and a UEFI PC over the lab network.",
     "hints": [
       "First bring up the network with `red-lab` and check with `ip -br addr show labbr0` and `ip -br link show tap0`. Then prepare the UEFI files: create `tftp/uefi/` and copy `shim.efi` and `grubx64.efi` from `/opt/efi/` (remember that shim 16 requests `grubx64.efi` at the root). Create `tftp/grub/grub.cfg` and configure dnsmasq at the end.",
@@ -153,10 +158,11 @@
       "dnsmasq está en marcha": "dnsmasq is running",
       "La red del laboratorio está levantada (tap0)": "The lab network is up (tap0)",
       "El cliente BIOS recibe pxelinux.0 por DHCP": "The BIOS client receives pxelinux.0 via DHCP",
-      "El cliente BIOS arranca el núcleo por PXELINUX": "The BIOS client boots the kernel via PXELINUX",
       "El cliente UEFI recibe shim.efi por DHCP": "The UEFI client receives shim.efi via DHCP",
       "shim cargó GRUB": "shim loaded GRUB",
-      "El cliente UEFI arranca el núcleo con reto=6": "The UEFI client boots the kernel with reto=6"
+      "El cliente UEFI arranca el núcleo con reto=6": "The UEFI client boots the kernel with reto=6",
+      "El cliente BIOS arranca el núcleo por PXELINUX con reto=5": "The BIOS client boots the kernel via PXELINUX with reto=5",
+      "/etc/dnsmasq.d/pxe.conf sin DNS y con log-dhcp": "/etc/dnsmasq.d/pxe.conf with no DNS and with log-dhcp"
     },
     "nodes": {
       "arranque": {
