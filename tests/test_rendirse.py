@@ -180,3 +180,42 @@ def test_endpoint(monkeypatch, tmp_path):
     r = cli.post("/api/lab/giveup", headers=ORIGEN)
     assert r.status_code == 200 and r.json()["active"]["solution_summary"] == SOL
     assert cli.post("/api/lab/giveup", headers=ORIGEN).status_code == 200  # idempotente
+
+
+# ---------- Revisión de Argon ----------
+
+def test_a_ciegas_revela_briefing_sondas_e_historial(monkeypatch, tmp_path):
+    eng = _motor(monkeypatch, tmp_path, blind=True)
+    eng.active["hints_used"] = 3
+    r = eng.give_up()["active"]
+    assert r["description"] == "brief" and r["checks"][0]["label"] == "A"
+    assert _estado(tmp_path)["history"][0]["blind_mode"] is False
+
+
+def test_can_give_up_falso_tras_rendirse(monkeypatch, tmp_path):
+    eng = _motor(monkeypatch, tmp_path)
+    eng.active["hints_used"] = 3
+    assert eng.public_active_view()["can_give_up"]
+    assert not eng.give_up()["active"]["can_give_up"]
+
+
+def test_passed_after_giveup_sigue_al_ultimo_verificar(monkeypatch, tmp_path):
+    eng = _motor(monkeypatch, tmp_path)
+    eng.active["hints_used"] = 3
+    eng.give_up()
+    assert eng.verify()["active"]["passed_after_giveup"]
+    monkeypatch.setattr(engine_mod, "_run_cmd", FakeRun("✘ A"))
+    assert not eng.verify()["active"]["passed_after_giveup"]
+
+
+def test_postmortem_sin_solucion_aunque_se_rinda(monkeypatch, tmp_path):
+    eng = _motor(monkeypatch, tmp_path)
+    monkeypatch.setattr(server, "engine", eng)
+    cli = TestClient(server.app, base_url="http://127.0.0.1:7820")
+    for paso in ("antes", "rendido"):
+        if paso == "rendido":
+            eng.active["hints_used"] = 3
+            assert eng.give_up()["ok"]
+        for lang in ("es", "en"):
+            r = cli.get(f"/api/lab/postmortem?lang={lang}", headers=ORIGEN)
+            assert r.status_code == 200 and SOL not in r.text and SOL_EN not in r.text

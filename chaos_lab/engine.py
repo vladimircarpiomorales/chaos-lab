@@ -445,7 +445,7 @@ def _giveup_status(act: dict[str, Any]) -> dict[str, Any]:
     remaining = max(0, int(limit_s - (time.time() - act["started_at"])))
     done = bool(act["solved"] or act.get("gave_up"))
     return {
-        "can": (not act["solved"]) and (by_hints or remaining == 0),
+        "can": (not done) and (by_hints or remaining == 0),
         "at_s": None if done else remaining,
         "min": 2 * est,
     }
@@ -1114,8 +1114,8 @@ class ChaosEngine:
             total_checks = len(inst.get("checks", []))
             all_passed = total_checks > 0 and passed_count == total_checks
 
-            if all_passed and act.get("gave_up"):
-                act["passed_after_giveup"] = True  # superado, pero sin XP, sin rango y sin entrar en solved
+            if act.get("gave_up"):
+                act["passed_after_giveup"] = all_passed  # superado (o no), pero sin XP, sin rango y sin entrar en solved
             elif all_passed and not act["solved"]:
                 elapsed = max(1, int(time.time() - act["started_at"]))
                 act["solved"] = True

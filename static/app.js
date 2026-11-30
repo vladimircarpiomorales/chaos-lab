@@ -344,7 +344,7 @@ function closePreview() {
 // ¿Hay un lab en curso que se perdería? (sin resolver y con más de 1 minuto de trabajo)
 function confirmReplaceActive() {
   const a = state.active;
-  if (!a || a.solved) return true;
+  if (!a || a.solved || a.gave_up) return true;
   const secs = Math.max(0, Math.floor(Date.now() / 1000 - (a.started_at || 0)));
   if (secs < 60) return true;
   const name = a.blind_masked ? t("replace.blindName") : (L(a, "title") || a.title || "");
@@ -458,7 +458,10 @@ function syncActiveView(active) {
 
   // Botón de rendirse: manda el servidor (can_give_up); give_up_at_s = segundos que faltan por tiempo
   const giveupBtn = $("btn-giveup");
-  const giveupDeadline = Date.now() / 1000 + (active.give_up_at_s || 0);
+  if (!state.giveupDeadline || state.giveupDeadline.sid !== active.session_id) {
+    state.giveupDeadline = { sid: active.session_id, at: Date.now() / 1000 + (active.give_up_at_s || 0) };
+  }
+  const giveupDeadline = state.giveupDeadline.at;
   const updateGiveup = () => {
     const byTime = active.give_up_at_s != null && Date.now() / 1000 >= giveupDeadline;
     const ok = !active.solved && !active.gave_up && (active.can_give_up || byTime);
@@ -1301,14 +1304,15 @@ function bindEvents() {
 
   $("btn-giveup").addEventListener("click", async () => {
     if (!confirm(t("giveup.confirm"))) return;
+    $("btn-giveup").disabled = true;
     try {
       const res = await api("/api/lab/giveup", { method: "POST" });
       syncActiveView(res.active);
-      renderScenarioList();
       await refreshCatalog();
       showToast(t("toast.giveup"));
     } catch (err) {
       showToast(t("toast.err", { msg: err.message }));
+      if (state.active) syncActiveView(state.active);
     }
   });
 
