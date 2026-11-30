@@ -142,4 +142,7 @@ fase_ext() {
 
 poner_ips
 "fase_$ROL"
+# Un solo uso: la config de todas las fases (y las claves) sería la solución a la vista del alumno, que es root.
+# Se borra junto con este script; para volver a usarlo hace falta un contenedor nuevo.
+[ "${DNSLAB_CONSERVAR:-}" = 1 ] || rm -rf "$SH" /usr/local/sbin/dnslab-fase
 echo "dnslab-fase $N $ROL: listo"

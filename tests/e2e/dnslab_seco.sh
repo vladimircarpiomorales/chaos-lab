@@ -103,6 +103,7 @@ for N in "${FASES_PEDIDAS[@]}"; do
     t0=$(date +%s); ok=1
     for rol in ns1 ns2 dev cli ext; do
         salida=$("$RT" exec "${PFX}$rol" dnslab-fase "$N" "$rol" 2>&1) || { echo "FALLA fase $N: dnslab-fase $N $rol: $salida"; ok=0; break; }
+        "$RT" exec "${PFX}$rol" test -e /usr/local/share/dnslab && { echo "FALLA fase $N: en $rol sigue /usr/local/share/dnslab (solución a la vista)"; ok=0; break; }
     done
     [ $ok = 1 ] || { rc_total=1; continue; }
     t1=$(date +%s); bien=0; mal=0; malas=()
