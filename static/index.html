@@ -7,7 +7,7 @@
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
   <script>try{var t=localStorage.getItem("chaos-theme")||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark");document.documentElement.dataset.theme=t;}catch(e){}</script>
   <link rel="stylesheet" href="/static/vendor/xterm.css" />
-  <link rel="stylesheet" href="/static/styles.css?v=10" />
+  <link rel="stylesheet" href="/static/styles.css?v=12" />
 </head>
 <body>
   <header class="topbar">
@@ -49,6 +49,7 @@
         <button type="button" data-lang="en" aria-pressed="false">EN</button>
       </div>
       <button id="btn-theme" class="theme-toggle" title="Cambiar tema claro / oscuro" aria-label="Cambiar tema" data-i18n-title="theme.tip" data-i18n-aria-label="theme.aria">◐</button>
+      <button id="btn-coverage" class="btn btn-ghost" title="Cruza el peso de cada objetivo LPI con los escenarios y tu progreso" data-i18n-title="cov.tip" data-i18n="cov.btn">🗺 Cobertura LPI</button>
       <button id="btn-blind-launch" class="btn btn-danger-glow" data-i18n="btn.blindLaunch">
         🎲 Guardia 3:00 AM (+25% XP)
       </button>
@@ -358,6 +359,17 @@
     </div>
   </div>
 
+  <!-- Modal Mapa de cobertura LPI -->
+  <div id="cov-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="cov-title">
+    <div class="modal-card cov-card">
+      <div class="modal-header">
+        <h3 id="cov-title" data-i18n="cov.title">🗺 Cobertura LPI</h3>
+        <button id="btn-close-cov" class="btn-ghost-sm" data-i18n="btn.close">✕ Cerrar</button>
+      </div>
+      <div id="cov-body" class="cov-body"></div>
+    </div>
+  </div>
+
   <!-- Modal Vista previa de un escenario (sin desplegar) -->
   <div id="pv-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pv-title">
     <div class="modal-card pv-card">
@@ -379,7 +391,7 @@
   <script src="/static/vendor/xterm.js"></script>
   <script src="/static/vendor/addon-fit.js"></script>
   <script src="/static/vendor/cytoscape.min.js"></script>
-  <script src="/static/i18n.js?v=7"></script>
-  <script src="/static/app.js?v=19"></script>
+  <script src="/static/i18n.js?v=8"></script>
+  <script src="/static/app.js?v=21"></script>
 </body>
 </html>

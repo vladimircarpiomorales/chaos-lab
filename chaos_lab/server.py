@@ -134,6 +134,16 @@ async def api_catalog() -> dict[str, Any]:
     return engine.get_catalog_view()
 
 
+_LPI_FILE = Path(__file__).resolve().parent / "objetivos_lpi.json"
+
+
+@app.get("/api/lpi-objectives")
+async def api_lpi_objectives() -> dict[str, Any]:
+    """Objetivos LPI oficiales con su peso, agrupados por examen y tema (el cruce con el catálogo y el
+    progreso lo hace el navegador a partir de /api/catalog)."""
+    return json.loads(_LPI_FILE.read_text(encoding="utf-8"))
+
+
 @app.post("/api/lab/launch")
 async def api_launch(req: LaunchRequest) -> JSONResponse:
     res = engine.launch(

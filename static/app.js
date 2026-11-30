@@ -153,6 +153,7 @@ async function refreshCatalog() {
   state.stats = data.stats || state.stats;
   renderStats();
   renderScenarioList();
+  if (!$("cov-modal").classList.contains("hidden")) renderCoverage();
   syncActiveView(data.active || null);
 }
 
@@ -1408,6 +1409,146 @@ function bindEvents() {
   });
 }
 
+
+/* -------------------- Mapa de cobertura LPI -------------------- */
+// Cruza objetivos_lpi.json (peso oficial) con los escenarios del catálogo y lo que ya has resuelto.
+const cov = { data: null, exam: null, open: null, loadError: false };
+
+async function loadCoverageData() {
+  if (cov.data) return;
+  try {
+    const r = await fetch("/api/lpi-objectives");
+    if (!r.ok) throw new Error(r.status);
+    cov.data = await r.json();
+    cov.loadError = false;
+    if (!cov.exam) cov.exam = cov.data.examenes[0].id;
+  } catch (_) {
+    cov.loadError = true;
+  }
+}
+
+// Por objetivo: escenarios que lo practican y cuántos están resueltos
+function coverageIndex() {
+  const idx = {};
+  for (const sc of state.scenarios) {
+    for (const o of sc.objetivos_lpi || []) (idx[o] = idx[o] || []).push(sc);
+  }
+  return idx;
+}
+
+function covStats(o, idx) {
+  const list = idx[o.id] || [];
+  const solved = list.filter((s) => s.solved).length;
+  const status = !list.length ? "gap" : solved ? "done" : "todo";
+  return { list, solved, status };
+}
+
+const covPct = (a, b) => (b ? Math.round((100 * a) / b) : 0);
+
+function renderCoverage() {
+  const body = $("cov-body");
+  if (!cov.data) {
+    body.innerHTML = `<p class="muted-note">${escapeHtml(t(cov.loadError ? "cov.error" : "cov.loading"))}</p>`;
+    return;
+  }
+  const en = currentLang() === "en";
+  const idx = coverageIndex();
+  const name = (x) => (en ? x.en : x.es);
+  const blind = Boolean(state.active && state.active.blind_masked);
+
+  // «Qué practicar ahora»: de todos los exámenes, los de más peso sin practicar que sí tienen escenarios
+  const todo = [];
+  for (const e of cov.data.examenes)
+    for (const tm of e.temas)
+      for (const o of tm.objetivos) {
+        const st = covStats(o, idx);
+        if (st.status === "todo") todo.push({ o, st, exam: e.id });
+      }
+  todo.sort((a, b) => b.o.peso - a.o.peso || a.o.id.localeCompare(b.o.id));
+  const next = todo.slice(0, 5);
+  const nextHtml = next.length
+    ? `<ul>${next.map(({ o, st }) => {
+        // Sugerimos el escenario resoluble más corto del objetivo; su ficha es la vista previa de siempre
+        const sc = [...st.list].sort((a, b) => (a.estimated_min || 0) - (b.estimated_min || 0))[0];
+        return `<li><span class="cov-id">${escapeHtml(o.id)}</span><span>${escapeHtml(name(o))}</span>
+          <span class="cov-meta">${escapeHtml(t("cov.w", { n: o.peso }))}</span>
+          <button class="btn-ghost-sm" data-cov-preview="${escapeHtml(sc.id)}">${escapeHtml(t("cov.view"))}: ${escapeHtml(L(sc, "title"))}</button></li>`;
+      }).join("")}</ul>`
+    : `<p class="cov-note">${escapeHtml(t("cov.nextNone"))}</p>`;
+
+  const tabs = cov.data.examenes
+    .map((e) => `<button class="cov-tab" role="tab" data-cov-exam="${escapeHtml(e.id)}" aria-selected="${e.id === cov.exam}">${escapeHtml(e.id)}</button>`)
+    .join("");
+
+  const exam = cov.data.examenes.find((e) => e.id === cov.exam) || cov.data.examenes[0];
+  let total = 0, withSc = 0, practiced = 0;
+  const topics = exam.temas.map((tm) => {
+    const rows = tm.objetivos.map((o) => {
+      const st = covStats(o, idx);
+      total += o.peso;
+      if (st.list.length) withSc += o.peso;
+      if (st.solved) practiced += o.peso;
+      const open = cov.open === o.id;
+      const detail = !open ? "" : `<div class="cov-detail">${
+        st.list.length
+          ? st.list.map((sc) => `<div class="cov-sc"><span class="badge diff-${escapeHtml(sc.difficulty)}">${escapeHtml(diffName(sc.difficulty))}</span>
+              <span>${escapeHtml(L(sc, "title"))}</span>${sc.solved ? `<span class="badge badge-solved">✓ ${escapeHtml(sc.best_rank || "OK")}</span>` : ""}
+              <button class="btn-ghost-sm" data-cov-preview="${escapeHtml(sc.id)}">${escapeHtml(t("cov.view"))}</button></div>`).join("")
+          : `<span class="cov-note">${escapeHtml(t("cov.noScenarios"))}</span>`}</div>`;
+      const n = st.list.length;
+      return `<button class="cov-row cov-${st.status}" data-cov-obj="${escapeHtml(o.id)}" aria-expanded="${open}">
+          <span class="cov-id">${escapeHtml(o.id)}</span><span>${escapeHtml(name(o))}</span>
+          <span class="cov-meta">${escapeHtml(t("cov.w", { n: o.peso }))} · ${escapeHtml(n === 1 ? t("cov.sc1") : t("cov.sc", { n }))} · ${escapeHtml(t("cov.solved", { a: st.solved, b: n }))}</span>
+          <span class="cov-st cov-st-${st.status}">${escapeHtml(t("cov.st." + st.status))}</span></button>${detail}`;
+    }).join("");
+    return `<section class="cov-topic"><h4>${escapeHtml(tm.id)} · ${escapeHtml(name(tm))}</h4>${rows}</section>`;
+  }).join("");
+
+  const bar = (label, pct, cls) => `<div><div class="cov-bar-label"><span>${escapeHtml(label)}</span><strong>${pct}%</strong></div>
+    <div class="cov-bar ${cls}"><span style="width:${pct}%"></span></div></div>`;
+
+  body.innerHTML = `
+    <div class="cov-next"><h4>🎯 ${escapeHtml(t("cov.next"))}</h4><p class="cov-note">${escapeHtml(t("cov.nextNote"))}</p>${nextHtml}</div>
+    ${blind ? `<p class="cov-note">${escapeHtml(t("cov.hidden"))}</p>` : ""}
+    <div class="cov-tabs" role="tablist">${tabs}</div>
+    <div class="cov-bars">${bar(`${t("cov.catalog")} (${t("cov.exam", { id: exam.id })})`, covPct(withSc, total), "")}
+      ${bar(`${t("cov.practiced")} (${t("cov.exam", { id: exam.id })})`, covPct(practiced, total), "cov-bar-user")}</div>
+    ${topics}`;
+}
+
+async function openCoverage() {
+  $("cov-modal").classList.remove("hidden");
+  renderCoverage();
+  if (!cov.data) {
+    await loadCoverageData();
+    renderCoverage();
+  }
+  $("btn-close-cov").focus();
+}
+
+function closeCoverage() {
+  $("cov-modal").classList.add("hidden");
+  $("btn-coverage").focus();
+}
+
+function bindCoverage() {
+  $("btn-coverage").addEventListener("click", openCoverage);
+  $("btn-close-cov").addEventListener("click", closeCoverage);
+  $("cov-modal").addEventListener("click", (e) => { if (e.target.id === "cov-modal") closeCoverage(); });
+  document.addEventListener("keydown", (e) => {
+    // Esc cierra primero la ficha de vista previa (si está encima) y luego el mapa
+    if (e.key === "Escape" && !state.previewId && !$("cov-modal").classList.contains("hidden")) closeCoverage();
+  });
+  $("cov-body").addEventListener("click", (e) => {
+    const pv = e.target.closest("[data-cov-preview]");
+    if (pv) return openPreview(pv.dataset.covPreview);
+    const tab = e.target.closest("[data-cov-exam]");
+    if (tab) { cov.exam = tab.dataset.covExam; cov.open = null; return renderCoverage(); }
+    const row = e.target.closest("[data-cov-obj]");
+    if (row) { cov.open = cov.open === row.dataset.covObj ? null : row.dataset.covObj; renderCoverage(); }
+  });
+}
+
 // Cambio de idioma: textos estáticos (data-i18n) y todo lo que pinta JS, sin recargar
 function rerenderLang() {
   I18N.applyI18n();
@@ -1415,6 +1556,7 @@ function rerenderLang() {
   renderHealth();
   renderStats();
   renderScenarioList();
+  if (!$("cov-modal").classList.contains("hidden")) renderCoverage();
   if (state.active) syncActiveView(state.active);
   if (!$("pv-modal").classList.contains("hidden") && state.previewId) {
     const id = state.previewId;
@@ -1430,6 +1572,7 @@ function rerenderLang() {
       I18N.setLang(b.dataset.lang);
       rerenderLang();
     }));
+  bindCoverage(); // antes que bindEvents: su Esc debe ver la ficha aún abierta
   bindEvents();
   await refreshHealth();
   await refreshCatalog();

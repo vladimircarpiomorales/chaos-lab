@@ -1,0 +1,684 @@
+{
+ "fuente": "wiki.lpi.org (LPIC-1 v5.0, LPIC-2 v4.5)",
+ "examenes": [
+  {
+   "id": "101-500",
+   "temas": [
+    {
+     "id": "101",
+     "en": "System Architecture",
+     "es": "Arquitectura del sistema",
+     "objetivos": [
+      {
+       "id": "101.1",
+       "peso": 2,
+       "en": "Determine and configure hardware settings",
+       "es": "Determinar y configurar los ajustes de hardware"
+      },
+      {
+       "id": "101.2",
+       "peso": 3,
+       "en": "Boot the system",
+       "es": "Arranque del sistema"
+      },
+      {
+       "id": "101.3",
+       "peso": 3,
+       "en": "Change runlevels / boot targets and shutdown or reboot system",
+       "es": "Cambiar los niveles de ejecución / objetivos de arranque y apagar o reiniciar el sistema"
+      }
+     ]
+    },
+    {
+     "id": "102",
+     "en": "Linux Installation and Package Management",
+     "es": "Instalación de Linux y gestión de paquetes",
+     "objetivos": [
+      {
+       "id": "102.1",
+       "peso": 2,
+       "en": "Design hard disk layout",
+       "es": "Diseño del esquema de particionado del disco duro"
+      },
+      {
+       "id": "102.2",
+       "peso": 2,
+       "en": "Install a boot manager",
+       "es": "Instalar un gestor de arranque"
+      },
+      {
+       "id": "102.3",
+       "peso": 1,
+       "en": "Manage shared libraries",
+       "es": "Gestión de librerías compartidas"
+      },
+      {
+       "id": "102.4",
+       "peso": 3,
+       "en": "Use Debian package management",
+       "es": "Gestión de paquetes Debian"
+      },
+      {
+       "id": "102.5",
+       "peso": 3,
+       "en": "Use RPM and YUM package management",
+       "es": "Gestión de paquetes RPM y YUM"
+      },
+      {
+       "id": "102.6",
+       "peso": 1,
+       "en": "Linux as a virtualization guest",
+       "es": "Linux como sistema virtualizado"
+      }
+     ]
+    },
+    {
+     "id": "103",
+     "en": "GNU and Unix Commands",
+     "es": "Comandos GNU y Unix",
+     "objetivos": [
+      {
+       "id": "103.1",
+       "peso": 4,
+       "en": "Work on the command line",
+       "es": "Trabajar desde la línea de comandos"
+      },
+      {
+       "id": "103.2",
+       "peso": 2,
+       "en": "Process text streams using filters",
+       "es": "Procesar secuencias de texto usando filtros"
+      },
+      {
+       "id": "103.3",
+       "peso": 4,
+       "en": "Perform basic file management",
+       "es": "Administración básica de archivos"
+      },
+      {
+       "id": "103.4",
+       "peso": 4,
+       "en": "Use streams, pipes and redirects",
+       "es": "Uso de secuencias de texto, tuberías y redireccionamientos"
+      },
+      {
+       "id": "103.5",
+       "peso": 4,
+       "en": "Create, monitor and kill processes",
+       "es": "Crear, supervisar y matar procesos"
+      },
+      {
+       "id": "103.6",
+       "peso": 2,
+       "en": "Modify process execution priorities",
+       "es": "Modificar la prioridad de ejecución de los procesos"
+      },
+      {
+       "id": "103.7",
+       "peso": 3,
+       "en": "Search text files using regular expressions",
+       "es": "Realizar búsquedas en archivos de texto usando expresiones regulares"
+      },
+      {
+       "id": "103.8",
+       "peso": 3,
+       "en": "Basic file editing",
+       "es": "Edición básica de archivos"
+      }
+     ]
+    },
+    {
+     "id": "104",
+     "en": "Devices, Linux Filesystems, Filesystem Hierarchy Standard",
+     "es": "Dispositivos, sistemas de archivos Linux y Filesystem Hierarchy Standard",
+     "objetivos": [
+      {
+       "id": "104.1",
+       "peso": 2,
+       "en": "Create partitions and filesystems",
+       "es": "Creación de particiones y sistemas de archivos"
+      },
+      {
+       "id": "104.2",
+       "peso": 2,
+       "en": "Maintain the integrity of filesystems",
+       "es": "Mantener la integridad de los sistemas de archivos"
+      },
+      {
+       "id": "104.3",
+       "peso": 3,
+       "en": "Control mounting and unmounting of filesystems",
+       "es": "Controlar el montaje y desmontaje de los sistemas de archivos"
+      },
+      {
+       "id": "104.5",
+       "peso": 3,
+       "en": "Manage file permissions and ownership",
+       "es": "Administración de los permisos y los propietarios de los archivos"
+      },
+      {
+       "id": "104.6",
+       "peso": 2,
+       "en": "Create and change hard and symbolic links",
+       "es": "Crear y cambiar enlaces duros y simbólicos"
+      },
+      {
+       "id": "104.7",
+       "peso": 2,
+       "en": "Find system files and place files in the correct location",
+       "es": "Encontrar archivos de sistema y ubicar archivos en el lugar correspondiente"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "102-500",
+   "temas": [
+    {
+     "id": "105",
+     "en": "Shells and Shell Scripting",
+     "es": "Shells y scripts de shell",
+     "objetivos": [
+      {
+       "id": "105.1",
+       "peso": 4,
+       "en": "Customize and use the shell environment",
+       "es": "Personalizar y usar el entorno de shell"
+      },
+      {
+       "id": "105.2",
+       "peso": 4,
+       "en": "Customize or write simple scripts",
+       "es": "Personalizar y escribir scripts sencillos"
+      }
+     ]
+    },
+    {
+     "id": "106",
+     "en": "User Interfaces and Desktops",
+     "es": "Interfaces de usuario y escritorios",
+     "objetivos": [
+      {
+       "id": "106.1",
+       "peso": 2,
+       "en": "Install and configure X11",
+       "es": "Instalar y configurar X11"
+      },
+      {
+       "id": "106.2",
+       "peso": 1,
+       "en": "Graphical Desktops",
+       "es": "Escritorios gráficos"
+      },
+      {
+       "id": "106.3",
+       "peso": 1,
+       "en": "Accessibility",
+       "es": "Accesibilidad"
+      }
+     ]
+    },
+    {
+     "id": "107",
+     "en": "Administrative Tasks",
+     "es": "Tareas administrativas",
+     "objetivos": [
+      {
+       "id": "107.1",
+       "peso": 5,
+       "en": "Manage user and group accounts and related system files",
+       "es": "Administrar cuentas de usuario y de grupo y los archivos de sistema relacionados con ellas"
+      },
+      {
+       "id": "107.2",
+       "peso": 4,
+       "en": "Automate system administration tasks by scheduling jobs",
+       "es": "Automatizar tareas administrativas del sistema mediante la programación de trabajos"
+      },
+      {
+       "id": "107.3",
+       "peso": 3,
+       "en": "Localisation and internationalisation",
+       "es": "Localización e internacionalización"
+      }
+     ]
+    },
+    {
+     "id": "108",
+     "en": "Essential System Services",
+     "es": "Servicios esenciales del sistema",
+     "objetivos": [
+      {
+       "id": "108.1",
+       "peso": 3,
+       "en": "Maintain system time",
+       "es": "Mantener la hora del sistema"
+      },
+      {
+       "id": "108.2",
+       "peso": 4,
+       "en": "System logging",
+       "es": "Registros del sistema"
+      },
+      {
+       "id": "108.3",
+       "peso": 3,
+       "en": "Mail Transfer Agent (MTA) basics",
+       "es": "Conceptos básicos del Agente de Transferencia de Correo"
+      },
+      {
+       "id": "108.4",
+       "peso": 2,
+       "en": "Manage printers and printing",
+       "es": "Gestión de la impresión y de las impresoras"
+      }
+     ]
+    },
+    {
+     "id": "109",
+     "en": "Networking Fundamentals",
+     "es": "Fundamentos de red",
+     "objetivos": [
+      {
+       "id": "109.1",
+       "peso": 4,
+       "en": "Fundamentals of internet protocols",
+       "es": "Fundamentos de los protocolos de Internet"
+      },
+      {
+       "id": "109.2",
+       "peso": 4,
+       "en": "Persistent network configuration",
+       "es": "Configuración de red persistente"
+      },
+      {
+       "id": "109.3",
+       "peso": 4,
+       "en": "Basic network troubleshooting",
+       "es": "Resolución de problemas básicos de red"
+      },
+      {
+       "id": "109.4",
+       "peso": 2,
+       "en": "Configure client side DNS",
+       "es": "Configuración DNS en el lado del cliente"
+      }
+     ]
+    },
+    {
+     "id": "110",
+     "en": "Security",
+     "es": "Seguridad",
+     "objetivos": [
+      {
+       "id": "110.1",
+       "peso": 3,
+       "en": "Perform security administration tasks",
+       "es": "Tareas de administración de seguridad"
+      },
+      {
+       "id": "110.2",
+       "peso": 3,
+       "en": "Setup host security",
+       "es": "Configuración de la seguridad del sistema"
+      },
+      {
+       "id": "110.3",
+       "peso": 4,
+       "en": "Securing data with encryption",
+       "es": "Protección de datos mediante cifrado"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "201-450",
+   "temas": [
+    {
+     "id": "200",
+     "en": "Capacity Planning",
+     "es": "Planificación de capacidad",
+     "objetivos": [
+      {
+       "id": "200.1",
+       "peso": 6,
+       "en": "Measure and Troubleshoot Resource Usage",
+       "es": "Medir recursos"
+      },
+      {
+       "id": "200.2",
+       "peso": 2,
+       "en": "Predict Future Resource Needs",
+       "es": "Predecir recursos"
+      }
+     ]
+    },
+    {
+     "id": "201",
+     "en": "Linux Kernel",
+     "es": "Kernel de Linux",
+     "objetivos": [
+      {
+       "id": "201.1",
+       "peso": 2,
+       "en": "Kernel components",
+       "es": "Componentes del kernel"
+      },
+      {
+       "id": "201.2",
+       "peso": 3,
+       "en": "Compiling a Linux kernel",
+       "es": "Compilar un kernel"
+      },
+      {
+       "id": "201.3",
+       "peso": 4,
+       "en": "Kernel runtime management and troubleshooting",
+       "es": "Gestión del kernel en ejecución"
+      }
+     ]
+    },
+    {
+     "id": "202",
+     "en": "System Startup",
+     "es": "Arranque del sistema",
+     "objetivos": [
+      {
+       "id": "202.1",
+       "peso": 3,
+       "en": "Customizing system startup",
+       "es": "Personalizar el inicio del sistema"
+      },
+      {
+       "id": "202.2",
+       "peso": 4,
+       "en": "System recovery",
+       "es": "Recuperación del sistema"
+      },
+      {
+       "id": "202.3",
+       "peso": 2,
+       "en": "Alternate Bootloaders",
+       "es": "Gestores de arranque alternativos"
+      }
+     ]
+    },
+    {
+     "id": "203",
+     "en": "Filesystem and Devices",
+     "es": "Sistemas de archivos y dispositivos",
+     "objetivos": [
+      {
+       "id": "203.1",
+       "peso": 4,
+       "en": "Operating the Linux filesystem",
+       "es": "Manejar el sistema de archivos de Linux"
+      },
+      {
+       "id": "203.2",
+       "peso": 3,
+       "en": "Maintaining a Linux filesystem",
+       "es": "Mantenimiento de sistemas de archivos"
+      },
+      {
+       "id": "203.3",
+       "peso": 2,
+       "en": "Creating and configuring filesystem options",
+       "es": "Opciones del sistema de archivos"
+      }
+     ]
+    },
+    {
+     "id": "204",
+     "en": "Advanced Storage Device Administration",
+     "es": "Administración avanzada del almacenamiento",
+     "objetivos": [
+      {
+       "id": "204.1",
+       "peso": 3,
+       "en": "Configuring RAID",
+       "es": "Configuración de RAID"
+      },
+      {
+       "id": "204.2",
+       "peso": 2,
+       "en": "Adjusting Storage Device Access",
+       "es": "Acceso a dispositivos de almacenamiento"
+      },
+      {
+       "id": "204.3",
+       "peso": 3,
+       "en": "Logical Volume Manager",
+       "es": "Gestión de volúmenes lógicos"
+      }
+     ]
+    },
+    {
+     "id": "205",
+     "en": "Networking Configuration",
+     "es": "Configuración de red",
+     "objetivos": [
+      {
+       "id": "205.1",
+       "peso": 3,
+       "en": "Basic networking configuration",
+       "es": "Configuración básica de red"
+      },
+      {
+       "id": "205.2",
+       "peso": 4,
+       "en": "Advanced Network Configuration",
+       "es": "Configuración avanzada de red"
+      },
+      {
+       "id": "205.3",
+       "peso": 4,
+       "en": "Troubleshooting network issues",
+       "es": "Resolución de problemas de red"
+      }
+     ]
+    },
+    {
+     "id": "206",
+     "en": "System Maintenance",
+     "es": "Mantenimiento del sistema",
+     "objetivos": [
+      {
+       "id": "206.1",
+       "peso": 2,
+       "en": "Make and install programs from source",
+       "es": "Compilar e instalar programas desde fuentes"
+      },
+      {
+       "id": "206.2",
+       "peso": 3,
+       "en": "Backup operations",
+       "es": "Operaciones de respaldo"
+      },
+      {
+       "id": "206.3",
+       "peso": 1,
+       "en": "Notify users on system-related issues",
+       "es": "Notificar problemas a los usuarios"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "202-450",
+   "temas": [
+    {
+     "id": "207",
+     "en": "Domain Name Server",
+     "es": "Servidor de nombres de dominio (DNS)",
+     "objetivos": [
+      {
+       "id": "207.1",
+       "peso": 3,
+       "en": "Basic DNS server configuration",
+       "es": "Configuración básica de DNS"
+      },
+      {
+       "id": "207.2",
+       "peso": 3,
+       "en": "Create and maintain DNS zones",
+       "es": "Creación y mantenimiento de zonas DNS"
+      },
+      {
+       "id": "207.3",
+       "peso": 2,
+       "en": "Securing a DNS server",
+       "es": "Securización del servidor DNS"
+      }
+     ]
+    },
+    {
+     "id": "208",
+     "en": "Web Services",
+     "es": "Servicios web",
+     "objetivos": [
+      {
+       "id": "208.1",
+       "peso": 4,
+       "en": "Basic Apache configuration",
+       "es": "Configuración básica de Apache"
+      },
+      {
+       "id": "208.2",
+       "peso": 3,
+       "en": "Apache configuration for HTTPS",
+       "es": "Configuración de Apache para HTTPS"
+      },
+      {
+       "id": "208.3",
+       "peso": 2,
+       "en": "Implementing Squid as a caching proxy",
+       "es": "Implementar Squid como proxy caché"
+      },
+      {
+       "id": "208.4",
+       "peso": 2,
+       "en": "Implementing Nginx as a web server and a reverse proxy",
+       "es": "Nginx como servidor web y proxy inverso"
+      }
+     ]
+    },
+    {
+     "id": "209",
+     "en": "File Sharing",
+     "es": "Compartición de archivos",
+     "objetivos": [
+      {
+       "id": "209.1",
+       "peso": 5,
+       "en": "Samba Server Configuration",
+       "es": "Servidor Samba"
+      },
+      {
+       "id": "209.2",
+       "peso": 3,
+       "en": "NFS Server Configuration",
+       "es": "Configuración del servidor NFS"
+      }
+     ]
+    },
+    {
+     "id": "210",
+     "en": "Network Client Management",
+     "es": "Gestión de clientes de red",
+     "objetivos": [
+      {
+       "id": "210.1",
+       "peso": 2,
+       "en": "DHCP configuration",
+       "es": "Configuración de DHCP"
+      },
+      {
+       "id": "210.2",
+       "peso": 3,
+       "en": "PAM authentication",
+       "es": "Autenticación PAM"
+      },
+      {
+       "id": "210.3",
+       "peso": 2,
+       "en": "LDAP client usage",
+       "es": "Uso del cliente LDAP"
+      },
+      {
+       "id": "210.4",
+       "peso": 4,
+       "en": "Configuring an OpenLDAP server",
+       "es": "Configurar el servidor OpenLDAP"
+      }
+     ]
+    },
+    {
+     "id": "211",
+     "en": "E-Mail Services",
+     "es": "Servicios de correo electrónico",
+     "objetivos": [
+      {
+       "id": "211.1",
+       "peso": 4,
+       "en": "Using e-mail servers",
+       "es": "Servidores de correo electrónico"
+      },
+      {
+       "id": "211.2",
+       "peso": 2,
+       "en": "Managing E-Mail Delivery",
+       "es": "Entrega de correo electrónico"
+      },
+      {
+       "id": "211.3",
+       "peso": 2,
+       "en": "Managing Mailbox Access",
+       "es": "Acceso al buzón"
+      }
+     ]
+    },
+    {
+     "id": "212",
+     "en": "System Security",
+     "es": "Seguridad del sistema",
+     "objetivos": [
+      {
+       "id": "212.1",
+       "peso": 3,
+       "en": "Configuring a router",
+       "es": "Configuración del enrutador"
+      },
+      {
+       "id": "212.2",
+       "peso": 2,
+       "en": "Managing FTP servers",
+       "es": "Servidores FTP"
+      },
+      {
+       "id": "212.3",
+       "peso": 4,
+       "en": "Secure shell (SSH)",
+       "es": "Secure Shell (SSH)"
+      },
+      {
+       "id": "212.4",
+       "peso": 3,
+       "en": "Security tasks",
+       "es": "Tareas de seguridad"
+      },
+      {
+       "id": "212.5",
+       "peso": 2,
+       "en": "OpenVPN",
+       "es": "OpenVPN"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
