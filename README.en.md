@@ -24,18 +24,53 @@ Designed for real troubleshooting practice (LPIC-1/2, CCNA, AZ-104, SRE on-call)
 - **3:00 AM On-Call mode**: random incident with only a PagerDuty-style alert; no title, no detailed diagram, and no probe labels.
 - **Socratic mentor** (optional, with local [Ollama](https://ollama.com)) that reads the commands you already tried, and a Markdown post-mortem with the timeline.
 
-## Requirements
+## Installation
 
-- Linux with **Podman 4+** (rootless) **or Docker** 24+. Tested on Debian 13 with Podman 5.4 and Ubuntu 24.04 with Docker 29. If you have both, use Podman; to force one: `CHAOS_RUNTIME=docker` in `.env`.
-- The VLAN lab needs the `8021q` module loaded on the host (an unprivileged container cannot load it): `sudo modprobe 8021q` and, to make it permanent, `echo 8021q | sudo tee /etc/modules-load.d/8021q.conf`.
-- **Python 3.11+** with the `venv` module (`apt install python3-venv` on Debian/Ubuntu).
-- ~3.5 GB free for images and **internet connection the first time** (images are built and dependencies installed).
+One command installs whatever is missing (Git, Python, Podman or Docker), downloads Chaos Lab, and starts it. Copy the **whole** line.
 
-## Installation and usage
+### Linux
+
+Debian, Ubuntu and derivatives, or Fedora, RHEL, Rocky, and Alma. Open a terminal as your normal user (not root) and paste:
 
 ```bash
-git clone https://github.com/vladimircarpiomorales/chaos-lab.git && cd chaos-lab
+curl -fsSL https://raw.githubusercontent.com/vladimircarpiomorales/chaos-lab/main/instalar.sh | bash
+```
+
+- It will ask for your `sudo` password.
+- The first run builds the images: it takes a while and uses about 3.5 GB.
+- When it finishes, open `http://127.0.0.1:7820/`.
+- If it adds you to the `docker` or `kvm` groups, **log out and back in** before the next start. Otherwise Docker will say "permission denied".
+
+### Windows 10 and 11
+
+Chaos Lab runs inside **WSL2** (Linux built into Windows). The installer sets everything up. Open **PowerShell as administrator** (right-click Start → "Terminal (Admin)") and paste:
+
+```powershell
+irm https://raw.githubusercontent.com/vladimircarpiomorales/chaos-lab/main/instalar-windows.ps1 | iex
+```
+
+1. If WSL wasn't installed, it will ask you to **restart Windows**. Then paste **the same line** again: it picks up where it left off.
+2. It will ask for a **Linux username and password** (they can differ from your Windows ones).
+3. It installs Ubuntu 24.04, Docker, and Chaos Lab, and puts a **"Chaos Lab"** shortcut on your desktop.
+4. The shortcut opens an Ubuntu window and the browser. **Keep that window open while you practice**: if you close it, Windows shuts Linux down and the lab stops.
+
+Virtualization must be enabled in the BIOS/UEFI (Intel VT-x or AMD-V). If Windows is itself a virtual machine, it needs nested virtualization.
+
+### Requirements (for a manual install)
+
+- Linux with **Podman 4+** (rootless) **or Docker** 24+. Tested on Debian 13 with Podman 5.4 and Ubuntu 24.04 with Docker 29 (also inside WSL2). If you have both, use Podman; to force one: `CHAOS_RUNTIME=docker` in `.env`.
+- The VLAN lab needs the `8021q` module loaded on the host (an unprivileged container cannot load it): `sudo modprobe 8021q` and, to make it permanent, `echo 8021q | sudo tee /etc/modules-load.d/8021q.conf`.
+- The boot pack uses QEMU: with `/dev/kvm` it's fast; without it, it works but slower.
+- **Python 3.11+** with the `venv` module (`apt install python3-venv` on Debian/Ubuntu).
+- ~3.5 GB free for images and an **internet connection the first time**.
+
+## Usage
+
+```bash
+git clone https://github.com/vladimircarpiomorales/chaos-lab.git
+cd chaos-lab
 ./arrancar.sh              # first run sets up .venv and images; then open http://127.0.0.1:7820/
+./arrancar.sh --seguir     # same, but stays in the foreground (Ctrl+C to stop); the Windows shortcut uses it
 ./arrancar.sh --estado     # server and container engine health
 ./arrancar.sh --reiniciar  # restarts the server (destroys the running lab!)
 ./arrancar.sh --parar      # stops the server and removes the chaoslab-* containers
@@ -102,6 +137,7 @@ The `chaos-debian`, `chaos-rocky`, `chaos-nginx`, `chaos-redis`, `chaos-lpic-deb
 
 - The server listens **only on `127.0.0.1`**. Do not expose it to the network: it gives a root shell inside the containers to anyone who opens the page.
 - It rejects (403, or close code 1008 on the WebSocket) requests coming from **another website** open in your browser (different `Origin` header) and those with an unknown `Host` (DNS rebinding). If you really need to access it through another name or IP (e.g. Tailscale), add it to `CHAOS_ALLOWED_HOSTS`.
+- To reach it from another machine on a network you control (e.g. your laptop to a lab VM): `CHAOS_HOST=<machine IP>` in `.env` and `./arrancar.sh --reiniciar`. That IP is accepted as `Host` automatically. Never on a shared or public network.
 - Containers run as **root inside the container** (rootless from the outside with Podman; with Docker, depending on your setup) and some scenarios request `NET_ADMIN`/`NET_RAW` to change routes and firewalls **inside** their own network. The routers in the OSPF challenge also request `SYS_ADMIN` (FRR needs it to start); with rootless Podman this capability only applies inside the container namespace.
 - Nodes with `sysctl_rw` (routers in the networking labs) carry `--security-opt systempaths=unconfined` so they can run `sysctl -w net.ipv4.ip_forward=1`: they leave `/proc/sys` writable inside that container (without `--privileged`; `kernel.*` remains denied).
 - Nodes with `tun` (VPN in the SSH/OpenVPN lab) receive only the `/dev/net/tun` device.
