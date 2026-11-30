@@ -57,9 +57,9 @@ main() {   # todo dentro de una función: con «curl | bash» bash lee el script
     paso "$(t "Paquetes base: git, curl, Python con venv" "Base packages: git, curl, Python with venv")"
     if [ "$PM" = apt ]; then
         sudo apt-get update -qq </dev/null
-        sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git curl ca-certificates python3 python3-venv psmisc </dev/null
+        sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git curl ca-certificates python3 python3-venv psmisc </dev/null >/dev/null   # sin la salida de dpkg/dnf; los errores salen por stderr
     else
-        sudo dnf install -y -q git curl ca-certificates python3 psmisc util-linux </dev/null
+        sudo dnf install -y -q git curl ca-certificates python3 psmisc util-linux </dev/null >/dev/null   # sin la salida de dpkg/dnf; los errores salen por stderr
     fi
     python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' \
         || muere "$(t "Chaos Lab necesita Python 3.11 o más nuevo y aquí hay $(python3 -V 2>&1). Actualiza la distribución." "Chaos Lab needs Python 3.11 or newer and this system has $(python3 -V 2>&1). Upgrade the distribution.")"
@@ -87,7 +87,7 @@ main() {   # todo dentro de una función: con «curl | bash» bash lee el script
             exit 42
         fi
         if ! command -v docker >/dev/null 2>&1; then
-            sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq docker.io docker-buildx </dev/null
+            sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq docker.io docker-buildx </dev/null >/dev/null   # sin la salida de dpkg/dnf; los errores salen por stderr
             apunta "paquete=docker.io"; apunta "paquete=docker-buildx"
         fi
         sudo systemctl enable --now docker >/dev/null 2>&1 || true
@@ -101,9 +101,9 @@ main() {   # todo dentro de una función: con «curl | bash» bash lee el script
     else
         if ! command -v podman >/dev/null 2>&1; then
             if [ "$PM" = apt ]; then
-                sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq podman </dev/null
+                sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq podman </dev/null >/dev/null   # sin la salida de dpkg/dnf; los errores salen por stderr
             else
-                sudo dnf install -y -q podman </dev/null
+                sudo dnf install -y -q podman </dev/null >/dev/null   # sin la salida de dpkg/dnf; los errores salen por stderr
             fi
             apunta "paquete=podman"
         fi
