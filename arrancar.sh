@@ -3,6 +3,8 @@
 # Uso:
 #   ./arrancar.sh              -> Inicia en segundo plano (si no corre) y abre el navegador
 #   ./arrancar.sh --no-abrir   -> Inicia sin abrir navegador
+#   ./arrancar.sh --seguir     -> Inicia, abre el navegador y se queda en primer plano (Ctrl+C para parar).
+#                                 Es el modo de Windows/WSL: si se cierra la ventana, WSL apaga Linux.
 #   ./arrancar.sh --reiniciar  -> Reinicia el servidor
 #   ./arrancar.sh --parar      -> Detiene servidor y limpia contenedores chaoslab-*
 #   ./arrancar.sh --estado     -> Muestra estado actual
@@ -34,8 +36,11 @@ parar() {
 
 ACCION="${1:-}"
 ABRIR=1
+SEGUIR=0
 if [ "$ACCION" = "--no-abrir" ]; then
     ABRIR=0
+elif [ "$ACCION" = "--seguir" ]; then
+    SEGUIR=1
 elif [ "$ACCION" = "--parar" ] || [ "$ACCION" = "--stop" ]; then
     parar
     echo "⏹ Chaos Lab detenido y contenedores efímeros limpiados."
@@ -84,8 +89,17 @@ fi
 
 if vivo; then
     echo "⚡ Chaos Lab disponible en ${URL}"
-    if [ "$ABRIR" -eq 1 ] && command -v xdg-open >/dev/null 2>&1; then
-        xdg-open "$URL" >/dev/null 2>&1 &
+    if [ "$ABRIR" -eq 1 ]; then
+        if grep -qi microsoft /proc/sys/kernel/osrelease 2>/dev/null && command -v explorer.exe >/dev/null 2>&1; then
+            explorer.exe "$URL" >/dev/null 2>&1 || true   # WSL: navegador de Windows (explorer.exe devuelve 1 aunque abra)
+        elif command -v xdg-open >/dev/null 2>&1; then
+            xdg-open "$URL" >/dev/null 2>&1 &
+        fi
+    fi
+    if [ "$SEGUIR" -eq 1 ]; then
+        trap 'echo; parar; echo "⏹ Chaos Lab detenido."; exit 0' INT TERM HUP
+        echo "   Deja esta ventana abierta mientras practiques. Ctrl+C para parar Chaos Lab."
+        tail -n 0 -F "$LOG_FILE" & wait $!
     fi
 else
     echo "❌ No pudo arrancar Chaos Lab. Revisa ${LOG_FILE}" >&2

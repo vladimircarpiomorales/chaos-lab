@@ -1,0 +1,145 @@
+#!/usr/bin/env bash
+# Instalador de Chaos Lab para Linux (y para Ubuntu dentro de WSL2 en Windows).
+# Pone lo que falte (git, Python con venv, Podman o Docker), descarga Chaos Lab en ~/chaos-lab y lo arranca.
+# Uso:   curl -fsSL https://raw.githubusercontent.com/vladimircarpiomorales/chaos-lab/main/instalar.sh | bash
+# Otra carpeta: CHAOS_DIR=/ruta  ·  otra rama: CHAOS_RAMA=rama  ·  --windows: lo usa instalar-windows.ps1 (no arranca al final, lo hace el acceso directo)
+# Distribuciones: Debian/Ubuntu y derivadas (apt), Fedora/RHEL/Rocky/Alma (dnf).
+# Motor: si ya tienes Podman o Docker, usa ese. Si no: Docker en Ubuntu (probado en 24.04), Podman en el resto.
+# Salida 42: WSL sin systemd; ya se ha activado en /etc/wsl.conf y hay que reiniciar la distro (wsl --terminate) y repetir.
+set -euo pipefail
+
+main() {   # todo dentro de una función: con «curl | bash» bash lee el script entero antes de ejecutar nada
+    local REPO=https://github.com/vladimircarpiomorales/chaos-lab.git
+    local RAMA="${CHAOS_RAMA:-main}"
+    local DIR="${CHAOS_DIR:-$HOME/chaos-lab}"
+    local WIN=0; [ "${1:-}" = "--windows" ] && WIN=1
+    local SG=""   # «sg docker» si el grupo docker aún no vale en esta sesión
+    local RELOGIN=0
+
+    paso()  { printf '\n\033[1;36m==> %s\033[0m\n' "$*"; }
+    ok()    { printf '\033[1;32m✔ %s\033[0m\n' "$*"; }
+    aviso() { printf '\033[1;33m⚠ %s\033[0m\n' "$*"; }
+    muere() { printf '\033[1;31m✘ %s\033[0m\n' "$*" >&2; exit 1; }
+    en_wsl() { grep -qi microsoft /proc/sys/kernel/osrelease 2>/dev/null; }
+
+    [ "$(id -u)" -ne 0 ] || muere "Ejecútalo con tu usuario normal, no como root (pedirá la contraseña de sudo cuando haga falta)."
+    command -v sudo >/dev/null 2>&1 || muere "Falta sudo. Instálalo (como root: apt install sudo) y añade tu usuario al grupo sudo."
+    [ -r /etc/os-release ] || muere "No encuentro /etc/os-release: distribución desconocida."
+    # shellcheck disable=SC1091
+    . /etc/os-release
+    local PM
+    case " ${ID:-} ${ID_LIKE:-} " in
+        *" debian "*|*" ubuntu "*) PM=apt ;;
+        *" fedora "*|*" rhel "*|*" centos "*) PM=dnf ;;
+        *) muere "El instalador no conoce ${PRETTY_NAME:-esta distribución}. Sigue los pasos a mano del README." ;;
+    esac
+
+    paso "Chaos Lab · instalador ($PRETTY_NAME$(en_wsl && echo ' en WSL'))"
+    echo "Te pedirá la contraseña de sudo para instalar paquetes."
+    sudo -v </dev/tty || muere "Sin sudo no puedo instalar los paquetes."
+
+    paso "Paquetes base: git, curl, Python con venv"
+    if [ "$PM" = apt ]; then
+        sudo apt-get update -qq </dev/null
+        sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git curl ca-certificates python3 python3-venv psmisc </dev/null
+    else
+        sudo dnf install -y -q git curl python3 psmisc </dev/null
+    fi
+    python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' \
+        || muere "Chaos Lab necesita Python 3.11 o más nuevo y aquí hay $(python3 -V 2>&1). Actualiza la distribución."
+    ok "$(git --version), $(python3 -V)"
+
+    paso "Motor de contenedores"
+    local RT=""
+    if command -v podman >/dev/null 2>&1; then RT=podman
+    elif command -v docker >/dev/null 2>&1; then RT=docker
+    elif [ "${ID:-}" = ubuntu ]; then RT=docker
+    else RT=podman
+    fi
+
+    if [ "$RT" = docker ]; then
+        if en_wsl && [ "$(ps -p 1 -o comm= 2>/dev/null)" != systemd ]; then
+            # Docker necesita systemd; en WSL se activa en /etc/wsl.conf y vale tras reiniciar la distro
+            if ! grep -qs '^[[:space:]]*systemd[[:space:]]*=[[:space:]]*true' /etc/wsl.conf; then
+                printf '\n[boot]\nsystemd=true\n' | sudo tee -a /etc/wsl.conf >/dev/null
+            fi
+            aviso "He activado systemd en WSL. Hay que reiniciar Ubuntu: en PowerShell «wsl --terminate ${WSL_DISTRO_NAME:-Ubuntu-24.04}» y vuelve a lanzar el instalador."
+            exit 42
+        fi
+        if ! command -v docker >/dev/null 2>&1; then
+            sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq docker.io docker-buildx </dev/null
+        fi
+        sudo systemctl enable --now docker >/dev/null 2>&1 || true
+        if ! id -nG "$USER" | tr ' ' '\n' | grep -qx docker; then
+            sudo usermod -aG docker "$USER"
+            RELOGIN=1
+        fi
+        docker info >/dev/null 2>&1 || SG="sg docker -c"
+        ok "$(docker --version)"
+    else
+        if ! command -v podman >/dev/null 2>&1; then
+            if [ "$PM" = apt ]; then
+                sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq podman </dev/null
+            else
+                sudo dnf install -y -q podman </dev/null
+            fi
+        fi
+        # Podman sin root necesita rangos de UID/GID propios
+        if ! grep -qs "^$USER:" /etc/subuid; then
+            sudo usermod --add-subuids 100000-165535 --add-subgids 100000-165535 "$USER"
+            podman system migrate >/dev/null 2>&1 || true
+        fi
+        ok "$(podman --version)"
+    fi
+    if [ "$RT" = podman ] && command -v docker >/dev/null 2>&1; then
+        aviso "Tienes Podman y Docker: uso Podman. Para usar Docker pon CHAOS_RUNTIME=docker en $DIR/.env"
+    fi
+
+    paso "Extras para algunos labs"
+    if [ -e /dev/kvm ]; then
+        if getent group kvm >/dev/null && ! id -nG "$USER" | tr ' ' '\n' | grep -qx kvm; then
+            sudo usermod -aG kvm "$USER"
+            RELOGIN=1
+        fi
+        ok "KVM disponible: el pack de arranque (QEMU) irá rápido"
+    else
+        aviso "No hay /dev/kvm: el pack de arranque funcionará, pero más lento (QEMU sin aceleración)."
+    fi
+    if sudo modprobe 8021q 2>/dev/null; then
+        [ -d /etc/modules-load.d ] && echo 8021q | sudo tee /etc/modules-load.d/8021q.conf >/dev/null
+        ok "Módulo 8021q cargado (lab de VLAN)"
+    else
+        aviso "No se pudo cargar el módulo 8021q: el lab de VLAN no funcionará aquí. El resto, sí."
+    fi
+
+    paso "Descargando Chaos Lab en $DIR"
+    if [ -d "$DIR/.git" ]; then
+        git -C "$DIR" pull --ff-only -q </dev/null || aviso "No pude actualizar $DIR (¿cambios locales?). Sigo con lo que hay."
+    elif [ -e "$DIR" ]; then
+        muere "$DIR ya existe y no es Chaos Lab. Bórralo o elige otra carpeta con CHAOS_DIR=/ruta."
+    else
+        git clone -q -b "$RAMA" "$REPO" "$DIR" </dev/null
+    fi
+    ok "Código en $DIR"
+
+    if [ "$WIN" -eq 1 ]; then
+        ok "Instalación terminada dentro de Ubuntu."
+        return 0
+    fi
+
+    paso "Primer arranque: prepara Python y construye las imágenes (la primera vez tarda bastante, ~3,5 GB)"
+    if [ -n "$SG" ]; then
+        $SG "CHAOS_RUNTIME=$RT '$DIR/arrancar.sh'" </dev/null
+    else
+        CHAOS_RUNTIME=$RT "$DIR/arrancar.sh" </dev/null
+    fi
+
+    echo
+    ok "Listo. Abre http://127.0.0.1:7820/ en el navegador."
+    echo "   Arrancar otro día:  $DIR/arrancar.sh      ·  Parar:  $DIR/arrancar.sh --parar"
+    if [ "$RELOGIN" -eq 1 ]; then
+        aviso "Te he añadido a grupos nuevos (docker/kvm). Cierra la sesión y vuelve a entrar para que valgan sin trucos."
+    fi
+}
+
+main "$@"
