@@ -1,0 +1,49 @@
+// ns1.corp.lab · /etc/bind/named.conf.local  (fase 5: vistas + corp.lab interna firmada con DNSSEC)
+// La MISMA pregunta (portal.corp.lab) tiene respuestas distintas según QUIÉN pregunta.
+// Las vistas se miran EN ORDEN: gana la primera cuyo match-clients encaje.
+
+include "/etc/bind/ns1-ns2.key";
+
+view "interna" {
+    match-clients { red-interna; };
+    recursion yes;
+    allow-recursion { red-interna; };
+
+    // la zona «.» (pistas raíz) va dentro: hace falta para resolver Internet
+    include "/etc/bind/named.conf.root-hints";
+
+    zone "corp.lab" {
+        type primary;
+        // fase 5: se sirve la versión FIRMADA (la genera dnssec-signzone)
+        file "/etc/bind/zonas/db.corp.lab.signed";
+        forwarders { };
+        allow-transfer { key "ns1-ns2"; };
+    };
+    zone "10.10.10.in-addr.arpa" {
+        type primary;
+        file "/etc/bind/zonas/db.10.10.10";
+        allow-transfer { key "ns1-ns2"; };
+    };
+    zone "0.0.0.0.0.0.0.0.0.1.0.0.0.0.d.f.ip6.arpa" {
+        type primary;
+        file "/etc/bind/zonas/db.fd00-10";
+        allow-transfer { key "ns1-ns2"; };
+    };
+    zone "20.16.172.in-addr.arpa" {
+        type primary;
+        file "/etc/bind/zonas/db.172.16.20";
+        allow-transfer { key "ns1-ns2"; };
+    };
+};
+
+// todos los demás (la DMZ, «Internet»): solo lo público y SIN recursión
+view "externa" {
+    match-clients { any; };
+    recursion no;
+
+    zone "corp.lab" {
+        type primary;
+        file "/etc/bind/zonas/db.corp.lab.externa";
+        allow-transfer { none; };
+    };
+};

@@ -1,0 +1,19 @@
+# Imagen del nodo ns2 del laboratorio DNS de Chaos Lab (pack «dnslab»): Rocky Linux 10 con BIND 9.18 (las rutas de Red Hat:
+# /etc/named.conf, /var/named/slaves…), firewalld y named en chroot, todo sin systemd. Se construye con images/construir.sh
+# (el contexto incluye dnslab-comun/ y claves/, generadas en el momento: la clave TSIG no está en el repo). Debe
+# construirse junto a dnslab-deb para compartir la misma clave TSIG.
+FROM docker.io/rockylinux/rockylinux:10
+RUN dnf install -y --setopt=install_weak_deps=False \
+      bind bind-utils bind-chroot bind-dnssec-utils firewalld dbus-daemon \
+      iproute iputils procps-ng nftables nano vim-minimal less \
+ && dnf clean all \
+ && ln -sf /usr/bin/vi /usr/local/bin/vim
+COPY dnslab-rocky/montar-chroot.sh /tmp/montar-chroot.sh
+RUN bash /tmp/montar-chroot.sh && rm -f /tmp/montar-chroot.sh
+COPY dnslab-comun/config/ns2/ /usr/local/share/dnslab/config/ns2/
+COPY claves/ns1-ns2.key /usr/local/share/dnslab/claves/ns1-ns2.key
+COPY dnslab-comun/dnslab-fase dnslab-comun/named-svc dnslab-rocky/named-chroot /usr/local/sbin/
+RUN chmod 755 /usr/local/sbin/dnslab-fase /usr/local/sbin/named-svc /usr/local/sbin/named-chroot
+LABEL org.opencontainers.image.title="chaos-dnslab-rocky" \
+      org.opencontainers.image.description="Rocky Linux 10 con BIND 9.18, firewalld y named-chroot sin systemd: nodo ns2 del dns-lab de Chaos Lab"
+CMD ["bash"]

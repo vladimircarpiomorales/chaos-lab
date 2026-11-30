@@ -60,6 +60,14 @@ IMAGE_CANDIDATES: dict[str, list[str]] = {
         "localhost/chaos-redes:2",
         "docker.io/library/debian:trixie",
     ],
+    # Pack dnslab (images/dnslab-deb e images/dnslab-rocky; se construyen juntas: comparten la clave TSIG y las
+    # claves DNSSEC de corp.lab, que se generan al construir). Sin imagen oficial de respaldo: no valdría de nada.
+    "dnslab-deb": [
+        "localhost/chaos-dnslab-deb:1",
+    ],
+    "dnslab-rocky": [
+        "localhost/chaos-dnslab-rocky:1",
+    ],
     "rocky": [
         "localhost/chaos-rocky:1",
         "docker.io/rockylinux/rockylinux:9",

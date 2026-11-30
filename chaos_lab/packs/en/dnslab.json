@@ -1,0 +1,93 @@
+{
+  "dns-primario-zonas": {
+    "title": "A primary for corp.lab: forward and reverse zones",
+    "briefing": "The company `corp.lab` needs its internal DNS. `ns1` (10.10.10.10 · fd00:10::10) will be the primary server and `cli` (10.10.10.100 · fd00:10::100) the workstation that uses it; `ns2` (10.10.10.11 · fd00:10::11) will exist later, but it must already be listed as a name server. Three `type primary` zones on `ns1`, **with these files** (the checker reads them): the forward zone `corp.lab` in `/etc/bind/zonas/db.corp.lab`, the IPv4 reverse zone of 10.10.10.0/24 in `/etc/bind/zonas/db.10.10.10` and the IPv6 reverse zone of fd00:10::/64 in `/etc/bind/zonas/db.fd00-10`. Records: `portal` 10.10.10.50; `correo` 10.10.10.25 with an MX of preference 10; `ns1`, `ns2` and `cli` with their IPv4 and IPv6; `ldap` 10.10.10.30; `intranet` and `www` as aliases (CNAME) of `portal`; the LDAP service over TCP on port 389 (SRV, priority 10 and weight 100); an SPF TXT; and the 20 workstations `pc-101` to `pc-120` (10.10.10.101 to 10.10.10.120) with their PTR records. The reverse zones must return the name of each machine. Options of `ns1`: it listens on 127.0.0.1 and 10.10.10.10 (and their IPv6 equivalents), answers anyone for its zones, acts as a recursive resolver only for the internal network (an ACL), hands the whole zone to nobody and does not validate DNSSEC in `corp.lab` (`.lab` does not exist in the real root). There is no Internet: do not set forwarders. On `cli`, `/etc/resolv.conf` must use `ns1` and `portal` must resolve without typing the domain. BIND is installed and stopped, and there is no systemd here: `named-svc start` starts it and `named-svc restart` restarts it (`rndc reload` rereads the zones). Open the terminal on `ns1`; `cli` is the client.",
+    "blind_alert": "REQUEST [DNS] · Build the internal DNS of corp.lab: a primary with a forward zone and reverse zones, and a client that uses it.",
+    "hints": [
+      "Without valid zones there is nothing to serve: first write the three zone files in `/etc/bind/zonas/` and check them with `named-checkzone` before starting. Reverse zones are named after the network written backwards plus `.in-addr.arpa` (IPv4) or `.ip6.arpa` (IPv6: one hexadecimal digit per «nibble»).",
+      "The pieces are: `named.conf.options` (an ACL for recursion, `listen-on`, `allow-recursion`, `allow-transfer { none; }`), `named.conf.local` (the three zones with `type primary` and their `file`) and the zone files. In the forward zone, a name without a trailing dot hangs from `corp.lab`; the target of a PTR does take a trailing dot. For the 20 workstations use `$GENERATE`. Validate with `named-checkconf -z`, start with `named-svc start` and, on `cli`, write `/etc/resolv.conf` with `nameserver` and `search`.",
+      "In `/etc/bind/named.conf.local`: `zone \"corp.lab\" { type primary; file \"/etc/bind/zonas/db.corp.lab\"; };` and the same with `10.10.10.in-addr.arpa` (`db.10.10.10`) and `0.0.0.0.0.0.0.0.0.1.0.0.0.0.d.f.ip6.arpa` (`db.fd00-10`). In the forward zone: `@ IN SOA ns1.corp.lab. hostmaster.corp.lab. ( 2026110301 1h 15m 1w 5m )`, `IN NS ns1` and `IN NS ns2`, `IN MX 10 correo`, the `A`/`AAAA` records, `intranet IN CNAME portal`, `_ldap._tcp IN SRV 10 100 389 ldap`, the `TXT` and `$GENERATE 101-120 pc-$ IN A 10.10.10.$`. In the reverse zones, PTR records with the full name and trailing dot (in the IPv6 one, the 16 digits of the host backwards). On `cli`: `printf 'search corp.lab\\nnameserver 10.10.10.10\\n' > /etc/resolv.conf`."
+    ],
+    "solution_summary": "BIND loads each zone from its file: the SOA carries the serial (which must be raised on every change) and the records; a name without a trailing dot is completed with the zone origin, which is why the PTR target in a reverse zone takes a dot. The IPv4 reverse zone is named with the network octets backwards and the IPv6 one with the 16 nibbles backwards. `named.conf.options` sets the global behaviour (which IPs it listens on, who may ask for recursion and who is handed whole zones) and `named.conf.local` declares the zones with `type primary`. `named-checkconf -z` and `named-checkzone` find mistakes before starting. The `aa` flag means the server that holds the zone is answering and `ra` that it offers recursion. On `cli`, `resolv.conf` points to `ns1` and `search corp.lab` completes short names.",
+    "checks": {
+      "named-checkconf y named-checkzone de corp.lab dan OK": "named-checkconf and named-checkzone of corp.lab report OK",
+      "las dos zonas inversas están en los ficheros pedidos y pasan named-checkzone": "both reverse zones are in the requested files and pass named-checkzone",
+      "ns1 contesta portal.corp.lab con el flag aa (autoritativo) y la IP del portal": "ns1 answers portal.corp.lab with the aa flag (authoritative) and the portal's IP",
+      "intranet y www son alias (CNAME) de portal": "intranet and www are aliases (CNAME) of portal",
+      "inversa IPv4: la IP del correo devuelve correo.corp.lab.": "IPv4 reverse: the mail server's IP returns correo.corp.lab.",
+      "inversa IPv6: la dirección de cli devuelve cli.corp.lab.": "IPv6 reverse: cli's address returns cli.corp.lab.",
+      "un puesto generado (pc-115) resuelve y tiene su PTR": "a generated workstation (pc-115) resolves and has its PTR",
+      "el MX de corp.lab es correo.corp.lab con la preferencia pedida": "the MX of corp.lab is correo.corp.lab with the requested preference",
+      "el servicio LDAP está publicado con su registro SRV": "the LDAP service is published with its SRV record",
+      "ns1 ofrece recursión a la red interna (flag ra)": "ns1 offers recursion to the internal network (ra flag)",
+      "cli resuelve con ns1 y el dominio de búsqueda (getent hosts portal)": "cli resolves through ns1 and the search domain (getent hosts portal)"
+    },
+    "nodes": {
+      "ns1": {
+        "runs": "Primary server · Debian, BIND 9.20 (stopped)",
+        "look": [
+          "/etc/bind/ and /etc/bind/zonas/",
+          "named-checkconf and named-checkzone",
+          "the log in /var/log/named/named.log"
+        ]
+      },
+      "cli": {
+        "runs": "Client · classic resolv.conf, no systemd-resolved",
+        "look": [
+          "/etc/resolv.conf",
+          "dig, host and getent hosts"
+        ]
+      }
+    },
+    "links": [
+      "ethernet lan"
+    ]
+  },
+  "dns-serial-olvidado": {
+    "title": "The secondary does not notice the change",
+    "briefing": "Ticket: \"I changed `portal` to 10.10.10.55 on `ns1` and reloaded the zone. `ns1` already gives the new IP, but `ns2` keeps giving the old one no matter how long we wait\". The DNS of `corp.lab` has the primary `ns1` (Debian, BIND 9.20, 10.10.10.10), the secondary `ns2` (Rocky Linux, BIND 9.18 with the Red Hat paths: `/etc/named.conf`, zones copied to `/var/named/slaves`, 10.10.10.11) and the client `cli`; `ns2` copies the zones from `ns1` by TSIG-signed transfer. There is no systemd here: `named-svc start|stop|restart|status` acts as the service (on `ns2` also `named-chroot`) and the log of `ns2` is `/var/named/data/named.run`. Find out why `ns2` does not copy the change and fix it touching ONLY `ns1`: `ns2` must give 10.10.10.55 and both servers must end with the same serial. Open the terminal on `ns1`; `ns2` is the secondary and `cli` the test workstation.",
+    "blind_alert": "INCIDENT [DNS] · After a change on the primary, the secondary still answers with the old IP.",
+    "hints": [
+      "Compare the SOA record of both servers (`dig +short @10.10.10.10 corp.lab SOA` and the same with 10.10.10.11): one of its fields decides whether the secondary copies the zone again. Also look at the log of `ns2`.",
+      "The secondary only transfers the zone when the serial in the primary's SOA is higher than its own. Reloading the zone without touching the serial notifies nothing (the NOTIFY and the refresh conclude «I'm up to date»). The serial is raised in the zone file on `ns1`, in `/etc/bind/zonas/`, and then the zone is reloaded.",
+      "On `ns1`: raise the SOA serial in `/etc/bind/zonas/db.corp.lab` by one (from 2026110301 to 2026110302) and run `rndc reload corp.lab`; the NOTIFY reaches `ns2` and it copies the zone. Check with `dig +short @10.10.10.11 corp.lab SOA`. Forcing the copy on `ns2` with `rndc retransfer` is not enough: the serial would stay the same."
+    ],
+    "solution_summary": "The secondary decides by the SOA serial: it only requests the transfer (AXFR) if the primary's serial is higher than the one it has. Changing a record and reloading the zone without raising the serial leaves `ns1` serving the new data with the same old serial: the NOTIFY and the refresh end in «I'm up to date» and `ns2` keeps the old copy. You have to raise the serial in the zone file (YYYYMMDDnn format) and reload with `rndc reload corp.lab`: `ns1` sends a NOTIFY, `ns2` sees a higher serial and transfers. Forcing `rndc retransfer` on `ns2` would copy the data but leave the serial out of step.",
+    "checks": {
+      "ns2 da el portal con la IP nueva": "ns2 gives the portal the new IP",
+      "el serial de ns2 ha subido respecto al de partida": "ns2's serial has risen compared with the starting one",
+      "ns1 y ns2 tienen el mismo serial": "ns1 and ns2 have the same serial",
+      "la transferencia de zona sigue protegida (AXFR sin clave rechazado)": "the zone transfer is still protected (AXFR without a key refused)"
+    },
+    "nodes": {
+      "ns1": {
+        "runs": "Primary server · Debian, BIND 9.20",
+        "look": [
+          "the zone's SOA and serial",
+          "the corp.lab zone file and its changes",
+          "named-svc and rndc"
+        ]
+      },
+      "ns2": {
+        "runs": "Secondary server · Rocky Linux, BIND 9.18 and firewalld",
+        "look": [
+          "/var/named/slaves/ and /etc/named.conf",
+          "the log in /var/named/data/named.run",
+          "named-svc, named-chroot and rndc"
+        ]
+      },
+      "cli": {
+        "runs": "Client · classic resolv.conf",
+        "look": [
+          "dig @10.10.10.10 and @10.10.10.11",
+          "the SOA of each server"
+        ]
+      }
+    },
+    "links": [
+      "ethernet lan",
+      "ethernet lan",
+      "ethernet lan"
+    ]
+  }
+}

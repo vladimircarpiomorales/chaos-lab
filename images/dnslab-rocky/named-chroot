@@ -1,0 +1,4 @@
+#!/bin/bash
+# named-chroot {start|stop|restart|status}: imita al servicio named-chroot de RHEL (sin systemd).
+# Arranca named con `named -u named -t /var/named/chroot -c /etc/named.conf`; todo lo hace named-svc.
+exec /usr/local/sbin/named-svc --chroot "$@"

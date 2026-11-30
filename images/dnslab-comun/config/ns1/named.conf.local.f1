@@ -1,0 +1,21 @@
+// ns1.corp.lab · /etc/bind/named.conf.local  (fase 1: primario simple)
+// Aquí se DECLARAN las zonas: nombre, tipo y fichero con los registros.
+
+// zona directa: nombre -> IP
+zone "corp.lab" {
+    type primary;          // = «type master;» (nombre antiguo, el del examen)
+    file "/etc/bind/zonas/db.corp.lab";
+};
+
+// zona inversa IPv4 de 10.10.10.0/24: los octetos de red AL REVÉS
+zone "10.10.10.in-addr.arpa" {
+    type primary;
+    file "/etc/bind/zonas/db.10.10.10";
+};
+
+// zona inversa IPv6 de fd00:10::/64: 16 cifras hex (nibbles) al revés
+// fd00:0010:0000:0000  ->  0.0.0.0.0.0.0.0.0.1.0.0.0.0.d.f.ip6.arpa
+zone "0.0.0.0.0.0.0.0.0.1.0.0.0.0.d.f.ip6.arpa" {
+    type primary;
+    file "/etc/bind/zonas/db.fd00-10";
+};

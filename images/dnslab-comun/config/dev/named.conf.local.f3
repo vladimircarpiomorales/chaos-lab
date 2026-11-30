@@ -1,0 +1,16 @@
+// ns1.dev.corp.lab · /etc/bind/named.conf.local
+
+// la zona que nos han DELEGADO desde corp.lab
+zone "dev.corp.lab" {
+    type primary;
+    file "/etc/bind/zonas/db.dev.corp.lab";
+};
+
+// para los nombres de la «casa madre» no vamos a la raíz: se los
+// preguntamos a ns1 por la DMZ. «forward only»: si ns1 no contesta, error
+// (con «first» intentaría luego la raíz, que no sabe nada de .lab).
+zone "corp.lab" {
+    type forward;
+    forward only;
+    forwarders { 172.16.20.10; };
+};

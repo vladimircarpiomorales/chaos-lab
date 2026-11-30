@@ -1,0 +1,14 @@
+; ns1:/etc/bind/zonas/db.corp.lab.externa  —  corp.lab VISTA DESDE FUERA
+; Solo lo que tiene que ver Internet, con las IPs públicas (203.0.113.0/24 es
+; una red de documentación, RFC 5737). Ni ns2, ni ldap, ni los PCs.
+$TTL 1h
+$ORIGIN corp.lab.
+@   IN  SOA ns1.corp.lab. hostmaster.corp.lab. (
+            2026110301 1h 15m 1w 5m )
+        IN  NS      ns1
+        IN  MX  10  correo
+        IN  TXT     "v=spf1 mx -all"
+ns1     IN  A       172.16.20.10
+correo  IN  A       203.0.113.25
+portal  IN  A       203.0.113.50
+www     IN  CNAME   portal

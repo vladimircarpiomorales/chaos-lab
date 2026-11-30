@@ -1,0 +1,14 @@
+; ns1:/etc/bind/zonas/db.fd00-10  —  zona INVERSA IPv6 de fd00:10::/64
+; La zona ya tiene los 16 nibbles de la red; aquí van los 16 del host, al revés.
+;   fd00:10::10  =  fd00:0010:0000:0000:0000:0000:0000:0010
+;   host         =  0000 0000 0000 0010  ->  al revés: 0.1.0.0.0.0.0.0.0.0.0.0.0.0.0.0
+
+$TTL 1h
+@   IN  SOA ns1.corp.lab. hostmaster.corp.lab. (
+            2026110301 1h 15m 1w 5m )
+        IN  NS  ns1.corp.lab.
+        IN  NS  ns2.corp.lab.
+
+0.1.0.0.0.0.0.0.0.0.0.0.0.0.0.0     IN  PTR ns1.corp.lab.
+1.1.0.0.0.0.0.0.0.0.0.0.0.0.0.0     IN  PTR ns2.corp.lab.
+0.0.1.0.0.0.0.0.0.0.0.0.0.0.0.0     IN  PTR cli.corp.lab.

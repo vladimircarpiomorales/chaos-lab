@@ -1,0 +1,90 @@
+#!/bin/bash
+# named-svc: hace de «servicio» de named en los nodos del dns-lab de Chaos Lab (aquí no hay systemd).
+#   named-svc {start|stop|restart|status|reload}      named normal
+#   named-svc --chroot {start|stop|restart|status}    named dentro de /var/named/chroot (solo en Rocky; = named-chroot)
+# Comprueba la configuración antes de arrancar (como hace el servicio: si hay un error, no arranca y te dice dónde),
+# espera a que named conteste a rndc y deja los logs en un fichero:
+#   Debian: /var/log/named/named.log          Rocky: /var/named/data/named.run
+# Códigos de salida como `systemctl is-active`: status devuelve 0 si named corre y 3 si no.
+set -u
+CHROOT=0
+[ "${1:-}" = "--chroot" ] && { CHROOT=1; shift; }
+ACC="${1:-}"
+
+if [ -d /var/named/chroot ]; then      # Rocky: rutas de Red Hat, usuario named
+    DISTRO=rocky; USR=named; RAIZ=/var/named/chroot; CONF=/etc/named.conf
+else                                   # Debian: rutas de Debian, usuario bind
+    DISTRO=deb; USR=bind; RAIZ=""; CONF=/etc/bind/named.conf
+    [ "$CHROOT" = 1 ] && { echo "named-svc: este nodo no tiene chroot" >&2; exit 2; }
+fi
+
+corre()  { pgrep -x named >/dev/null 2>&1; }
+modo()   { if ps -o args= -C named 2>/dev/null | grep -q -- "-t /var/named/chroot"; then echo "chroot"; else echo "normal"; fi; }
+
+# En Rocky los ficheros reales viven dentro del chroot y fuera hay enlaces. Si el alumno ha sustituido un enlace por
+# un fichero (p. ej. con sed -i), se vuelve a meter dentro para que named normal y named en chroot lean lo mismo.
+enlazar() {   # enlazar <ruta fuera>
+    local f="$1" d="$RAIZ$1"
+    [ -L "$f" ] && return 0
+    [ -e "$f" ] || return 0
+    rm -rf "$d"; mv "$f" "$d"; ln -s "$d" "$f"
+}
+reparar_enlaces() {
+    local f
+    for f in /etc/named.conf /etc/named.rfc1912.zones /etc/named.root.key /etc/rndc.key /etc/named; do enlazar "$f"; done
+    for f in /var/named/*; do [ "$f" = /var/named/chroot ] || enlazar "$f"; done
+}
+
+preparar_dirs() {
+    if [ "$DISTRO" = deb ]; then
+        install -d -o bind -g bind -m 750 /var/log/named
+        install -d -o root -g bind -m 775 /run/named
+    else
+        install -d -o named -g named -m 770 /run/named "$RAIZ/run/named" "$RAIZ/var/named/data" "$RAIZ/var/named/dynamic" "$RAIZ/var/named/slaves"
+    fi
+}
+
+esperar_rndc() {
+    local i
+    for i in $(seq 1 40); do rndc status >/dev/null 2>&1 && return 0; sleep 0.5; done
+    return 1
+}
+
+arrancar() {
+    if corre; then
+        if [ "$CHROOT" = 1 ] && [ "$(modo)" != chroot ] || [ "$CHROOT" = 0 ] && [ "$DISTRO" = rocky ] && [ "$(modo)" = chroot ]; then
+            echo "named-svc: named ya corre en modo $(modo); páralo antes (named-svc stop)" >&2; return 1
+        fi
+        echo "named ya está en marcha"; return 0
+    fi
+    [ "$DISTRO" = rocky ] && reparar_enlaces
+    preparar_dirs
+    local args=(-u "$USR" -c "$CONF")
+    [ "$CHROOT" = 1 ] && args+=(-t "$RAIZ")
+    [ "$DISTRO" = deb ] && args+=(-L /var/log/named/named.log)
+    # La comprobación va antes: un error de sintaxis deja a named sin arrancar, con fichero y línea
+    local chk=(named-checkconf); [ "$CHROOT" = 1 ] && chk+=(-t "$RAIZ"); chk+=("$CONF")
+    if ! "${chk[@]}"; then echo "named-svc: la configuración tiene errores: named NO arranca" >&2; return 1; fi
+    named "${args[@]}" || { echo "named-svc: named no pudo arrancar" >&2; return 1; }
+    esperar_rndc || { echo "named-svc: named arrancó pero no contesta a rndc (mira el log)" >&2; return 1; }
+    echo "named arrancado ($( [ "$CHROOT" = 1 ] && echo chroot || echo normal ))"
+}
+
+parar() {
+    corre || { echo "named no estaba en marcha"; return 0; }
+    rndc stop >/dev/null 2>&1 || pkill -x named
+    local i
+    for i in $(seq 1 30); do corre || break; sleep 0.3; done
+    corre && { pkill -9 -x named; sleep 0.3; }
+    echo "named parado"
+}
+
+case "$ACC" in
+    start)   arrancar ;;
+    stop)    parar ;;
+    restart) parar; arrancar ;;
+    reload)  rndc reload ;;
+    status)
+        if corre; then echo "named activo (modo $(modo))"; exit 0; else echo "named parado"; exit 3; fi ;;
+    *) echo "uso: named-svc [--chroot] {start|stop|restart|status|reload}" >&2; exit 2 ;;
+esac

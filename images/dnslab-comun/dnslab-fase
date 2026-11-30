@@ -1,0 +1,145 @@
+#!/bin/bash
+# dnslab-fase N ROL: deja ESTE nodo del dns-lab de Chaos Lab como al acabar la fase N del laboratorio original
+# (N = 0..5; ROL = ns1, ns2, dev, cli o ext). Es el «punto de partida» de los escenarios del pack dnslab.
+#
+#   0  recién instalado: BIND instalado y PARADO, sin zonas ni resolv.conf del lab (solo las IPs de la red)
+#   1  primario en ns1 (directa + inversas IPv4/IPv6); cli resuelve con ns1
+#   2  secundario ns2 (Rocky) con TSIG, firewalld con el servicio dns; cli usa también ns2
+#   3  delegación de dev.corp.lab (glue), dev sirve su zona, ns2 con la inversa de la DMZ y forward de dev
+#   4  vistas interna/externa en ns1, endurecimiento y logs, ns2 en chroot, ext con su resolv.conf
+#   5  DNSSEC: corp.lab (interna) firmada con las claves fijas de la imagen; ancla de confianza en dev y cli
+#
+# Sin systemd: named se arranca con named-svc (o named-chroot en ns2), firewalld con dbus-daemon + firewalld --nofork.
+# Los ficheros salen de /usr/local/share/dnslab (config por rol y fase: .f1, .f2…; el .fK más alto que no pase de N).
+# Los nodos se preparan EN ORDEN (ns1 antes que ns2): en la fase >= 2 ns2 espera a que ns1 le entregue las zonas.
+set -u
+SH=/usr/local/share/dnslab
+N="${1:-}"; ROL="${2:-}"
+uso() { echo "uso: dnslab-fase N ROL      (N = 0..5; ROL = ns1 | ns2 | dev | cli | ext)" >&2; exit 2; }
+case "$N" in 0|1|2|3|4|5) ;; *) uso ;; esac
+case "$ROL" in ns1|ns2|dev|cli|ext) ;; *) uso ;; esac
+CFG="$SH/config/$ROL"
+[ -d "$CFG" ] || [ "$ROL" = cli ] || { echo "dnslab-fase: este nodo no es de tipo $ROL (falta $CFG)" >&2; exit 2; }
+
+# fichero de configuración que toca en la fase N: <base>.fK con K el mayor <= N (o <base> a secas)
+ver() {
+    local k
+    for k in $(seq "$N" -1 1); do [ -f "$CFG/$1.f$k" ] && { echo "$CFG/$1.f$k"; return; }; done
+    [ -f "$CFG/$1" ] && { echo "$CFG/$1"; return; }
+    echo "dnslab-fase: falta la configuración $1 (fase $N, rol $ROL)" >&2; exit 1
+}
+poner() { install -D -o "${3%%:*}" -g "${3##*:}" -m "${4:-0644}" "$(ver "$1")" "$2"; }   # poner <base> <destino> <dueño> [modo]
+falla() { echo "dnslab-fase $N $ROL: $*" >&2; exit 1; }
+
+# IP de cada tarjeta (eth0 = la primera red del nodo, eth1 = la segunda). nodad: sin esperar al DAD de IPv6.
+# (si el nodo no tiene esa tarjeta —el escenario no usa esa red— se salta)
+ip4() { ip link show "$2" >/dev/null 2>&1 && ip addr replace "$1" dev "$2"; }
+ip6() { ip link show "$2" >/dev/null 2>&1 && ip -6 addr replace "$1" dev "$2" nodad; }
+poner_ips() {
+    case "$ROL" in
+        ns1) ip4 10.10.10.10/24 eth0; ip6 fd00:10::10/64 eth0; ip4 172.16.20.10/24 eth1 ;;
+        ns2) ip4 10.10.10.11/24 eth0; ip6 fd00:10::11/64 eth0 ;;
+        dev) ip4 172.16.20.20/24 eth0 ;;
+        cli) ip4 10.10.10.100/24 eth0; ip6 fd00:10::100/64 eth0 ;;
+        ext) ip4 172.16.20.100/24 eth0 ;;
+    esac
+    local i; for i in eth0 eth1; do ip link show "$i" >/dev/null 2>&1 && ip link set "$i" up; done
+}
+
+# /etc/resolv.conf se escribe con `cat >` (en un contenedor es un fichero montado: no se puede borrar ni renombrar)
+resolv() { printf '%s\n' "$@" > /etc/resolv.conf; }
+
+# firewalld sin systemd: dbus del sistema + firewalld en primer plano, pero en segundo plano desde aquí
+firewall_arrancar() {
+    firewall-cmd --state >/dev/null 2>&1 && return 0
+    mkdir -p /run/dbus; rm -f /run/dbus/pid /run/dbus/system_bus_socket
+    pgrep -x dbus-daemon >/dev/null || dbus-daemon --system --fork
+    setsid nohup firewalld --nofork --nopid >/var/log/firewalld.log 2>&1 < /dev/null &
+    local i
+    for i in $(seq 1 60); do firewall-cmd --state >/dev/null 2>&1 && return 0; sleep 0.5; done
+    falla "firewalld no arranca (mira /var/log/firewalld.log)"
+}
+
+# ------------------------------------------------------------------------------------------------ ns1 (Debian)
+fase_ns1() {
+    named-svc stop >/dev/null 2>&1
+    install -d -o bind -g bind -m 750 /var/log/named
+    [ "$N" -ge 1 ] || return 0
+    rm -rf /etc/bind/zonas /etc/bind/ns1-ns2.key; mkdir -p /etc/bind/zonas
+    poner named.conf         /etc/bind/named.conf         root:bind
+    poner named.conf.options /etc/bind/named.conf.options root:bind
+    poner named.conf.local   /etc/bind/named.conf.local   root:bind
+    poner db.corp.lab        /etc/bind/zonas/db.corp.lab  root:bind
+    poner db.10.10.10        /etc/bind/zonas/db.10.10.10  root:bind
+    poner db.fd00-10         /etc/bind/zonas/db.fd00-10   root:bind
+    # fase 2: clave TSIG compartida con ns2 (la misma en las dos imágenes)
+    [ "$N" -ge 2 ] && install -o root -g bind -m 640 "$SH/claves/ns1-ns2.key" /etc/bind/ns1-ns2.key
+    [ "$N" -ge 3 ] && poner db.172.16.20 /etc/bind/zonas/db.172.16.20 root:bind
+    [ "$N" -ge 4 ] && poner db.corp.lab.externa /etc/bind/zonas/db.corp.lab.externa root:bind
+    if [ "$N" -ge 5 ]; then
+        # DNSSEC: KSK + ZSK fijas; se sube el serial y se firma (-N keep: el .signed lleva el serial del fuente)
+        cp -r "$SH/claves/claves" /etc/bind/zonas/claves
+        ( cd /etc/bind/zonas \
+          && perl -0pi -e 's/\b(20\d{8})\b/$1+1/e' db.corp.lab \
+          && dnssec-signzone -S -K claves -N keep -o corp.lab -f db.corp.lab.signed db.corp.lab >/dev/null 2>&1 ) \
+          || falla "no se pudo firmar corp.lab"
+        chown -R root:bind /etc/bind/zonas; chmod 750 /etc/bind/zonas/claves
+    fi
+    named-svc start || falla "named no arranca"
+}
+
+# ------------------------------------------------------------------------------------------------ ns2 (Rocky)
+esperar_zonas() {
+    local i
+    for i in $(seq 1 90); do
+        if [ -s /var/named/slaves/db.fd00-10 ] && [ -s /var/named/slaves/db.corp.lab ] \
+           && { [ "$N" -lt 3 ] || { [ -s /var/named/slaves/db.172.16.20 ] && grep -q ns1.dev /var/named/slaves/db.corp.lab; }; } \
+           && { [ "$N" -lt 5 ] || grep -q RRSIG /var/named/slaves/db.corp.lab; }; then return 0; fi
+        sleep 1
+    done
+    falla "ns2 no recibió las zonas de ns1 (¿está ns1 sirviendo? mira /var/named/data/named.run)"
+}
+fase_ns2() {
+    firewall_arrancar
+    named-svc stop >/dev/null 2>&1
+    [ "$N" -ge 2 ] || return 0
+    install -o root -g named -m 640 "$SH/claves/ns1-ns2.key" /etc/named/ns1-ns2.key
+    # /etc/named.conf es un enlace al chroot: se escribe a través de él (install lo cambiaría por un fichero)
+    cat "$(ver named.conf)" > /etc/named.conf; chown root:named /etc/named.conf; chmod 640 /etc/named.conf
+    rm -f /var/named/slaves/db.*
+    firewall-cmd -q --permanent --add-service=dns && firewall-cmd -q --reload || falla "firewalld no deja abrir el servicio dns"
+    if [ "$N" -ge 4 ]; then named-chroot start || falla "named-chroot no arranca"; else named-svc start || falla "named no arranca"; fi
+    esperar_zonas
+}
+
+# ------------------------------------------------------------------------------------------------ dev (Debian)
+fase_dev() {
+    named-svc stop >/dev/null 2>&1
+    [ "$N" -ge 3 ] || return 0
+    rm -rf /etc/bind/zonas /etc/bind/corp.lab.anchor; mkdir -p /etc/bind/zonas
+    poner named.conf         /etc/bind/named.conf         root:bind
+    poner named.conf.options /etc/bind/named.conf.options root:bind
+    poner named.conf.local   /etc/bind/named.conf.local   root:bind
+    poner db.dev.corp.lab    /etc/bind/zonas/db.dev.corp.lab root:bind
+    [ "$N" -ge 5 ] && install -o root -g bind -m 644 "$SH/claves/corp.lab.anchor" /etc/bind/corp.lab.anchor
+    named-svc start || falla "named no arranca"
+}
+
+# ------------------------------------------------------------------------------------------------ cli y ext (clientes)
+fase_cli() {
+    case "$N" in
+        0) resolv "# cli: sin configurar" ;;
+        1) resolv "search corp.lab" "nameserver 10.10.10.10" ;;
+        *) resolv "search corp.lab" "nameserver 10.10.10.10" "nameserver 10.10.10.11" ;;
+    esac
+    rm -f /etc/corp.lab.anchor
+    [ "$N" -ge 5 ] && install -m 644 "$SH/claves/corp.lab.anchor" /etc/corp.lab.anchor
+    return 0
+}
+fase_ext() {
+    if [ "$N" -ge 4 ]; then cat "$(ver resolv.conf)" > /etc/resolv.conf; else resolv "# ext: sin configurar"; fi
+}
+
+poner_ips
+"fase_$ROL"
+echo "dnslab-fase $N $ROL: listo"

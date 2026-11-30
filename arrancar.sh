@@ -66,7 +66,7 @@ if ! vivo; then
         PY="${RAIZ}/.venv/bin/python"
     fi
     # Primera vez: construir las imágenes propias (herramientas de serie, sin apt al desplegar). Necesita internet una vez.
-    for img in debian rocky nginx redis lpic-debian lpic-fedora ldap-srv ldap-cli redes; do
+    for img in debian rocky nginx redis lpic-debian lpic-fedora ldap-srv ldap-cli redes dnslab-deb dnslab-rocky; do
         ver="$(cat "${RAIZ}/images/${img}/VERSION" 2>/dev/null || echo 1)"
         if ! "$RT" image inspect "localhost/chaos-${img}:${ver}" >/dev/null 2>&1; then
             echo "🧱 Construyendo imagen chaos-${img} (solo la primera vez)..."

@@ -1,0 +1,36 @@
+// ns1.corp.lab · Debian 13 · /etc/bind/named.conf.options
+// Opciones GLOBALES del servidor. Las zonas van en named.conf.local.
+
+// ACL: un nombre para un grupo de direcciones. Se usa luego en allow-*.
+acl "red-interna" { 127.0.0.1; ::1; 10.10.10.0/24; fd00:10::/64; };
+
+options {
+    // directorio de trabajo: rutas relativas, caché volcada, secundarias
+    directory "/var/cache/bind";
+
+    // en qué IPs escucha (NO en gest0, la tarjeta de gestión)
+    listen-on    { 127.0.0.1; 10.10.10.10; 172.16.20.10; };
+    listen-on-v6 { ::1; fd00:10::10; };
+
+    // autoritativo: cualquiera puede preguntar por MIS zonas
+    allow-query { any; };
+
+    // recursivo (resolver): solo la red interna. Un resolver abierto
+    // sirve para ataques de amplificación.
+    recursion yes;
+    allow-recursion { red-interna; };
+
+    // nadie se lleva una zona entera salvo que la zona lo permita
+    allow-transfer { none; };
+
+    // lo que no es mío lo pregunto primero a estos; si no contestan,
+    // lo resuelvo yo desde la raíz (forward first). Con «only» no.
+    forwarders { 1.1.1.1; 9.9.9.9; };
+    forward first;
+
+    // valida DNSSEC de lo que viene de Internet...
+    dnssec-validation auto;
+    // ...salvo corp.lab: «.lab» no existe en la raíz real y la
+    // cadena de confianza no puede llegar hasta aquí.
+    validate-except { "corp.lab"; };
+};

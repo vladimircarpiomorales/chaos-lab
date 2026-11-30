@@ -1,0 +1,9 @@
+; ns1:/etc/bind/zonas/db.172.16.20  —  zona INVERSA de la DMZ 172.16.20.0/24
+$TTL 1h
+@   IN  SOA ns1.corp.lab. hostmaster.corp.lab. (
+            2026110301 1h 15m 1w 5m )
+        IN  NS  ns1.corp.lab.
+        IN  NS  ns2.corp.lab.
+
+10      IN  PTR ns1.corp.lab.
+20      IN  PTR ns1.dev.corp.lab.

@@ -5,7 +5,9 @@
 # orden y el check_script (bloques por nodo); el corrector debe empezar con algún ✘ y, tras la solución
 # (tests/e2e/soluciones/<id>.sh), acabar todo en ✔. Borra lo que crea al terminar.
 # Uso: tests/e2e/redes_seco.sh [id …] [-v]     (sin ids: todos los del pack; -v muestra la salida del corrector)
+# Con PACK=<pack> y PFX=<prefijo>- sirve para otro pack multinodo de redes manuales (dnslab_seco.sh lo usa así).
 set -uo pipefail
+PACK="${PACK:-redes}"; PFX="${PFX:-redseco-}"; export PACK PFX
 AQUI="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"; REPO="$(cd "$AQUI/../.." && pwd)"
 PY="${PY:-$HOME/MiPanelControl/venv/bin/python}"; [ -x "$PY" ] || PY=python3
 RT="${CHAOS_RUNTIME:-}"; [ -z "$RT" ] && { command -v podman >/dev/null 2>&1 && RT=podman || RT=docker; }
@@ -13,12 +15,12 @@ export RT CHAOS_RUNTIME="$RT"
 VERBOSE=""; IDS=()
 for a in "$@"; do [ "$a" = "-v" ] && VERBOSE=1 || IDS+=("$a"); done
 if [ ${#IDS[@]} -eq 0 ]; then
-    mapfile -t IDS < <(cd "$REPO" && "$PY" -I -c "import json;[print(i['id']) for i in json.load(open('chaos_lab/packs/redes.json'))]")
+    mapfile -t IDS < <(cd "$REPO" && "$PY" -I -c "import json;[print(i['id']) for i in json.load(open('chaos_lab/packs/${PACK}.json'))]")
 fi
 TMP="$(mktemp -d)"; ROLES=()
 limpiar() {
-    "$RT" ps -aq --filter "name=^redseco-" 2>/dev/null | xargs -r "$RT" rm -f >/dev/null 2>&1
-    "$RT" network ls --format '{{.Name}}' 2>/dev/null | grep '^redseco-' | xargs -r "$RT" network rm -f >/dev/null 2>&1
+    "$RT" ps -aq --filter "name=^${PFX}" 2>/dev/null | xargs -r "$RT" rm -f >/dev/null 2>&1
+    "$RT" network ls --format '{{.Name}}' 2>/dev/null | grep "^${PFX}" | xargs -r "$RT" network rm -f >/dev/null 2>&1
 }
 trap 'limpiar; rm -rf "$TMP"' EXIT
 
@@ -33,7 +35,8 @@ except ImportError:
 from chaos_lab import engine
 from chaos_lab.scenarios import instantiate_scenario
 tmp, ids = sys.argv[1], sys.argv[2:]
-fix = lambda s: s.replace(engine.NETWORK_PREFIX, "redseco-")
+PFX = os.environ["PFX"]
+fix = lambda s: s.replace(engine.NETWORK_PREFIX, PFX)
 def w(path, cmd):  # una orden = argumentos separados por NUL (sin el motor delante: lo pone el .sh)
     open(path, "w").write("\0".join(cmd))
 for sid in ids:
@@ -48,7 +51,7 @@ for sid in ids:
     open(d + "/roles", "w").write("\n".join(roles) + "\n")
     env = []
     for n in inst["nodes"]:
-        r = n["role"]; nets = [fix(x) for x in by_role[r]]; cname = "redseco-" + r
+        r = n["role"]; nets = [fix(x) for x in by_role[r]]; cname = PFX + r
         open(f"{d}/setup-{r}.sh", "w").write(f"source /etc/chaos_nodes.env 2>/dev/null || . /etc/chaos_nodes.env; {n['setup_sh']}")
         w(f"{d}/run-{r}.txt", engine._build_run_cmd(n, cname, engine.IMAGE_CANDIDATES[n["distro"]][0], nets)[1:])
         for j, c in enumerate(engine._connect_cmds(r, cname, nets)):
@@ -75,7 +78,7 @@ PY
 corrector() {  # $1 = id ; une las sondas de todos los bloques, en orden
     local d="$TMP/$1" f
     for f in "$d"/check-*.sh; do
-        timeout 60 "$RT" exec -i --user root "redseco-$(cat "${f%.sh}.node")" bash -s < "$f" 2>&1
+        timeout 60 "$RT" exec -i --user root "${PFX}$(cat "${f%.sh}.node")" bash -s < "$f" 2>&1
     done
 }
 rc_total=0
@@ -99,15 +102,15 @@ for ID in "${IDS[@]}"; do
     done
     [ $ok = 1 ] || { rc_total=1; continue; }
     for r in "${ROLES[@]}"; do
-        "$RT" exec -i "redseco-$r" sh -c 'cat > /etc/chaos_nodes.env' < "$d/env"
-        timeout "$(cat "$d/timeout-$r")" "$RT" exec "redseco-$r" /bin/bash -c "$(cat "$d/setup-$r.sh")" >"$d/setup.log" 2>&1 \
+        "$RT" exec -i "${PFX}$r" sh -c 'cat > /etc/chaos_nodes.env' < "$d/env"
+        timeout "$(cat "$d/timeout-$r")" "$RT" exec "${PFX}$r" /bin/bash -c "$(cat "$d/setup-$r.sh")" >"$d/setup.log" 2>&1 \
             || { echo "✘ $ID: el setup de $r falló"; tail -n 10 "$d/setup.log"; ok=0; break; }
     done
     [ $ok = 1 ] || { rc_total=1; continue; }
     ANTES="$(corrector "$ID")"; a_mal=$(grep -c '^✘' <<<"$ANTES"); a_bien=$(grep -c '^✔' <<<"$ANTES")
     [ -n "$VERBOSE" ] && { echo "--- antes"; echo "$ANTES"; }
     for r in "${ROLES[@]}"; do
-        export "C_$(tr 'a-z-' 'A-Z_' <<<"$r")=redseco-$r"
+        export "C_$(tr 'a-z-' 'A-Z_' <<<"$r")=${PFX}$r"
         export "IP_$(tr 'a-z-' 'A-Z_' <<<"$r")=$(grep "^IP_$(tr 'a-z-' 'A-Z_' <<<"$r")=" "$d/env" | cut -d= -f2)"
     done
     bash "$AQUI/soluciones/$ID.sh" >"$d/sol.log" 2>&1 || echo "  (la solución devolvió error)"

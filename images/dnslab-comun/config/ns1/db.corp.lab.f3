@@ -1,0 +1,49 @@
+; ns1:/etc/bind/zonas/db.corp.lab  —  zona DIRECTA corp.lab (fase 3: + delegación de dev.corp.lab)
+; Lo que va después de «;» es comentario.
+
+$TTL 1h                 ; TTL por defecto de los registros sin TTL propio
+$ORIGIN corp.lab.       ; lo que se añade a los nombres SIN punto final
+
+; @ = $ORIGIN = corp.lab.
+@   IN  SOA ns1.corp.lab. hostmaster.corp.lab. (
+            2026110302  ; serial   AAAAMMDDnn: SUBIRLO en cada cambio
+            1h          ; refresh  cada cuánto mira el secundario si hay cambios
+            15m         ; retry    si falló el refresh, reintenta tras esto
+            1w          ; expire   sin hablar con el primario, deja de contestar
+            5m )        ; negativo cuánto se guarda en caché un «no existe»
+; hostmaster.corp.lab. = el correo hostmaster@corp.lab (la @ es un punto)
+
+; servidores autoritativos de la zona (nombres, NUNCA IPs)
+        IN  NS      ns1
+        IN  NS      ns2
+; correo: prioridad (menor = preferido) + nombre del servidor
+        IN  MX  10  correo
+        IN  TXT     "v=spf1 mx -all"
+
+; ns1 sin punto = ns1.corp.lab.  (ns1.corp.lab sin punto sería ns1.corp.lab.corp.lab.)
+ns1     IN  A       10.10.10.10
+        IN  AAAA    fd00:10::10
+ns2     IN  A       10.10.10.11
+        IN  AAAA    fd00:10::11
+cli     IN  A       10.10.10.100
+        IN  AAAA    fd00:10::100
+correo  IN  A       10.10.10.25
+ldap    IN  A       10.10.10.30
+portal  IN  A       10.10.10.50
+
+; alias: el nombre «intranet» ES «portal». Un CNAME no puede tener otros registros.
+intranet IN CNAME   portal
+www     IN  CNAME   portal
+
+; servicio LDAP por TCP: prioridad peso puerto destino
+_ldap._tcp  IN  SRV 10 100 389 ldap
+
+; 20 puestos de golpe: pc-101 -> 10.10.10.101 ... pc-120 -> 10.10.10.120
+$GENERATE 101-120 pc-$ IN A 10.10.10.$
+
+; ---- DELEGACIÓN: el subdominio dev.corp.lab lo lleva OTRO servidor (dns-dev)
+; Aquí ya NO somos autoritativos de dev.corp.lab: solo decimos quién lo es.
+dev         IN  NS  ns1.dev
+; registro «glue» (pegamento): la IP del NS delegado. Hace falta porque el nombre
+; ns1.dev.corp.lab está DENTRO de la zona delegada: sin él nadie podría llegar.
+ns1.dev     IN  A   172.16.20.20

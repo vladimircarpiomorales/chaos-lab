@@ -1,0 +1,20 @@
+// ns1.dev.corp.lab · Debian 13 · /etc/bind/named.conf.options  (fase 5: valida corp.lab)
+
+// Ancla de confianza: la clave pública KSK de corp.lab, copiada a mano de ns1.
+// Como .lab no existe en la raíz, la cadena de confianza EMPIEZA aquí.
+include "/etc/bind/corp.lab.anchor";
+acl "dmz" { 127.0.0.1; ::1; 172.16.20.0/24; };
+
+options {
+    directory "/var/cache/bind";
+    listen-on    { 127.0.0.1; 172.16.20.20; };
+    listen-on-v6 { ::1; };
+
+    allow-query { any; };              // mi zona (dev.corp.lab): que pregunte quien quiera
+    recursion yes;
+    allow-recursion { dmz; };          // de resolver, solo para la DMZ
+    allow-transfer { none; };
+
+    dnssec-validation auto;
+    // ya NO hay validate-except: corp.lab se valida con el ancla de arriba
+};

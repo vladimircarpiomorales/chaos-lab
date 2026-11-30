@@ -1,0 +1,18 @@
+; ns1:/etc/bind/zonas/db.10.10.10  —  zona INVERSA de 10.10.10.0/24
+; $ORIGIN implícito = nombre de la zona en named.conf = 10.10.10.in-addr.arpa.
+; En la inversa solo se escribe el ÚLTIMO octeto: «25» = 25.10.10.10.in-addr.arpa.
+
+$TTL 1h
+@   IN  SOA ns1.corp.lab. hostmaster.corp.lab. (
+            2026110301 1h 15m 1w 5m )
+        IN  NS  ns1.corp.lab.
+        IN  NS  ns2.corp.lab.
+
+; aquí el destino SIEMPRE lleva punto: si no, sería «ns1.10.10.10.in-addr.arpa.»
+10      IN  PTR ns1.corp.lab.
+11      IN  PTR ns2.corp.lab.
+25      IN  PTR correo.corp.lab.
+30      IN  PTR ldap.corp.lab.
+50      IN  PTR portal.corp.lab.
+100     IN  PTR cli.corp.lab.
+$GENERATE 101-120 $ IN PTR pc-$.corp.lab.

@@ -1,0 +1,15 @@
+# Imagen de los nodos ns1, dev, cli y ext del laboratorio DNS de Chaos Lab (pack «dnslab»): chaos-redes (Debian trixie con
+# BIND 9.20, dnsutils, bind9-utils y nftables, todo parado) + la configuración del lab y el script dnslab-fase. Se construye
+# con images/construir.sh (el contexto incluye dnslab-comun/ y claves/, generadas en el momento: las claves TSIG y DNSSEC
+# no están en el repo). Debe construirse junto a dnslab-rocky para compartir la misma clave TSIG.
+FROM localhost/chaos-redes:2
+COPY dnslab-comun/config/ns1/ /usr/local/share/dnslab/config/ns1/
+COPY dnslab-comun/config/dev/ /usr/local/share/dnslab/config/dev/
+COPY dnslab-comun/config/ext/ /usr/local/share/dnslab/config/ext/
+COPY claves/ /usr/local/share/dnslab/claves/
+COPY dnslab-comun/dnslab-fase dnslab-comun/named-svc /usr/local/sbin/
+RUN chmod 755 /usr/local/sbin/dnslab-fase /usr/local/sbin/named-svc \
+ && chmod 600 /usr/local/share/dnslab/claves/claves/*.private
+LABEL org.opencontainers.image.title="chaos-dnslab-deb" \
+      org.opencontainers.image.description="chaos-redes con la configuración y el script dnslab-fase del dns-lab de Chaos Lab (ns1, dev, cli y ext)"
+CMD ["bash"]

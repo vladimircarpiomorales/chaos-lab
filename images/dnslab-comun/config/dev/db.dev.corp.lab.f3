@@ -1,0 +1,11 @@
+; dev:/etc/bind/zonas/db.dev.corp.lab  —  zona DELEGADA dev.corp.lab
+; La madre (corp.lab, en ns1) tiene «dev NS ns1.dev» + el glue. Aquí está el detalle.
+$TTL 1h
+$ORIGIN dev.corp.lab.
+@   IN  SOA ns1.dev.corp.lab. hostmaster.dev.corp.lab. (
+            2026110301 1h 15m 1w 5m )
+        IN  NS  ns1
+ns1     IN  A   172.16.20.20
+git     IN  A   172.16.20.31
+jenkins IN  A   172.16.20.32
+wiki    IN  CNAME git

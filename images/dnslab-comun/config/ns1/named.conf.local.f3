@@ -1,0 +1,36 @@
+// ns1.corp.lab · /etc/bind/named.conf.local  (fase 3: + delegación de dev.corp.lab y la DMZ)
+
+// la clave compartida con ns2 (tsig-keygen -a hmac-sha256 ns1-ns2)
+include "/etc/bind/ns1-ns2.key";
+
+// Cada zona lleva ahora:
+//   allow-transfer: solo quien firme con la clave (no basta con la IP)
+//   notify yes (por defecto): al recargar con serial nuevo, avisa a los NS de la zona
+
+zone "corp.lab" {
+    type primary;
+    file "/etc/bind/zonas/db.corp.lab";
+    // lo DELEGADO (dev.corp.lab) se resuelve siguiendo la delegación,
+    // no mandándolo a los forwarders globales (sin esto, pregunta a 1.1.1.1)
+    forwarders { };
+    allow-transfer { key "ns1-ns2"; };
+};
+
+zone "10.10.10.in-addr.arpa" {
+    type primary;
+    file "/etc/bind/zonas/db.10.10.10";
+    allow-transfer { key "ns1-ns2"; };
+};
+
+zone "0.0.0.0.0.0.0.0.0.1.0.0.0.0.d.f.ip6.arpa" {
+    type primary;
+    file "/etc/bind/zonas/db.fd00-10";
+    allow-transfer { key "ns1-ns2"; };
+};
+
+// zona inversa de la DMZ 172.16.20.0/24
+zone "20.16.172.in-addr.arpa" {
+    type primary;
+    file "/etc/bind/zonas/db.172.16.20";
+    allow-transfer { key "ns1-ns2"; };
+};

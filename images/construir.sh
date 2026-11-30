@@ -22,13 +22,32 @@ construir_ldap() {
         "$RT" build -f "${DIR}/${n}/Containerfile" -t "localhost/chaos-${n}:$(ver "$n")" "$ctx"
     done
 }
+# dnslab-deb y dnslab-rocky (laboratorio DNS) comparten la clave TSIG y las claves DNSSEC de corp.lab, que se generan en
+# cada construcción en un directorio temporal (nunca en el repo, ver dnslab-claves.sh): también se construyen siempre
+# juntas. dnslab-deb parte de chaos-redes, que se construye antes si falta.
+construir_dnslab() {
+    local ctx n base; ctx="$(mktemp -d)"
+    trap 'rm -rf "$ctx"' RETURN
+    base="localhost/chaos-redes:$(ver redes)"
+    "$RT" image inspect "$base" >/dev/null 2>&1 || { echo "→ $base (base de dnslab-deb)"; "$RT" build -f "${DIR}/redes/Containerfile" -t "$base" "${DIR}/redes"; }
+    "${DIR}/dnslab-claves.sh" "${ctx}/claves" "$base" "$RT"
+    cp -r "${DIR}/dnslab-comun" "${DIR}/dnslab-deb" "${DIR}/dnslab-rocky" "$ctx/"
+    for n in dnslab-deb dnslab-rocky; do
+        echo "→ localhost/chaos-${n}:$(ver "$n")"
+        "$RT" build -f "${DIR}/${n}/Containerfile" -t "localhost/chaos-${n}:$(ver "$n")" "$ctx"
+    done
+}
 LDAP_HECHO=0
-for nombre in "${@:-debian lpic-debian lpic-fedora rocky nginx redis ldap-srv redes}"; do
+DNSLAB_HECHO=0
+for nombre in "${@:-debian lpic-debian lpic-fedora rocky nginx redis ldap-srv redes dnslab-deb dnslab-rocky}"; do
     for n in $nombre; do
         case "$n" in
             ldap-srv|ldap-cli|ldap)
                 [ "$LDAP_HECHO" = 1 ] || construir_ldap
                 LDAP_HECHO=1;;
+            dnslab-deb|dnslab-rocky|dnslab)
+                [ "$DNSLAB_HECHO" = 1 ] || construir_dnslab
+                DNSLAB_HECHO=1;;
             *)
                 echo "→ localhost/chaos-${n}:$(ver "$n")"
                 "$RT" build -f "${DIR}/${n}/Containerfile" -t "localhost/chaos-${n}:$(ver "$n")" "${DIR}/${n}";;

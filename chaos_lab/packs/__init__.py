@@ -38,7 +38,7 @@ PACKS_DIR = Path(__file__).parent
 RETOS_BASE = "/home/alumno/retos"
 ROLE = "lpic"
 DEFAULT_DISTRO = "lpic-debian"
-DISTRO_NOMBRE = {"lpic-debian": "Debian", "lpic-fedora": "Fedora"}
+DISTRO_NOMBRE = {"lpic-debian": "Debian", "lpic-fedora": "Fedora", "dnslab-deb": "Debian", "dnslab-rocky": "Rocky Linux"}
 
 
 def _setup_sh(reto: str, preparar: str) -> str:

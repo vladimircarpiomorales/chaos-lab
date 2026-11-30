@@ -1,0 +1,26 @@
+// ns1.corp.lab · /etc/bind/named.conf.local  (fase 2: + secundario ns2 con TSIG)
+
+// la clave compartida con ns2 (tsig-keygen -a hmac-sha256 ns1-ns2)
+include "/etc/bind/ns1-ns2.key";
+
+// Cada zona lleva ahora:
+//   allow-transfer: solo quien firme con la clave (no basta con la IP)
+//   notify yes (por defecto): al recargar con serial nuevo, avisa a los NS de la zona
+
+zone "corp.lab" {
+    type primary;
+    file "/etc/bind/zonas/db.corp.lab";
+    allow-transfer { key "ns1-ns2"; };
+};
+
+zone "10.10.10.in-addr.arpa" {
+    type primary;
+    file "/etc/bind/zonas/db.10.10.10";
+    allow-transfer { key "ns1-ns2"; };
+};
+
+zone "0.0.0.0.0.0.0.0.0.1.0.0.0.0.d.f.ip6.arpa" {
+    type primary;
+    file "/etc/bind/zonas/db.fd00-10";
+    allow-transfer { key "ns1-ns2"; };
+};

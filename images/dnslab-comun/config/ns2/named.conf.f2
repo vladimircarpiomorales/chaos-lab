@@ -1,0 +1,80 @@
+//
+// ns2.corp.lab · Rocky Linux 10 · /etc/named.conf   (SECUNDARIO de corp.lab)
+// En Red Hat TODO va en este fichero (no hay named.conf.options/.local).
+// Partimos del named.conf que trae el paquete y cambiamos lo marcado con «LAB».
+//
+
+acl "red-interna" { 127.0.0.1; ::1; 10.10.10.0/24; fd00:10::/64; };   // LAB
+
+// LAB: la clave TSIG compartida con ns1 (la creó ns1 con tsig-keygen)
+include "/etc/named/ns1-ns2.key";
+
+options {
+	listen-on port 53 { 127.0.0.1; 10.10.10.11; };          // LAB: antes solo 127.0.0.1
+	listen-on-v6 port 53 { ::1; fd00:10::11; };             // LAB
+	directory 	"/var/named";
+	dump-file 	"/var/named/data/cache_dump.db";
+	statistics-file "/var/named/data/named_stats.txt";
+	memstatistics-file "/var/named/data/named_mem_stats.txt";
+	secroots-file	"/var/named/data/named.secroots";
+	recursing-file	"/var/named/data/named.recursing";
+
+	allow-query     { any; };                    // LAB: antes { localhost; }
+	recursion yes;
+	allow-recursion { red-interna; };            // LAB
+	allow-transfer  { none; };                   // LAB
+
+	forwarders { 1.1.1.1; 9.9.9.9; };            // LAB
+
+	dnssec-validation yes;
+	validate-except { "corp.lab"; };             // LAB: .lab no existe en la raíz
+
+	managed-keys-directory "/var/named/dynamic";
+	geoip-directory "/usr/share/GeoIP";
+
+	pid-file "/run/named/named.pid";
+	session-keyfile "/run/named/session.key";
+
+	/* https://fedoraproject.org/wiki/Changes/CryptoPolicy */
+	include "/etc/crypto-policies/back-ends/bind.config";
+};
+
+logging {
+        channel default_debug {
+                file "data/named.run";
+                severity dynamic;
+        };
+};
+
+zone "." IN {
+	type hint;
+	file "named.ca";
+};
+
+// ---------------------------------------------------------------- LAB: secundarias
+// type slave = type secondary · masters = primaries  (los dos nombres valen)
+// El fichero lo ESCRIBE named: va en /var/named/slaves/ (named puede escribir ahí).
+
+zone "corp.lab" IN {
+	type slave;
+	masters { 10.10.10.10 key "ns1-ns2"; fd00:10::10 key "ns1-ns2"; };
+	file "slaves/db.corp.lab";
+	masterfile-format text;
+};
+
+zone "10.10.10.in-addr.arpa" IN {
+	type slave;
+	masters { 10.10.10.10 key "ns1-ns2"; fd00:10::10 key "ns1-ns2"; };
+	file "slaves/db.10.10.10";
+	masterfile-format text;
+};
+
+zone "0.0.0.0.0.0.0.0.0.1.0.0.0.0.d.f.ip6.arpa" IN {
+	type slave;
+	masters { 10.10.10.10 key "ns1-ns2"; fd00:10::10 key "ns1-ns2"; };
+	file "slaves/db.fd00-10";
+	masterfile-format text;
+};
+
+include "/etc/named.rfc1912.zones";
+include "/etc/named.root.key";
