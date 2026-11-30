@@ -269,6 +269,7 @@ function renderScenarioList() {
         <div class="sc-actions">
           <span class="sc-cat" title="${escapeHtml(catName(sc.category))}">${escapeHtml(catName(sc.category))}</span>
           <div class="sc-buttons">
+            <button class="btn-ghost-sm" onclick="event.stopPropagation(); openPreview('${sc.id}')" title="${escapeHtml(t("sc.viewTip"))}">${escapeHtml(t("sc.view"))}</button>
             <button class="btn-ghost-sm" onclick="event.stopPropagation(); launchScenario('${sc.id}', true)" title="${escapeHtml(t("sc.blindTip"))}">🎲</button>
             <button class="btn btn-primary btn-sm" onclick="event.stopPropagation(); launchScenario('${sc.id}', false)">${escapeHtml(t("btn.deploy"))}</button>
           </div>
@@ -340,7 +341,18 @@ function closePreview() {
 
 /* -------------------- Lanzar / Detener / Sincronizar -------------------- */
 
-async function launchScenario(scenarioId = null, blindMode = false) {
+// ¿Hay un lab en curso que se perdería? (sin resolver y con más de 1 minuto de trabajo)
+function confirmReplaceActive() {
+  const a = state.active;
+  if (!a || a.solved) return true;
+  const secs = Math.max(0, Math.floor(Date.now() / 1000 - (a.started_at || 0)));
+  if (secs < 60) return true;
+  const name = a.blind_masked ? t("replace.blindName") : (L(a, "title") || a.title || "");
+  return confirm(t("replace.confirm", { name, time: fmtSeconds(secs) }));
+}
+
+async function launchScenario(scenarioId = null, blindMode = false, opts = {}) {
+  if (!opts.skipConfirm && !confirmReplaceActive()) return;
   const diff = $("blind-diff-select").value;
   setLoading(
     true,
@@ -1264,7 +1276,7 @@ function bindEvents() {
   $("btn-remutate").addEventListener("click", () => {
     if (!state.active) return;
     const realId = state.active.real_scenario_id;
-    launchScenario(realId, state.active.blind_mode);
+    launchScenario(realId, state.active.blind_mode, { skipConfirm: true });  // re-mutar es rehacer el mismo a propósito
   });
 
   $("btn-stop-lab").addEventListener("click", async () => {
