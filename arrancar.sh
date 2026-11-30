@@ -24,7 +24,9 @@ if ! command -v "$RT" >/dev/null 2>&1 && [ "${1:-}" != "--estado" ] && [ "${1:-}
 fi
 PUERTO="${CHAOS_PORT:-7820}"
 HOST="${CHAOS_HOST:-127.0.0.1}"
-URL="http://${HOST}:${PUERTO}/"
+# Escuchando en todas las interfaces, la comprobación y el navegador van por 127.0.0.1 (0.0.0.0 no es navegable ni Host aceptado)
+URL_HOST="$HOST"; case "$HOST" in 0.0.0.0|::|"[::]") URL_HOST=127.0.0.1 ;; esac
+URL="http://${URL_HOST}:${PUERTO}/"
 LOG_FILE="${RAIZ}/data/server.log"
 mkdir -p "${RAIZ}/data"
 
@@ -99,7 +101,7 @@ if ! vivo; then
         fi
     done
     setsid nohup env PYTHONPATH="$RAIZ" CHAOS_HOST="$HOST" CHAOS_PORT="$PUERTO" \
-        "$PY" -m chaos_lab.server >> "$LOG_FILE" 2>&1 < /dev/null &
+        "$PY" -m chaos_lab.server 9>&- >> "$LOG_FILE" 2>&1 < /dev/null &   # 9>&-: el servidor no hereda el cerrojo
     for _ in $(seq 1 40); do
         vivo && break
         sleep 0.2

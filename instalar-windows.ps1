@@ -10,7 +10,9 @@
 # Solo ASCII a proposito: PowerShell 5.1 lee mal las tildes de un .ps1 sin BOM.
 
 & {
-    $ErrorActionPreference = 'Stop'
+    # Continue y no Stop: en PowerShell 5.1, con Stop, cualquier linea que wsl.exe escriba en stderr
+    # (con 2>&1 o 2>$null) aborta el script. Los fallos se miran con $LASTEXITCODE.
+    $ErrorActionPreference = 'Continue'
     $Distro = if ($env:CHAOS_DISTRO) { $env:CHAOS_DISTRO } else { 'Ubuntu-24.04' }
     $Rama = if ($env:CHAOS_RAMA) { $env:CHAOS_RAMA } else { 'main' }
     $Raw = "https://raw.githubusercontent.com/vladimircarpiomorales/chaos-lab/$Rama"
@@ -19,7 +21,7 @@
     $Estado = Join-Path $env:LOCALAPPDATA 'ChaosLab\instalado.txt'
     function Apunta($linea) {
         New-Item -ItemType Directory -Force -Path (Split-Path $Estado) | Out-Null
-        if (-not ((Test-Path $Estado) -and (Get-Content $Estado) -contains $linea)) { Add-Content -Path $Estado -Value $linea -Encoding ascii }
+        if (-not ((Test-Path $Estado) -and @(Get-Content $Estado) -contains $linea)) { Add-Content -Path $Estado -Value $linea -Encoding ascii }
     }
 
     function Paso($t)  { Write-Host "`n==> $t" -ForegroundColor Cyan }
@@ -40,6 +42,14 @@
         Falla "Hace falta PowerShell como ADMINISTRADOR: clic derecho en Inicio > Terminal (Administrador), y vuelve a pegar la linea."
         return
     }
+    # Si se elevo con OTRA cuenta (usuario estandar + clave de un administrador), todo se instalaria en esa otra cuenta
+    $consola = (Get-CimInstance Win32_ComputerSystem).UserName
+    $yo = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+    if ($consola -and $consola -ine $yo) {   # -ine: el dominio sale en mayusculas o minusculas segun quien lo diga
+        Aviso "Esta PowerShell es de '$yo', pero en el escritorio esta '$consola'."
+        Aviso "Chaos Lab (Ubuntu, acceso directo) quedaria en la cuenta '$yo'. Lo normal es que tu propia cuenta sea administradora."
+        if ((Read-Host "    Seguir igualmente? (s/N)").Trim() -notmatch '^[sS]') { return }
+    }
     $build = [Environment]::OSVersion.Version.Build
     if ($build -lt 19041) {
         Falla "Tu Windows (compilacion $build) es demasiado antiguo para WSL2. Hace falta Windows 10 2004 (19041) o Windows 11."
@@ -53,7 +63,10 @@
     $vmpFeat = (Get-WindowsOptionalFeature -Online -FeatureName VirtualMachinePlatform).State -eq 'Enabled'
     if (-not $wslApp -or -not $vmpFeat) {
         Aviso "WSL no esta instalado. Lo instalo junto con $Distro (descarga de unos cientos de MB)."
-        Apunta 'wsl=1'; Apunta "distro=$Distro"   # antes de instalar: si algo falla a medias, sigue constando
+        # se apunta antes de instalar: si algo falla a medias, sigue constando. Solo lo que NO estaba.
+        if (-not $wslApp) { Apunta 'wsl=1' }
+        if (-not $vmpFeat) { Apunta 'vmp=1' }
+        Apunta "distro=$Distro"
         wsl.exe --install -d $Distro --no-launch
         if ($LASTEXITCODE -ne 0) {
             Falla "La instalacion de WSL fallo (codigo $LASTEXITCODE). Si habla de virtualizacion, activala en la BIOS/UEFI (Intel VT-x o AMD-V)."
@@ -86,8 +99,12 @@
             return
         }
     }
-    $v = (wsl.exe -l -v | Select-String -SimpleMatch $Distro | Out-String)
-    if ($v -match '\s1\s*$') { Aviso "Pasando $Distro a WSL2..."; wsl.exe --set-version $Distro 2 }
+    $patron = '^\*?\s*' + [regex]::Escape($Distro) + '\s+\S+\s+1\s*$'
+    if (@(wsl.exe -l -v) | Where-Object { $_.Trim([char]0) -match $patron }) {
+        Aviso "Pasando $Distro a WSL2..."
+        wsl.exe --set-version $Distro 2
+        if ($LASTEXITCODE -ne 0) { Falla "No se pudo pasar $Distro a WSL2. Comprueba que la virtualizacion esta activada en la BIOS/UEFI."; return }
+    }
     # Usuario de Linux: lo creamos nosotros (sin la pantalla de alta de Ubuntu, que obliga a escribir exit)
     $usuario = (wsl.exe -d $Distro -- whoami 2>$null | Out-String).Trim()
     if (-not $usuario -or $usuario -eq 'root') {
@@ -131,6 +148,7 @@ grep -q '^\[user\]' /etc/wsl.conf 2>/dev/null || printf '\n[user]\ndefault=%s\n'
     # sudo sin contrasena SOLO durante la instalacion; se quita al acabar pase lo que pase
     $sudoers = '/etc/sudoers.d/90-chaoslab-instalar'
     EnRoot "echo '$usuario ALL=(ALL) NOPASSWD:ALL' > $sudoers && chmod 440 $sudoers"
+    if ($LASTEXITCODE -ne 0) { Falla "No pude preparar sudo dentro de $Distro (codigo $LASTEXITCODE)."; return }
     $cmd = "curl -fsSL '$Raw/instalar.sh' | CHAOS_RAMA='$Rama' bash -s -- --windows"
     try {
         for ($i = 1; $i -le 2; $i++) {

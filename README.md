@@ -39,7 +39,7 @@ curl -fsSL https://raw.githubusercontent.com/vladimircarpiomorales/chaos-lab/mai
 - Te pedirá la contraseña de `sudo`.
 - La primera vez construye las imágenes: tarda un rato y ocupa unos 3,5 GB.
 - Al terminar, abre `http://127.0.0.1:7820/`.
-- Si te añade a los grupos `docker` o `kvm`, **cierra la sesión y vuelve a entrar** antes del próximo arranque. Si no, Docker dará «permission denied».
+- Si te añade a los grupos `docker` o `kvm`, **cierra la sesión y vuelve a entrar** para que `arrancar.sh` y `docker` funcionen sin `sudo` (si no, Docker dará «permission denied»). El laboratorio que acaba de arrancar ya funciona.
 
 ### Windows 10 y 11
 
@@ -54,7 +54,7 @@ irm https://raw.githubusercontent.com/vladimircarpiomorales/chaos-lab/main/insta
 3. Instala Ubuntu 24.04, Docker y Chaos Lab, y deja en el escritorio un acceso directo **«Chaos Lab»**.
 4. El acceso directo abre una ventana de Ubuntu y el navegador. **Deja esa ventana abierta mientras practiques**: si la cierras, Windows apaga Linux y el laboratorio se para.
 
-El ordenador tiene que tener la virtualización activada en la BIOS/UEFI (Intel VT-x o AMD-V). Si Windows es una máquina virtual, necesita virtualización anidada.
+Hazlo con **tu propia cuenta** de Windows, que tiene que ser administradora: si eleva otra cuenta, Chaos Lab se instala en la de esa otra. El ordenador tiene que tener la virtualización activada en la BIOS/UEFI (Intel VT-x o AMD-V). Si Windows es una máquina virtual, necesita virtualización anidada.
 
 ### Desinstalar
 
@@ -151,7 +151,7 @@ Las imágenes `chaos-debian`, `chaos-rocky`, `chaos-nginx`, `chaos-redis`, `chao
 
 - El servidor escucha **solo en `127.0.0.1`**. No lo expongas a la red: da una shell root dentro de los contenedores a quien abra la página.
 - Rechaza (403, o cierre 1008 en el WebSocket) las peticiones que llegan desde **otra web** abierta en tu navegador (cabecera `Origin` distinta) y las que traen un `Host` desconocido (DNS rebinding). Si de verdad necesitas entrar por otro nombre o IP (p. ej. Tailscale), añádelo en `CHAOS_ALLOWED_HOSTS`.
-- Para entrar desde otra máquina de una red que controles (p. ej. el portátil hacia una VM de laboratorio): `CHAOS_HOST=<IP de la máquina>` en `.env` y `./arrancar.sh --reiniciar`. Esa IP se acepta sola como `Host`. Nunca en una red compartida o pública.
+- Para entrar desde otra máquina de una red que controles (p. ej. el portátil hacia una VM de laboratorio): `CHAOS_HOST=<IP de la máquina>` en `.env` y `./arrancar.sh --reiniciar`. Esa IP se acepta sola como `Host`; si entras por NAT o reenvío de puertos, añade en `CHAOS_ALLOWED_HOSTS` la IP o el nombre que escribes en el navegador. Nunca en una red compartida o pública.
 - Los contenedores corren como **root dentro del contenedor** (rootless desde fuera con Podman; con Docker, según tu instalación) y algunos escenarios piden `NET_ADMIN`/`NET_RAW` para tocar rutas y cortafuegos **dentro** de su propia red. Los routers del reto de OSPF piden además `SYS_ADMIN` (FRR lo exige para arrancar); con Podman rootless esa capacidad solo vale dentro del espacio de nombres del contenedor.
 - Los nodos con `sysctl_rw` (routers de los labs de redes) llevan `--security-opt systempaths=unconfined` para poder hacer `sysctl -w net.ipv4.ip_forward=1`: dejan `/proc/sys` escribible en ese contenedor (sin `--privileged`; `kernel.*` sigue denegado).
 - Los nodos con `tun` (VPN del lab de SSH/OpenVPN) reciben solo el dispositivo `/dev/net/tun`.

@@ -27,15 +27,17 @@ main() {   # todo en una función: con «curl | bash» bash lee el script entero
     fi
     local PAQS GRUPOS FICHEROS
     PAQS="$(valores paquete | tr '\n' ' ')"; GRUPOS="$(valores grupo | tr '\n' ' ')"; FICHEROS="$(valores fichero | tr '\n' ' ')"
+    local SUBUID; SUBUID="$(valores subuid | tail -1)"
 
     paso "Chaos Lab · desinstalador"
     echo "Se va a quitar:"
     echo "  • el servidor de Chaos Lab y sus contenedores y redes (chaoslab-*)"
     [ -n "$RT" ] && echo "  • las imágenes chaos-* de $RT (unos 3,5 GB)"
     [ -d "$DIR" ] && echo "  • la carpeta $DIR (incluidos tus .env y data/: exporta antes tu progreso si lo quieres guardar)"
-    [ -n "$PAQS" ] && echo "  • paquetes que instaló Chaos Lab: $PAQS(y sus datos)"
+    [ -n "$PAQS" ] && echo "  • paquetes que instaló Chaos Lab: $PAQS(y sus datos: imágenes, contenedores y cachés de ese motor)"
     [ -n "$GRUPOS" ] && echo "  • tu usuario sale de los grupos que añadió: $GRUPOS"
     [ -n "$FICHEROS" ] && echo "  • ficheros de sistema que creó: $FICHEROS"
+    [ -n "$SUBUID" ] && echo "  • el rango de UID subordinados que te asignó ($SUBUID)"
     [ -f "$EST" ] || aviso "No encuentro el registro de instalación: solo quito Chaos Lab (Docker/Podman y paquetes se quedan)."
     if [ "$SI" -ne 1 ]; then
         local r=""
@@ -43,13 +45,16 @@ main() {   # todo en una función: con «curl | bash» bash lee el script entero
         read -r r </dev/tty || true
         [ "$r" = "si" ] || [ "$r" = "sí" ] || { echo "Cancelado. No se ha tocado nada."; exit 0; }
     fi
-    if [ -n "$PAQS$GRUPOS$FICHEROS" ]; then
+    if [ -n "$PAQS$GRUPOS$FICHEROS$SUBUID" ]; then
         { sudo -v </dev/tty; } 2>/dev/null || sudo -n true 2>/dev/null || muere "Hace falta sudo para quitar paquetes y grupos."
     fi
 
     # Motor: si el grupo docker aún no vale en esta sesión, con sudo
     local D="$RT"
-    if [ "$RT" = docker ] && ! docker info >/dev/null 2>&1; then D="sudo docker"; fi
+    if [ "$RT" = docker ] && ! docker info >/dev/null 2>&1; then
+        D="sudo docker"
+        { sudo -v </dev/tty; } 2>/dev/null || sudo -n true 2>/dev/null || muere "Hace falta sudo para limpiar Docker (tu sesión aún no está en el grupo docker)."
+    fi
 
     paso "Parando Chaos Lab"
     if [ -x "$DIR/arrancar.sh" ]; then
@@ -67,7 +72,6 @@ main() {   # todo en una función: con «curl | bash» bash lee el script entero
         if [ -n "$imgs" ]; then
             # shellcheck disable=SC2086
             $D rmi -f $imgs >/dev/null 2>&1 || true
-            $D image prune -f >/dev/null 2>&1 || true
             ok "$(echo "$imgs" | wc -l) imágenes borradas"
         else
             ok "No había imágenes chaos-*"
@@ -105,6 +109,9 @@ main() {   # todo en una función: con «curl | bash» bash lee el script entero
         sudo rm -f "$f"
     done
     [ -n "$FICHEROS" ] && ok "Ficheros quitados: $FICHEROS"
+    if [ -n "$SUBUID" ]; then
+        sudo usermod --del-subuids "$SUBUID" --del-subgids "$SUBUID" "$USER" 2>/dev/null && ok "Rango de UID subordinados quitado"
+    fi
 
     # Motor que ya era tuyo: su caché de construcción puede ser también de otros proyectos, así que no se toca; solo se avisa
     if [ -n "$RT" ] && command -v "$RT" >/dev/null 2>&1 && ! case " $PAQS " in *" docker.io "*|*" podman "*) true ;; *) false ;; esac; then

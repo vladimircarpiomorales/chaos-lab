@@ -20,6 +20,10 @@
     function Ok($t)    { Write-Host "OK  $t" -ForegroundColor Green }
     function Aviso($t) { Write-Host "!!  $t" -ForegroundColor Yellow }
     function Falla($t) { Write-Host "XX  $t" -ForegroundColor Red }
+    function EnRoot($script) {   # base64: PowerShell 5.1 rompe las comillas de los argumentos de wsl.exe
+        $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($script -replace "`r", '')))
+        wsl.exe -d $Distro -u root -- bash -c "echo $b64 | base64 -d | bash"
+    }
     function Pregunta($t) {
         if ($env:CHAOS_SI -eq '1') { return $true }
         $r = (Read-Host "$t Escribe SI para confirmar").Trim()
@@ -70,8 +74,17 @@
             if ($LASTEXITCODE -eq 0) { Ok "$Distro borrado" } else { Falla "wsl --unregister fallo (codigo $LASTEXITCODE)" }
         } else {
             Paso "Quitando Chaos Lab de dentro de $Distro"
-            wsl.exe -d $Distro --cd ~ -- bash -lc "curl -fsSL '$Raw/desinstalar.sh' | bash -s -- --si"
-            if ($LASTEXITCODE -eq 0) { Ok "Chaos Lab quitado de $Distro" } else { Falla "desinstalar.sh fallo (codigo $LASTEXITCODE)" }
+            # sudo sin contrasena solo mientras dura (desinstalar.sh puede quitar paquetes y grupos)
+            $sudoers = '/etc/sudoers.d/90-chaoslab-instalar'
+            $usuario = (wsl.exe -d $Distro -- whoami 2>$null | Out-String).Trim()
+            EnRoot "echo '$usuario ALL=(ALL) NOPASSWD:ALL' > $sudoers && chmod 440 $sudoers"
+            try {
+                wsl.exe -d $Distro --cd ~ -- bash -lc "curl -fsSL '$Raw/desinstalar.sh' | bash -s -- --si"
+                $rc = $LASTEXITCODE
+            } finally {
+                wsl.exe -d $Distro -u root -- rm -f $sudoers
+            }
+            if ($rc -eq 0) { Ok "Chaos Lab quitado de $Distro" } else { Falla "desinstalar.sh fallo (codigo $rc)" }
         }
     }
 
@@ -84,7 +97,10 @@
         } elseif (Pregunta "Quitar tambien WSL (lo instalo Chaos Lab y ya no tiene distribuciones)?") {
             Paso "Quitando WSL"
             wsl.exe --uninstall
-            Disable-WindowsOptionalFeature -Online -FeatureName VirtualMachinePlatform -NoRestart -ErrorAction SilentlyContinue | Out-Null
+            # La Plataforma de maquina virtual solo se desactiva si la activo Chaos Lab (la usan Hyper-V, Sandbox, emuladores...)
+            if ((Valor 'vmp') -eq '1') {
+                Disable-WindowsOptionalFeature -Online -FeatureName VirtualMachinePlatform -NoRestart -ErrorAction SilentlyContinue | Out-Null
+            }
             Ok "WSL quitado. Reinicia Windows para terminar."
         }
     }

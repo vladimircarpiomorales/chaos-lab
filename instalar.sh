@@ -46,7 +46,7 @@ main() {   # todo dentro de una función: con «curl | bash» bash lee el script
         sudo apt-get update -qq </dev/null
         sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git curl ca-certificates python3 python3-venv psmisc </dev/null
     else
-        sudo dnf install -y -q git curl python3 psmisc </dev/null
+        sudo dnf install -y -q git curl ca-certificates python3 psmisc util-linux </dev/null
     fi
     python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' \
         || muere "Chaos Lab necesita Python 3.11 o más nuevo y aquí hay $(python3 -V 2>&1). Actualiza la distribución."
@@ -61,10 +61,14 @@ main() {   # todo dentro de una función: con «curl | bash» bash lee el script
     fi
 
     if [ "$RT" = docker ]; then
-        if en_wsl && [ "$(ps -p 1 -o comm= 2>/dev/null)" != systemd ]; then
+        if en_wsl && [ ! -d /run/systemd/system ]; then
             # Docker necesita systemd; en WSL se activa en /etc/wsl.conf y vale tras reiniciar la distro
             if ! grep -qs '^[[:space:]]*systemd[[:space:]]*=[[:space:]]*true' /etc/wsl.conf; then
-                printf '\n[boot]\nsystemd=true\n' | sudo tee -a /etc/wsl.conf >/dev/null
+                if grep -qs '^\[boot\]' /etc/wsl.conf; then
+                    sudo sed -i '/^\[boot\]/a systemd=true' /etc/wsl.conf
+                else
+                    printf '\n[boot]\nsystemd=true\n' | sudo tee -a /etc/wsl.conf >/dev/null
+                fi
             fi
             aviso "He activado systemd en WSL. Hay que reiniciar Ubuntu: en PowerShell «wsl --terminate ${WSL_DISTRO_NAME:-Ubuntu-24.04}» y vuelve a lanzar el instalador."
             exit 42
@@ -79,7 +83,7 @@ main() {   # todo dentro de una función: con «curl | bash» bash lee el script
             apunta "grupo=docker"
             RELOGIN=1
         fi
-        docker info >/dev/null 2>&1 || SG="sg docker -c"
+        docker info >/dev/null 2>&1 || { SG="sg docker -c"; RELOGIN=1; }
         ok "$(docker --version)"
     else
         if ! command -v podman >/dev/null 2>&1; then
@@ -92,7 +96,11 @@ main() {   # todo dentro de una función: con «curl | bash» bash lee el script
         fi
         # Podman sin root necesita rangos de UID/GID propios
         if ! grep -qs "^$USER:" /etc/subuid; then
-            sudo usermod --add-subuids 100000-165535 --add-subgids 100000-165535 "$USER"
+            # primer hueco libre tras los rangos que ya existan (no pisar los de otro usuario)
+            local ini
+            ini=$(cat /etc/subuid /etc/subgid 2>/dev/null | awk -F: 'BEGIN{m=100000} {e=$2+$3; if (e>m) m=e} END{print m}')
+            sudo usermod --add-subuids "$ini-$((ini + 65535))" --add-subgids "$ini-$((ini + 65535))" "$USER"
+            apunta "subuid=$ini-$((ini + 65535))"
             podman system migrate >/dev/null 2>&1 || true
         fi
         ok "$(podman --version)"
@@ -124,7 +132,7 @@ main() {   # todo dentro de una función: con «curl | bash» bash lee el script
 
     paso "Descargando Chaos Lab en $DIR"
     if [ -d "$DIR/.git" ]; then
-        { git -C "$DIR" fetch -q origin "$RAMA" && git -C "$DIR" checkout -q -B "$RAMA" "origin/$RAMA"; } </dev/null 2>/dev/null \
+        { git -C "$DIR" fetch -q origin "$RAMA" && git -C "$DIR" checkout -q "$RAMA" && git -C "$DIR" merge -q --ff-only "origin/$RAMA"; } </dev/null 2>/dev/null \
             || aviso "No pude actualizar $DIR (¿cambios locales?). Sigo con lo que hay."
     elif [ -e "$DIR" ]; then
         muere "$DIR ya existe y no es Chaos Lab. Bórralo o elige otra carpeta con CHAOS_DIR=/ruta."
@@ -141,7 +149,7 @@ main() {   # todo dentro de una función: con «curl | bash» bash lee el script
 
     paso "Primer arranque: prepara Python y construye las imágenes (la primera vez tarda bastante, ~3,5 GB)"
     if [ -n "$SG" ]; then
-        $SG "CHAOS_RUNTIME=$RT '$DIR/arrancar.sh'" </dev/null
+        CHAOS_RUNTIME="$RT" CHAOS_DIR_ARR="$DIR" sg docker -c '"$CHAOS_DIR_ARR/arrancar.sh"' </dev/null   # sg conserva el entorno
     else
         CHAOS_RUNTIME=$RT "$DIR/arrancar.sh" </dev/null
     fi
