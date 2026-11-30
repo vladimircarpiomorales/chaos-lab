@@ -164,8 +164,10 @@ grep -q '^\[user\]' /etc/wsl.conf 2>/dev/null || printf '\n[user]\ndefault=%s\n'
     Ok "Creado: $lnk"
 
     Write-Host ""
-    Ok "Instalacion terminada. Abro Chaos Lab: la primera vez construye las imagenes y tarda bastante (unos 3,5 GB)."
-    Write-Host "    Deja abierta esa ventana mientras practiques (si la cierras, WSL apaga Linux y el laboratorio se para)."
+    Ok "Instalacion terminada. Arranco Chaos Lab AQUI MISMO: la primera vez construye las imagenes y tarda bastante (unos 3,5 GB)."
+    Write-Host "    Cuando este listo se abre el navegador. Deja abierta esta ventana mientras practiques"
+    Write-Host "    (si la cierras, WSL apaga Linux y el laboratorio se para). Ctrl+C para pararlo."
     Write-Host "    Otro dia: doble clic en 'Chaos Lab' del escritorio. La web es http://127.0.0.1:7820/"
-    Start-Process $lnk
+    Write-Host ""
+    wsl.exe -d $Distro --cd ~ -- bash -lc "~/chaos-lab/arrancar.sh --seguir"
 }

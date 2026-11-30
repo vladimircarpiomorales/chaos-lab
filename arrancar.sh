@@ -63,6 +63,13 @@ elif [ "$ACCION" = "--reiniciar" ] || [ "$ACCION" = "-r" ]; then
     sleep 0.4
 fi
 
+# Un solo arranque a la vez (p. ej. dos clics en el acceso directo de Windows): el segundo espera al primero
+exec 9>"${RAIZ}/data/.arrancar.lock"
+if command -v flock >/dev/null 2>&1 && ! flock -n 9; then
+    echo "⏳ Chaos Lab ya se está preparando en otra ventana. Espero a que termine..."
+    flock 9
+fi
+
 if ! vivo; then
     cd "$RAIZ"
     # Python: .venv propio si existe; si no, el del sistema si ya tiene FastAPI; si no, crear .venv (una vez, necesita internet)
@@ -99,6 +106,7 @@ if ! vivo; then
     done
 fi
 
+command -v flock >/dev/null 2>&1 && flock -u 9   # el servidor ya está: que otra ventana pueda seguir
 if vivo; then
     echo "⚡ Chaos Lab disponible en ${URL}"
     if [ "$ABRIR" -eq 1 ]; then
