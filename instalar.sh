@@ -158,7 +158,7 @@ main() {   # todo dentro de una función: con «curl | bash» bash lee el script
     ok "Listo. Abre http://127.0.0.1:7820/ en el navegador."
     echo "   Arrancar otro día:  $DIR/arrancar.sh      ·  Parar:  $DIR/arrancar.sh --parar"
     if [ "$RELOGIN" -eq 1 ]; then
-        aviso "Te he añadido a grupos nuevos (docker/kvm). Cierra la sesión y vuelve a entrar para que valgan sin trucos."
+        aviso "Tu sesión aún no tiene los grupos docker/kvm activos. Cierra la sesión y vuelve a entrar para que arrancar.sh y docker funcionen sin sudo."
     fi
 }
 
