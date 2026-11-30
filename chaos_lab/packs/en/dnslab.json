@@ -1,95 +1,947 @@
 {
-  "dns-primario-zonas": {
-    "title": "A primary for corp.lab: forward and reverse zones",
-    "briefing": "The company `corp.lab` needs its internal DNS. `ns1` (10.10.10.10 · fd00:10::10) will be the primary server and `cli` (10.10.10.100 · fd00:10::100) the workstation that uses it; `ns2` (10.10.10.11 · fd00:10::11) will exist later, but it must already be listed as a name server. Three `type primary` zones on `ns1`, **with these files** (the checker reads them): the forward zone `corp.lab` in `/etc/bind/zonas/db.corp.lab`, the IPv4 reverse zone of 10.10.10.0/24 in `/etc/bind/zonas/db.10.10.10` and the IPv6 reverse zone of fd00:10::/64 in `/etc/bind/zonas/db.fd00-10`. Records: `portal` 10.10.10.50; `correo` 10.10.10.25 with an MX of preference 10; `ns1`, `ns2` and `cli` with their IPv4 and IPv6; `ldap` 10.10.10.30; `intranet` and `www` as aliases (CNAME) of `portal`; the LDAP service over TCP on port 389 (SRV, priority 10 and weight 100); an SPF TXT; and the 20 workstations `pc-101` to `pc-120` (10.10.10.101 to 10.10.10.120) with their PTR records. The reverse zones must return the name of each machine. Options of `ns1`: it listens on 127.0.0.1 and 10.10.10.10 (and their IPv6 equivalents), answers anyone for its zones, acts as a recursive resolver only for the internal network (an ACL), hands the whole zone to nobody and does not validate DNSSEC in `corp.lab` (`.lab` does not exist in the real root). There is no Internet: do not set forwarders. On `cli`, `/etc/resolv.conf` must use `ns1` and `portal` must resolve without typing the domain. BIND is installed and stopped, and there is no systemd here: `named-svc start` starts it and `named-svc restart` restarts it (`rndc reload` rereads the zones). Open the terminal on `ns1`; `cli` is the client.",
-    "blind_alert": "REQUEST [DNS] · Build the internal DNS of corp.lab: a primary with a forward zone and reverse zones, and a client that uses it.",
-    "hints": [
-      "Without valid zones there is nothing to serve: first write the three zone files in `/etc/bind/zonas/` and check them with `named-checkzone` before starting. Reverse zones are named after the network written backwards plus `.in-addr.arpa` (IPv4) or `.ip6.arpa` (IPv6: one hexadecimal digit per «nibble»).",
-      "The pieces are: `named.conf.options` (an ACL for recursion, `listen-on`, `allow-recursion`, `allow-transfer { none; }`), `named.conf.local` (the three zones with `type primary` and their `file`) and the zone files. In the forward zone, a name without a trailing dot hangs from `corp.lab`; the target of a PTR does take a trailing dot. For the 20 workstations use `$GENERATE`. Validate with `named-checkconf -z`, start with `named-svc start` and, on `cli`, write `/etc/resolv.conf` with `nameserver` and `search`.",
-      "In `/etc/bind/named.conf.local`: `zone \"corp.lab\" { type primary; file \"/etc/bind/zonas/db.corp.lab\"; };` and the same with `10.10.10.in-addr.arpa` (`db.10.10.10`) and `0.0.0.0.0.0.0.0.0.1.0.0.0.0.d.f.ip6.arpa` (`db.fd00-10`). In the forward zone: `@ IN SOA ns1.corp.lab. hostmaster.corp.lab. ( 2026110301 1h 15m 1w 5m )`, `IN NS ns1` and `IN NS ns2`, `IN MX 10 correo`, the `A`/`AAAA` records, `intranet IN CNAME portal`, `_ldap._tcp IN SRV 10 100 389 ldap`, the `TXT` and `$GENERATE 101-120 pc-$ IN A 10.10.10.$`. In the reverse zones, PTR records with the full name and trailing dot (in the IPv6 one, the 16 digits of the host backwards). On `cli`: `printf 'search corp.lab\\nnameserver 10.10.10.10\\n' > /etc/resolv.conf`."
-    ],
-    "solution_summary": "BIND loads each zone from its file: the SOA carries the serial (which must be raised on every change) and the records; a name without a trailing dot is completed with the zone origin, which is why the PTR target in a reverse zone takes a dot. The IPv4 reverse zone is named with the network octets backwards and the IPv6 one with the 16 nibbles backwards. `named.conf.options` sets the global behaviour (which IPs it listens on, who may ask for recursion and who is handed whole zones) and `named.conf.local` declares the zones with `type primary`. `named-checkconf -z` and `named-checkzone` find mistakes before starting. The `aa` flag means the server that holds the zone is answering and `ra` that it offers recursion. On `cli`, `resolv.conf` points to `ns1` and `search corp.lab` completes short names.",
-    "checks": {
-      "named-checkconf y named-checkzone de corp.lab dan OK": "named-checkconf and named-checkzone of corp.lab report OK",
-      "las dos zonas inversas están en los ficheros pedidos y pasan named-checkzone": "both reverse zones are in the requested files and pass named-checkzone",
-      "ns1 contesta portal.corp.lab con el flag aa (autoritativo) y la IP del portal": "ns1 answers portal.corp.lab with the aa flag (authoritative) and the portal's IP",
-      "intranet y www son alias (CNAME) de portal": "intranet and www are aliases (CNAME) of portal",
-      "inversa IPv4: la IP del correo devuelve correo.corp.lab.": "IPv4 reverse: the mail server's IP returns correo.corp.lab.",
-      "inversa IPv6: la dirección de cli devuelve cli.corp.lab.": "IPv6 reverse: cli's address returns cli.corp.lab.",
-      "un puesto generado (pc-115) resuelve y tiene su PTR": "a generated workstation (pc-115) resolves and has its PTR",
-      "el MX de corp.lab es correo.corp.lab con la preferencia pedida": "the MX of corp.lab is correo.corp.lab with the requested preference",
-      "el servicio LDAP está publicado con su registro SRV": "the LDAP service is published with its SRV record",
-      "ns1 ofrece recursión a la red interna (flag ra)": "ns1 offers recursion to the internal network (ra flag)",
-      "ns1 no entrega la zona entera (AXFR rechazado)": "ns1 does not hand out the whole zone (AXFR refused)",
-      "ldap, el TXT de SPF y las direcciones IPv6 de ns1, ns2 y cli están publicados": "ldap, the SPF TXT and the IPv6 addresses of ns1, ns2 and cli are published",
-      "cli resuelve con ns1 y el dominio de búsqueda (getent hosts portal)": "cli resolves through ns1 and the search domain (getent hosts portal)"
-    },
-    "nodes": {
-      "ns1": {
-        "runs": "Primary server · Debian, BIND 9.20 (stopped)",
-        "look": [
-          "/etc/bind/ and /etc/bind/zonas/",
-          "named-checkconf and named-checkzone",
-          "the log in /var/log/named/named.log"
-        ]
-      },
-      "cli": {
-        "runs": "Client · classic resolv.conf, no systemd-resolved",
-        "look": [
-          "/etc/resolv.conf",
-          "dig, host and getent hosts"
-        ]
-      }
-    },
-    "links": [
-      "ethernet lan"
-    ]
+ "dns-primario-zonas": {
+  "title": "A primary for corp.lab: forward and reverse zones",
+  "briefing": "The company `corp.lab` needs its internal DNS. `ns1` (10.10.10.10 · fd00:10::10) will be the primary server and `cli` (10.10.10.100 · fd00:10::100) the workstation that uses it; `ns2` (10.10.10.11 · fd00:10::11) will exist later, but it must already be listed as a name server. Three `type primary` zones on `ns1`, **with these files** (the checker reads them): the forward zone `corp.lab` in `/etc/bind/zonas/db.corp.lab`, the IPv4 reverse zone of 10.10.10.0/24 in `/etc/bind/zonas/db.10.10.10` and the IPv6 reverse zone of fd00:10::/64 in `/etc/bind/zonas/db.fd00-10`. Records: `portal` 10.10.10.50; `correo` 10.10.10.25 with an MX of preference 10; `ns1`, `ns2` and `cli` with their IPv4 and IPv6; `ldap` 10.10.10.30; `intranet` and `www` as aliases (CNAME) of `portal`; the LDAP service over TCP on port 389 (SRV, priority 10 and weight 100); an SPF TXT; and the 20 workstations `pc-101` to `pc-120` (10.10.10.101 to 10.10.10.120) with their PTR records. The reverse zones must return the name of each machine. Options of `ns1`: it listens on 127.0.0.1 and 10.10.10.10 (and their IPv6 equivalents), answers anyone for its zones, acts as a recursive resolver only for the internal network (an ACL), hands the whole zone to nobody and does not validate DNSSEC in `corp.lab` (`.lab` does not exist in the real root). There is no Internet: do not set forwarders. On `cli`, `/etc/resolv.conf` must use `ns1` and `portal` must resolve without typing the domain. BIND is installed and stopped, and here there is no systemd: `named-svc start` starts it and `named-svc restart` restarts it (`rndc reload` rereads the zones). Open the terminal on `ns1`; `cli` is the client.",
+  "blind_alert": "REQUEST [DNS] · Build the internal DNS of corp.lab: a primary with a forward zone and reverse zones, and a client that uses it.",
+  "hints": [
+   "Without valid zones there is nothing to serve: first write the three zone files in `/etc/bind/zonas/` and check them with `named-checkzone` before starting. Reverse zones are named after the network written backwards plus `.in-addr.arpa` (IPv4) or `.ip6.arpa` (IPv6: one hexadecimal digit per “nibble”).",
+   "The pieces are: `named.conf.options` (an ACL for recursion, `listen-on`, `allow-recursion`, `allow-transfer { none; }`), `named.conf.local` (the three zones with `type primary` and their `file`) and the zone files. In the forward zone, a name without a trailing dot hangs from `corp.lab`; the target of a PTR does take a trailing dot. For the 20 workstations use `$GENERATE`. Validate with `named-checkconf -z`, start with `named-svc start` and, on `cli`, write `/etc/resolv.conf` with `nameserver` and `search`.",
+   "In `/etc/bind/named.conf.local`: `zone \"corp.lab\" { type primary; file \"/etc/bind/zonas/db.corp.lab\"; };` and the same with `10.10.10.in-addr.arpa` (`db.10.10.10`) and `0.0.0.0.0.0.0.0.0.1.0.0.0.0.d.f.ip6.arpa` (`db.fd00-10`). In the forward zone: `@ IN SOA ns1.corp.lab. hostmaster.corp.lab. ( 2026110301 1h 15m 1w 5m )`, `IN NS ns1` and `IN NS ns2`, `IN MX 10 correo`, the `A`/`AAAA` records, `intranet IN CNAME portal`, `_ldap._tcp IN SRV 10 100 389 ldap`, the `TXT` and `$GENERATE 101-120 pc-$ IN A 10.10.10.$`. In the reverse zones, PTR records with the full name and trailing dot (in the IPv6 one, the 16 digits of the host backwards). On `cli`: `printf 'search corp.lab\\nnameserver 10.10.10.10\\n' > /etc/resolv.conf`."
+  ],
+  "solution_summary": "BIND loads each zone from its file: the SOA carries the serial (which must be raised on every change) and the records; a name without a trailing dot is completed with the zone origin, which is why the PTR target in a reverse zone takes a dot. The IPv4 reverse zone is named with the network octets backwards and the IPv6 one with the 16 nibbles backwards. `named.conf.options` sets the global behavior (which IPs it listens on, who may ask for recursion and who is handed whole zones) and `named.conf.local` declares the zones with `type primary`. `named-checkconf -z` and `named-checkzone` find mistakes before starting. The `aa` flag means the server that holds the zone is answering and `ra` that it offers recursion. On `cli`, `resolv.conf` points to `ns1` and `search corp.lab` completes short names.",
+  "checks": {
+   "named-checkconf y named-checkzone de corp.lab dan OK": "named-checkconf and named-checkzone of corp.lab report OK",
+   "las dos zonas inversas están en los ficheros pedidos y pasan named-checkzone": "both reverse zones are in the requested files and pass named-checkzone",
+   "ns1 contesta portal.corp.lab con el flag aa (autoritativo) y la IP del portal": "ns1 answers portal.corp.lab with the aa flag (authoritative) and the portal's IP",
+   "intranet y www son alias (CNAME) de portal": "intranet and www are aliases (CNAME) of portal",
+   "inversa IPv4: la IP del correo devuelve correo.corp.lab.": "IPv4 reverse: the mail server's IP returns correo.corp.lab.",
+   "inversa IPv6: la dirección de cli devuelve cli.corp.lab.": "IPv6 reverse: cli's address returns cli.corp.lab.",
+   "un puesto generado (pc-115) resuelve y tiene su PTR": "a generated workstation (pc-115) resolves and has its PTR",
+   "el MX de corp.lab es correo.corp.lab con la preferencia pedida": "the MX of corp.lab is correo.corp.lab with the requested preference",
+   "el servicio LDAP está publicado con su registro SRV": "the LDAP service is published with its SRV record",
+   "ns1 ofrece recursión a la red interna (flag ra)": "ns1 offers recursion to the internal network (ra flag)",
+   "ns1 no entrega la zona entera (AXFR rechazado)": "ns1 does not hand out the whole zone (AXFR refused)",
+   "ldap, el TXT de SPF y las direcciones IPv6 de ns1, ns2 y cli están publicados": "ldap, the SPF TXT and the IPv6 addresses of ns1, ns2 and cli are published",
+   "cli resuelve con ns1 y el dominio de búsqueda (getent hosts portal)": "cli resolves through ns1 and the search domain (getent hosts portal)"
   },
-  "dns-serial-olvidado": {
-    "title": "The secondary does not notice the change",
-    "briefing": "Ticket: \"I changed `portal` to 10.10.10.55 on `ns1` and reloaded the zone. `ns1` already gives the new IP, but `ns2` keeps giving the old one no matter how long we wait\". The DNS of `corp.lab` has the primary `ns1` (Debian, BIND 9.20, 10.10.10.10), the secondary `ns2` (Rocky Linux, BIND 9.18 with the Red Hat paths: `/etc/named.conf`, zones copied to `/var/named/slaves`, 10.10.10.11) and the client `cli`; `ns2` copies the zones from `ns1` by TSIG-signed transfer. There is no systemd here: `named-svc start|stop|restart|status` acts as the service (on `ns2` also `named-chroot`) and the log of `ns2` is `/var/named/data/named.run`. Find out why `ns2` does not copy the change and fix it touching ONLY `ns1`: `ns2` must give 10.10.10.55 and both servers must end with the same serial. Open the terminal on `ns1`; `ns2` is the secondary and `cli` the test workstation.",
-    "blind_alert": "INCIDENT [DNS] · After a change on the primary, the secondary still answers with the old IP.",
-    "hints": [
-      "Compare the SOA record of both servers (`dig +short @10.10.10.10 corp.lab SOA` and the same with 10.10.10.11): one of its fields decides whether the secondary copies the zone again. Also look at the log of `ns2`.",
-      "The secondary only transfers the zone when the serial in the primary's SOA is higher than its own. Reloading the zone without touching the serial notifies nothing (the NOTIFY and the refresh conclude «I'm up to date»). The serial is raised in the zone file on `ns1`, in `/etc/bind/zonas/`, and then the zone is reloaded.",
-      "On `ns1`: raise the SOA serial in `/etc/bind/zonas/db.corp.lab` by one (from 2026110301 to 2026110302) and run `rndc reload corp.lab`; the NOTIFY reaches `ns2` and it copies the zone. Check with `dig +short @10.10.10.11 corp.lab SOA`. Forcing the copy on `ns2` with `rndc retransfer` is not enough: the serial would stay the same."
-    ],
-    "solution_summary": "The secondary decides by the SOA serial: it only requests the transfer (AXFR) if the primary's serial is higher than the one it has. Changing a record and reloading the zone without raising the serial leaves `ns1` serving the new data with the same old serial: the NOTIFY and the refresh end in «I'm up to date» and `ns2` keeps the old copy. You have to raise the serial in the zone file (YYYYMMDDnn format) and reload with `rndc reload corp.lab`: `ns1` sends a NOTIFY, `ns2` sees a higher serial and transfers. Forcing `rndc retransfer` on `ns2` would copy the data but leave the serial out of step.",
-    "checks": {
-      "ns2 da el portal con la IP nueva": "ns2 gives the portal the new IP",
-      "el serial de ns2 ha subido respecto al de partida": "ns2's serial has risen compared with the starting one",
-      "ns1 y ns2 tienen el mismo serial": "ns1 and ns2 have the same serial",
-      "la transferencia de zona sigue protegida (AXFR sin clave rechazado)": "the zone transfer is still protected (AXFR without a key refused)"
-    },
-    "nodes": {
-      "ns1": {
-        "runs": "Primary server · Debian, BIND 9.20",
-        "look": [
-          "the zone's SOA and serial",
-          "the corp.lab zone file and its changes",
-          "named-svc and rndc"
-        ]
-      },
-      "ns2": {
-        "runs": "Secondary server · Rocky Linux, BIND 9.18 and firewalld",
-        "look": [
-          "/var/named/slaves/ and /etc/named.conf",
-          "the log in /var/named/data/named.run",
-          "named-svc, named-chroot and rndc"
-        ]
-      },
-      "cli": {
-        "runs": "Client · classic resolv.conf",
-        "look": [
-          "dig @10.10.10.10 and @10.10.10.11",
-          "the SOA of each server"
-        ]
-      }
-    },
-    "links": [
-      "ethernet lan",
-      "ethernet lan",
-      "ethernet lan"
+  "nodes": {
+   "ns1": {
+    "runs": "Primary server · Debian, BIND 9.20 (stopped)",
+    "look": [
+     "/etc/bind/ and /etc/bind/zonas/",
+     "named-checkconf and named-checkzone",
+     "the log in /var/log/named/named.log"
     ]
-  }
+   },
+   "cli": {
+    "runs": "Client · classic resolv.conf, no systemd-resolved",
+    "look": [
+     "/etc/resolv.conf",
+     "dig, host and getent hosts"
+    ]
+   }
+  },
+  "links": [
+   "ethernet lan"
+  ]
+ },
+ "dns-serial-olvidado": {
+  "title": "The secondary does not notice the change",
+  "briefing": "Ticket: “I changed `portal` to 10.10.10.55 on `ns1` and reloaded the zone. `ns1` already gives the new IP, but `ns2` keeps giving the old one no matter how long we wait”. The DNS of `corp.lab` has the primary `ns1` (Debian, BIND 9.20, 10.10.10.10), the secondary `ns2` (Rocky Linux, BIND 9.18 with the Red Hat paths: `/etc/named.conf`, zones copied to `/var/named/slaves`, 10.10.10.11) and the client `cli`; `ns2` copies the zones from `ns1` by TSIG-signed transfer. There is no systemd here: `named-svc start|stop|restart|status` acts as the service (on `ns2` also `named-chroot`) and the log of `ns2` is `/var/named/data/named.run`. Find out why `ns2` does not copy the change and fix it touching ONLY `ns1`: `ns2` must give 10.10.10.55 and both servers must end with the same serial. Open the terminal on `ns1`; `ns2` is the secondary and `cli` the test workstation.",
+  "blind_alert": "INCIDENT [DNS] · After a change on the primary, the secondary still answers with the old IP.",
+  "hints": [
+   "Compare the SOA record of both servers (`dig +short @10.10.10.10 corp.lab SOA` and the same with 10.10.10.11): one of its fields decides whether the secondary copies the zone again. Also look at the log of `ns2`.",
+   "The secondary only transfers the zone when the serial in the primary's SOA is higher than its own. Reloading the zone without touching the serial notifies nothing (the NOTIFY and the refresh conclude “I'm up to date”). The serial is raised in the zone file on `ns1`, in `/etc/bind/zonas/`, and then the zone is reloaded.",
+   "On `ns1`: raise the SOA serial in `/etc/bind/zonas/db.corp.lab` by one (from 2026110301 to 2026110302) and run `rndc reload corp.lab`; the NOTIFY reaches `ns2` and it copies the zone. Check with `dig +short @10.10.10.11 corp.lab SOA`. Forcing the copy on `ns2` with `rndc retransfer` is not enough: the serial would stay the same."
+  ],
+  "solution_summary": "The secondary decides by the SOA serial: it only requests the transfer (AXFR) if the primary's serial is higher than the one it has. Changing a record and reloading the zone without raising the serial leaves `ns1` serving the new data with the same old serial: the NOTIFY and the refresh end in “I'm up to date” and `ns2` keeps the old copy. You have to raise the serial in the zone file (YYYYMMDDnn format) and reload with `rndc reload corp.lab`: `ns1` sends a NOTIFY, `ns2` sees a higher serial and transfers. Forcing `rndc retransfer` on `ns2` would copy the data but leave the serial out of step.",
+  "checks": {
+   "ns2 da el portal con la IP nueva": "ns2 gives the portal the new IP",
+   "el serial de ns2 ha subido respecto al de partida": "ns2's serial has risen compared with the starting one",
+   "ns1 y ns2 tienen el mismo serial": "ns1 and ns2 have the same serial",
+   "la transferencia de zona sigue protegida (AXFR sin clave rechazado)": "the zone transfer is still protected (AXFR without a key refused)"
+  },
+  "nodes": {
+   "ns1": {
+    "runs": "Primary server · Debian, BIND 9.20",
+    "look": [
+     "the zone's SOA and serial",
+     "the corp.lab zone file and its changes",
+     "named-svc and rndc"
+    ]
+   },
+   "ns2": {
+    "runs": "Secondary server · Rocky Linux, BIND 9.18 and firewalld",
+    "look": [
+     "/var/named/slaves/ and /etc/named.conf",
+     "the log in /var/named/data/named.run",
+     "named-svc, named-chroot and rndc"
+    ]
+   },
+   "cli": {
+    "runs": "Client · classic resolv.conf",
+    "look": [
+     "dig @10.10.10.10 and @10.10.10.11",
+     "the SOA of each server"
+    ]
+   }
+  },
+  "links": [
+   "ethernet lan",
+   "ethernet lan",
+   "ethernet lan"
+  ]
+ },
+ "dns-secundario-tsig": {
+  "title": "A secondary for corp.lab: TSIG, firewalld and transfers",
+  "briefing": "The DNS of `corp.lab` must become fault tolerant: `ns1` (Debian, 10.10.10.10) is the primary and now you must add `ns2` (Rocky Linux, 10.10.10.11) as an authoritative secondary. Zone transfers have to be signed with a shared TSIG key (`ns1-ns2`, stored in `/etc/bind/ns1-ns2.key` on `ns1` and in `/etc/named/ns1-ns2.key` on `ns2`), with the copied zones in `/var/named/slaves/` on `ns2` as `db.corp.lab`, `db.10.10.10` and `db.fd00-10` in text format and, on `ns2`, the DNS service must be allowed in firewalld. `cli` (10.10.10.100) must also use `ns2` as a resolver. There is no systemd here: on `ns1` and `ns2` the service is controlled with `named-svc start|stop|restart|status` (on `ns2` that is the normal mode for phase 2; `named-chroot` is for later phases). Open the terminal on `ns1`; `ns2` is the Rocky secondary and `cli` the client.",
+  "blind_alert": "REQUEST [DNS] · Configure ns2 (Rocky) as a secondary for corp.lab with TSIG transfers and firewalld open for dns.",
+  "hints": [
+   "The TSIG key is generated on `ns1` with `tsig-keygen -a hmac-sha256 ns1-ns2 > /etc/bind/ns1-ns2.key`, owner root:bind and mode 640. In `named.conf.local` it is included and each zone must have `allow-transfer { key \"ns1-ns2\"; };`. It is not enough to allow transfer by IP.",
+   "On `ns2` the configuration lives in `/etc/named.conf` (Red Hat model): `listen-on` on 10.10.10.11/fd00:10::11, `allow-query { any; }`, `allow-recursion` for the internal network, `allow-transfer { none; }`, the root zone as always, and the three corp.lab zones as `type slave` with `masters { 10.10.10.10 key \"ns1-ns2\"; fd00:10::10 key \"ns1-ns2\"; };`, file `slaves/db.*` and `masterfile-format text`. The key is copied to `/etc/named/ns1-ns2.key` (root:named, 640). Then `firewall-cmd --permanent --add-service=dns && firewall-cmd --reload`, check with `named-checkconf` and start with `named-svc start`.",
+   "On `ns1` run `tsig-keygen -a hmac-sha256 ns1-ns2 > /etc/bind/ns1-ns2.key`, chown/chmod and `rndc reconfig` after editing `named.conf.local`. Copy the generated key to `ns2` with `install -D -o root -g named -m 640 /dev/stdin /etc/named/ns1-ns2.key` (you can pass it over stdin). On `ns2`, rewrite `/etc/named.conf`, open firewalld with `firewall-cmd -q --permanent --add-service=dns && firewall-cmd -q --reload`, validate with `named-checkconf` and start with `named-svc start`. Wait for the zones to arrive (`ls /var/named/slaves`). On `cli`, `/etc/resolv.conf` must have `search corp.lab` and the two nameservers (10.10.10.10 and 10.10.10.11). Check the transfer with `dig @10.10.10.10 corp.lab AXFR -k /etc/named/ns1-ns2.key` from `ns2`."
+  ],
+  "solution_summary": "The secondary copies the zones via AXFR; so that only the secondary can request them, the primary includes the TSIG key and sets `allow-transfer { key \"ns1-ns2\"; }` in each zone. The key is a file in the format `key \"ns1-ns2\" { algorithm hmac-sha256; secret \"...\"; };` and must exist on both sides with the same string. On Red Hat, `named` reads everything from `/etc/named.conf`: the `type slave` zones indicate which master to ask (with key) and the file `slaves/db.*` is written to `/var/named/slaves`, which belongs to named. `masterfile-format text` forces the copy to be readable text. firewalld blocks port 53 by default: you have to open the `dns` service. `cli` adds `ns1` and `ns2` as nameservers; with `dig @10.10.10.11` the `aa` flag is checked.",
+  "checks": {
+   "ns2 da servicio y su cortafuegos deja llegar las consultas": "ns2 serves and its firewall allows queries through",
+   "ns2 guarda en disco su copia de las tres zonas": "ns2 stores its copy of the three zones on disk",
+   "ns2 contesta portal.corp.lab con aa desde cli": "ns2 answers portal.corp.lab with aa from cli",
+   "mismo serial en ns1 y ns2": "same serial on ns1 and ns2",
+   "cli no puede llevarse la zona entera": "cli cannot take the entire zone",
+   "cli tiene a ns1 y ns2 como nameserver en /etc/resolv.conf": "cli has ns1 and ns2 as nameservers in /etc/resolv.conf",
+   "ns2 tampoco puede llevársela sin autenticarse": "ns2 also cannot take it without authenticating",
+   "ns2 se lleva la zona entera con la clave compartida": "ns2 takes the entire zone with the shared key"
+  },
+  "nodes": {
+   "ns1": {
+    "runs": "Primary server · Debian, BIND 9.20",
+    "look": [
+     "/etc/bind/named.conf.local and /etc/bind/ns1-ns2.key",
+     "named-checkconf and rndc",
+     "the log in /var/log/named/named.log"
+    ]
+   },
+   "ns2": {
+    "runs": "Secondary server · Rocky Linux, BIND 9.18 and firewalld",
+    "look": [
+     "/etc/named.conf and /etc/named/ns1-ns2.key",
+     "/var/named/slaves/",
+     "named-svc, firewall-cmd and the log in /var/named/data/named.run"
+    ]
+   },
+   "cli": {
+    "runs": "Client · classic resolv.conf",
+    "look": [
+     "dig @10.10.10.10 and @10.10.10.11",
+     "the SOA of each server",
+     "which servers the client queries"
+    ]
+   }
+  },
+  "links": [
+   "ethernet lan",
+   "ethernet lan",
+   "ethernet lan"
+  ]
+ },
+ "dns-delegacion-glue": {
+  "title": "Delegation of dev.corp.lab with glue and selective forwarding",
+  "briefing": "The subdomain `dev.corp.lab` must be delegated to its own server (`dev`, 172.16.20.20, in the DMZ). On `ns1`, the forward zone `corp.lab` must publish the `NS` record of `dev` (`ns1.dev.corp.lab`, 172.16.20.20) with its *glue* and also the `corp.lab` zone must not send queries for the delegated subdomain to the forwarders. On `ns1` you also have to create the reverse zone of the DMZ (`20.16.172.in-addr.arpa`, with the PTR of 172.16.20.10 and that of 172.16.20.20) and on `ns2` it must appear copied as `/var/named/slaves/db.172.16.20`, plus a `type forward` zone for `dev.corp.lab` toward `ns1` (because `ns2` does not reach the DMZ). `dev` sets up its own authoritative server for `dev.corp.lab` (`ns1` 172.16.20.20, `git` 172.16.20.31, `jenkins` 172.16.20.32 and `wiki` as a CNAME of `git`) with a forward zone of `corp.lab` toward `ns1`. `cli` must resolve `git.dev.corp.lab` to 172.16.20.31 and the reverse of the DMZ. Nodes: `ns1`, `ns2`, `dev` and `cli`. Without systemd: `named-svc` everywhere. Open the terminal on `ns1`.",
+  "blind_alert": "REQUEST [DNS] · Delegate dev.corp.lab to dev with glue, add the DMZ reverse zone and selective forwarding.",
+  "hints": [
+   "The delegation in `db.corp.lab` is two records: `dev IN NS ns1.dev` and `ns1.dev IN A 172.16.20.20` (the glue, essential because the NS is inside the subdomain itself). Then the serial is raised and the zone reloaded. In `named.conf.local`, `ns1`'s `corp.lab` zone needs `forwarders { };` so that delegated queries do not end up in the global forwarders.",
+   "On `ns2` add `zone \"20.16.172.in-addr.arpa\"` as `type slave` of `ns1` (with TSIG) and create `zone \"dev.corp.lab\" { type forward; forward only; forwarders { 10.10.10.10; }; };`. On `dev`, configure BIND with its primary `dev.corp.lab` zone (git 172.16.20.31, jenkins 172.16.20.32, wiki CNAME git) and the `corp.lab` zone as forward toward 172.16.20.10.",
+   "On `ns1`: edit `db.corp.lab` to add the delegation, raise the serial with `perl -0pi -e 's/\\b(20\\d{8})\\b/$1+1/e' /etc/bind/zonas/db.corp.lab`, create `/etc/bind/zonas/db.172.16.20` with the PTRs of ns1 and ns1.dev, and update `named.conf.local` (corp.lab with `forwarders { };` and the DMZ reverse zone). Reload with `named-checkconf -z && rndc reconfig && rndc reload corp.lab`. On `ns2`, rewrite `/etc/named.conf` with the DMZ and the dev.corp.lab forward, and reload with `rndc reconfig`. On `dev`, write `named.conf.options` (listen on 172.16.20.20, recursion only for the DMZ, `validate-except { \"corp.lab\"; }`), `named.conf.local` (primary dev.corp.lab zone and forward only of corp.lab), `db.dev.corp.lab` and start `named-svc start`."
+  ],
+  "solution_summary": "The parent zone only knows the delegation: `dev IN NS ns1.dev` and the glue `ns1.dev IN A 172.16.20.20`; any query for `dev.corp.lab` is answered with that (AUTHORITY + ADDITIONAL, without `aa`). To keep the global forwarders out, `ns1`'s `corp.lab` zone declares `forwarders { };`, which disables forwarding just for that zone. The `dev` server is authoritative for `dev.corp.lab` and, to resolve the rest of `corp.lab`, forwards to `ns1`. `ns2` cannot reach the DMZ, so for `dev.corp.lab` it uses a forward zone toward `ns1`; it also copies the DMZ reverse zone via AXFR. `cli` resolves by following the delegation and also the reverse through `ns2`.",
+  "checks": {
+   "ns2 recibe la inversa de la DMZ y la delegación en corp.lab": "ns2 receives the DMZ reverse zone and the corp.lab delegation",
+   "ns1 sin recursión devuelve la DELEGACIÓN (NS + glue), sin aa": "ns1 without recursion returns the DELEGATION (NS + glue), without aa",
+   "cli resuelve git.dev.corp.lab = 172.16.20.31": "cli resolves git.dev.corp.lab = 172.16.20.31",
+   "ns2 también resuelve git.dev.corp.lab (forward hacia ns1)": "ns2 also resolves git.dev.corp.lab (forward to ns1)",
+   "la inversa de la DMZ resuelve el servidor de dev": "the DMZ reverse resolves dev's server",
+   "dev es autoritativo de dev.corp.lab (aa)": "dev is authoritative for dev.corp.lab (aa)",
+   "dev resuelve portal.corp.lab reenviando a ns1": "dev resolves portal.corp.lab by forwarding to ns1"
+  },
+  "nodes": {
+   "ns1": {
+    "runs": "Primary server · Debian, BIND 9.20",
+    "look": [
+     "/etc/bind/zonas/db.corp.lab and db.172.16.20",
+     "named.conf.local and the delegation",
+     "rndc reload and the log in /var/log/named/named.log"
+    ]
+   },
+   "ns2": {
+    "runs": "Secondary server · Rocky Linux, BIND 9.18 and firewalld",
+    "look": [
+     "/etc/named.conf and /var/named/slaves/",
+     "the dev.corp.lab forward zone",
+     "named-svc, firewall-cmd and the log in /var/named/data/named.run"
+    ]
+   },
+   "dev": {
+    "runs": "dev.corp.lab subdomain server · Debian, BIND 9.20",
+    "look": [
+     "/etc/bind/named.conf.local and /etc/bind/zonas/db.dev.corp.lab",
+     "named-svc",
+     "the log in /var/log/named/named.log"
+    ]
+   },
+   "cli": {
+    "runs": "Client · classic resolv.conf",
+    "look": [
+     "dig with ns1 and ns2",
+     "the dev.corp.lab subdomain",
+     "/etc/resolv.conf"
+    ]
+   }
+  },
+  "links": [
+   "ethernet lan",
+   "ethernet dmz",
+   "ethernet lan",
+   "ethernet lan"
+  ]
+ },
+ "dns-vistas-split": {
+  "title": "Split-horizon: internal/external views, chroot and hardening",
+  "briefing": "Split-horizon must be set up on `ns1`: the `interna` view (for the LAN and `dev`) will keep serving the private data of `corp.lab`, and the `externa` view only the public data (`portal` 203.0.113.50, `correo` 203.0.113.25, without `ldap` or recursion). `ns2` moves to running in chroot (`named-chroot`) and `ext` (172.16.20.100) will use a classic `/etc/resolv.conf` pointing to `ns1` via the DMZ. Harden `ns1` too: hide the version with the text `\"no disponible\"`, log queries to `/var/log/named/consultas.log` and keep transfers to `ns2` protected. On `ns2` also hide the version with that same text and it must keep copying from the internal view. Nodes: `ns1`, `ns2`, `dev`, `cli` and `ext`. Without systemd: on `ns1` and `dev` `named-svc start|stop|restart`, on `ns2` stop `named-svc` and start `named-chroot start` (you will see it by editing the same `/etc/named.conf`: it is a link to the chroot). Open the terminal on `ns1`.",
+  "blind_alert": "REQUEST [DNS] · Configure split-horizon, move ns2 to chroot, hide versions and enable query logging.",
+  "hints": [
+   "With views, all zones go inside a view. In `named.conf` keep the includes of `named.conf.options` and `named.conf.local`, and in `named.conf.local` create `view \"interna\"` (match-clients with the red-interna ACL, which includes 172.16.20.20; recursion yes) and `view \"externa\"` (match-clients any, recursion no). Inside interna go the usual zones, including the root; externa serves the `db.corp.lab.externa` file without transfers.",
+   "In `named.conf.options` add `version \"no disponible\"; hostname none; server-id none;` and a `logging` block with a channel to `/var/log/named/consultas.log` and category `queries`. Create `db.corp.lab.externa` with the public view. On `ns2`, add `version \"no disponible\";` to its `named.conf`, stop normal named and start `named-chroot`.",
+   "On `ns1`: write `named.conf.options` with `acl red-interna { 127.0.0.1; ::1; 10.10.10.0/24; fd00:10::/64; 172.16.20.20; };`, remove the global `allow-recursion` and add logging. Rewrite `named.conf.local` with the internal view (original corp.lab zone, reverse zones and DMZ with TSIG transfer) and the external view (only corp.lab with `db.corp.lab.externa`, `allow-transfer { none; }`). Create `db.corp.lab.externa`. Then `named-svc restart`. On `ns2` rewrite `/etc/named.conf` adding `version \"no disponible\";`, run `named-svc stop` and then `named-chroot start`. On `ext`, write `/etc/resolv.conf` with `nameserver 172.16.20.10`, `search corp.lab` and `options timeout:2 attempts:2 ndots:1`."
+  ],
+  "solution_summary": "Split-horizon makes the same question `portal.corp.lab` have a different answer depending on who asks: `cli` and `dev` (in the ACL) see the internal view, `ext` sees the external view. `view` is evaluated in order and the first matching `match-clients` wins; that is why the external view uses `any` at the end. Global zones must go inside a view, including the root. `ns2` transfers from the internal view because its IP is in the ACL. Rocky's chroot mounts the real files under `/var/named/chroot` and `/etc/named.conf` is a link, so it is edited as usual but the process sees another root. The version is hidden with `version \"no disponible\";` and queries are logged with a logging channel.",
+  "checks": {
+   "desde la LAN, portal.corp.lab = 10.10.10.50 (vista interna)": "from the LAN, portal.corp.lab = 10.10.10.50 (internal view)",
+   "versión oculta en ns1 y ns2": "version hidden on ns1 and ns2",
+   "ns2 sigue copiando de la vista interna (portal = 10.10.10.50 con aa)": "ns2 keeps copying from the internal view (portal = 10.10.10.50 with aa)",
+   "desde la DMZ, portal.corp.lab = 203.0.113.50 (vista externa)": "from the DMZ, portal.corp.lab = 203.0.113.50 (external view)",
+   "desde fuera no se ve ldap (NXDOMAIN)": "from outside ldap is not visible (NXDOMAIN)",
+   "desde fuera NO hay recursión: www.debian.org -> REFUSED": "from outside there is NO recursion: www.debian.org -> REFUSED",
+   "desde fuera NO se lleva la zona (AXFR fallido)": "from outside the zone cannot be taken (AXFR failed)",
+   "ext usa /etc/resolv.conf clásico y resuelve portal": "ext uses classic /etc/resolv.conf and resolves portal",
+   "dev, que es de confianza, ve la cara interna": "dev, which is trusted, sees the internal face",
+   "las consultas quedan en /var/log/named/consultas.log": "queries end up in /var/log/named/consultas.log",
+   "ns2 corre en chroot (named -t /var/named/chroot)": "ns2 runs in chroot (named -t /var/named/chroot)"
+  },
+  "nodes": {
+   "ns1": {
+    "runs": "Primary server · Debian, BIND 9.20 with views",
+    "look": [
+     "/etc/bind/named.conf.local with view",
+     "/var/log/named/consultas.log",
+     "named-svc and rndc"
+    ]
+   },
+   "ns2": {
+    "runs": "Secondary server · Rocky Linux, BIND 9.18 in chroot and firewalld",
+    "look": [
+     "/etc/named.conf and the chroot link",
+     "named-chroot and named-svc",
+     "the log in /var/named/data/named.run"
+    ]
+   },
+   "dev": {
+    "runs": "dev.corp.lab subdomain server · Debian, BIND 9.20",
+    "look": [
+     "named.conf.options and the red-interna ACL",
+     "dig @172.16.20.10 portal.corp.lab",
+     "named-svc"
+    ]
+   },
+   "cli": {
+    "runs": "Client · classic resolv.conf",
+    "look": [
+     "dig @10.10.10.10",
+     "the BIND version query",
+     "/etc/resolv.conf"
+    ]
+   },
+   "ext": {
+    "runs": "Client “from the Internet” · classic resolv.conf",
+    "look": [
+     "/etc/resolv.conf",
+     "dig @172.16.20.10 portal.corp.lab",
+     "no systemd-resolved"
+    ]
+   }
+  },
+  "links": [
+   "ethernet lan",
+   "ethernet dmz",
+   "ethernet dmz",
+   "ethernet lan",
+   "ethernet lan"
+  ]
+ },
+ "dns-dnssec-firmar": {
+  "title": "DNSSEC in corp.lab: signing, trust anchor and validation",
+  "briefing": "The internal view of `corp.lab` on `ns1` must be signed with DNSSEC. Generate in `/etc/bind/zonas/claves` a ZSK and a KSK (ECDSAP256SHA256), raise the serial of `db.corp.lab`, sign with `dnssec-signzone -S -K claves -N keep -o corp.lab -f db.corp.lab.signed db.corp.lab` and serve the `.signed` file in the internal view. The KSK becomes a trust anchor for `dev` and `cli`: on `dev` as `/etc/bind/corp.lab.anchor` and removing the `validate-except { \"corp.lab\"; }`; on `cli` as `/etc/corp.lab.anchor`. `ns2` must receive the signed zone via AXFR. Nodes: `ns1`, `ns2`, `dev`, `cli`. Without systemd: `named-svc` and `named-chroot` (on `ns2`). Open the terminal on `ns1`.",
+  "blind_alert": "REQUEST [DNS] · Sign corp.lab with DNSSEC, install trust anchors on dev and cli and achieve ad validation.",
+  "hints": [
+   "On `ns1`, `cd /etc/bind/zonas && mkdir claves`, `dnssec-keygen -K claves -a ECDSAP256SHA256 -n ZONE corp.lab` (ZSK), `dnssec-keygen -K claves -a ECDSAP256SHA256 -f KSK -n ZONE corp.lab`, raise the serial and sign with `dnssec-signzone -S -K claves -N keep`. Then in `named.conf.local`, the `corp.lab` zone in the internal view must point to `db.corp.lab.signed`.",
+   "The trust anchor is the public KSK (DNSKEY record with flag 257). You can extract it from `/etc/bind/zonas/claves/Kcorp.lab.*.key` and build a file with `trust-anchors { corp.lab. static-key 257 3 13 \"...\"; };`. That file is included on `dev` from `/etc/bind/named.conf.options` and left on `cli` as `/etc/corp.lab.anchor`, removing the `validate-except` on `dev`.",
+   "On `ns1` run: `mkdir -p /etc/bind/zonas/claves; dnssec-keygen ...; dnssec-keygen ...; perl -0pi -e 's/\\b(20\\d{8})\\b/$1+1/e' db.corp.lab; dnssec-signzone -S -K claves -N keep -o corp.lab -f db.corp.lab.signed db.corp.lab`. Update `named.conf.local` to serve the `.signed` file in the internal view and reload with `rndc reconfig && rndc reload corp.lab IN interna` (with views you have to say which view the zone belongs to). On `ns2`, wait for RRSIG to appear in `/var/named/slaves/db.corp.lab`. On `dev` and `cli` create the anchor from the KSK. Test on `dev`: `dig @127.0.0.1 portal.corp.lab +dnssec | grep -q 'flags: qr rd ra ad'`; on `cli`: `delv -a /etc/corp.lab.anchor +root=corp.lab @10.10.10.10 portal.corp.lab`."
+  ],
+  "solution_summary": "DNSSEC signs the zone with two keys: the KSK signs the DNSKEY set and the ZSK signs the records. `dnssec-signzone -S` finds the keys in `claves/` and generates `db.corp.lab.signed`; `-N keep` keeps the serial from the source file. The internal view now serves the `.signed` file. To validate without a real root, a trust anchor with the KSK (flag 257) is installed as `static-key`, and the resolvers `dev` and `cli` use it to build the chain of trust: `dev` includes it in `named.conf` and `cli` passes it to `delv -a`; the result is the `ad` flag or the `fully validated` message. The secondary `ns2` simply transfers the signed zone.",
+  "checks": {
+   "corp.lab publica sus dos DNSKEY, una KSK y una ZSK": "corp.lab publishes its two DNSKEYs, one KSK and one ZSK",
+   "ns1 devuelve firmas RRSIG con +dnssec": "ns1 returns RRSIG signatures with +dnssec",
+   "cli valida la cadena de confianza con su ancla": "cli validates the chain of trust with its anchor",
+   "ns2 recibió la zona firmada por AXFR y sirve las firmas": "ns2 received the signed zone via AXFR and serves the signatures",
+   "dev valida: respuesta con flag ad": "dev validates: response with ad flag",
+   "existe el dsset": "the dsset exists"
+  },
+  "nodes": {
+   "ns1": {
+    "runs": "Primary server · Debian, BIND 9.20 with views",
+    "look": [
+     "/etc/bind/zonas/claves and db.corp.lab.signed",
+     "dnssec-keygen and dnssec-signzone",
+     "rndc reload"
+    ]
+   },
+   "ns2": {
+    "runs": "Secondary server · Rocky Linux, BIND 9.18 in chroot and firewalld",
+    "look": [
+     "the zone copy the secondary keeps",
+     "the signature records in the transferred zone",
+     "named-chroot"
+    ]
+   },
+   "dev": {
+    "runs": "dev.corp.lab subdomain server · Debian, BIND 9.20 · validates DNSSEC",
+    "look": [
+     "/etc/bind/corp.lab.anchor",
+     "dev's DNSSEC validation options",
+     "dig +dnssec @127.0.0.1"
+    ]
+   },
+   "cli": {
+    "runs": "Client · classic resolv.conf · trust anchor",
+    "look": [
+     "/etc/corp.lab.anchor",
+     "delv with the anchor",
+     "dig +dnssec @10.10.10.10"
+    ]
+   }
+  },
+  "links": [
+   "ethernet lan",
+   "ethernet dmz",
+   "ethernet lan",
+   "ethernet lan"
+  ]
+ },
+ "dns-hosts-trampa": {
+  "title": "The /etc/hosts trap: getent and dig do not agree",
+  "briefing": "`cli` resolves `portal.corp.lab` to 10.10.10.50 through the DNS of `ns1` (10.10.10.10), but someone pasted an entry into `/etc/hosts` that makes `getent hosts portal.corp.lab` return 10.10.10.99 and ping goes to a non-existent IP. Compare `getent hosts portal.corp.lab` with `dig +short portal.corp.lab`: the difference is in the source order of `/etc/nsswitch.conf`. Fix it without touching DNS or `nsswitch.conf`. Open the terminal on `cli`; `ns1` is the DNS server. There is no systemd here.",
+  "blind_alert": "INCIDENT [DNS] · getent and dig do not return the same IP for portal.corp.lab.",
+  "hints": [
+   "`getent hosts` respects the source order of the `hosts:` line in `/etc/nsswitch.conf`. Look at it to see who wins.",
+   "The trap entry in `/etc/hosts` includes `portal.corp.lab` and `portal` with the IP 10.10.10.99.",
+   "Find the line with `grep -n 10.10.10.99 /etc/hosts` and delete it by editing `/etc/hosts` with `nano` or `vim`, or rewrite the file without changing its inode: `grep -v '10.10.10.99' /etc/hosts > /tmp/hosts && cat /tmp/hosts > /etc/hosts` (in containers `/etc/hosts` is mounted and `sed -i` fails with “Device or resource busy”)."
+  ],
+  "solution_summary": "With `files` before `dns` in `nsswitch.conf`, `/etc/hosts` has priority over DNS for `getent`. A static entry with an old IP breaks resolution even though `dig` queries the server directly. Deleting the line restores consistency.",
+  "checks": {
+   "getent hosts devuelve 10.10.10.50 tanto para portal.corp.lab como para portal": "getent hosts returns 10.10.10.50 for both portal.corp.lab and portal",
+   "el orden de fuentes de nombres sigue como estaba": "the name source order remains as it was"
+  },
+  "nodes": {
+   "cli": {
+    "runs": "Client · classic resolv.conf, no systemd-resolved",
+    "look": [
+     "/etc/hosts and /etc/nsswitch.conf",
+     "getent hosts and dig"
+    ]
+   },
+   "ns1": {
+    "runs": "Primary server · Debian, BIND 9.20",
+    "look": [
+     "the already configured primary"
+    ]
+   }
+  },
+  "links": [
+   "ethernet lan"
+  ]
+ },
+ "dns-registro-nuevo": {
+  "title": "Adding a NAS: A + PTR that reaches the secondary",
+  "briefing": "The NAS `nas.corp.lab` (10.10.10.60) has just been plugged into the LAN. `ns1` (10.10.10.10) is the primary of the forward and IPv4 reverse zones of `corp.lab`; `ns2` (10.10.10.11) is the secondary and copies them by TSIG-signed transfer; `cli` is the test workstation. Add the A record in the forward zone and the PTR in the reverse zone, check the zones with `named-checkzone` and reload **only those two zones** with `rndc`. Do not touch `ns2`: the change must reach it by NOTIFY. Open the terminal on `ns1`. There is no systemd here: `named-svc` manages named.",
+  "blind_alert": "REQUEST [DNS] · Add a NAS to the zone and its PTR, and make it reach the secondary.",
+  "hints": [
+   "The files are in `/etc/bind/zonas/`: `db.corp.lab` (forward) and `db.10.10.10` (IPv4 reverse).",
+   "Raise the serial of both files (for example with `perl -0pi -e 's/\\b(20\\d{8})\\b/$1+1/e' db.corp.lab db.10.10.10`), validate with `named-checkzone` and reload only the zones: `rndc reload corp.lab` and `rndc reload 10.10.10.in-addr.arpa`.",
+   "The NOTIFY tells `ns2` with the new serial and it transfers. Wait a few seconds and check from `cli` with `dig @10.10.10.11 nas.corp.lab` and `dig @10.10.10.11 -x 10.10.10.60`."
+  ],
+  "solution_summary": "When adding records to a primary zone you have to raise the SOA serial and reload the zone (`rndc reload <zona>` (zona = the zone name)). The NOTIFY with a higher serial makes the secondary request the transfer and become up to date. The PTR is written in the reverse zone with the last octet and the full name ending with a dot.",
+  "checks": {
+   "ns1 resuelve nas.corp.lab con la IP del briefing": "ns1 resolves nas.corp.lab with the IP from the briefing",
+   "ns2 resuelve nas.corp.lab desde cli": "ns2 resolves nas.corp.lab from cli",
+   "ns2 devuelve el PTR de la IP del NAS": "ns2 returns the PTR of the NAS IP",
+   "los seriales de la directa y la inversa han subido y coinciden en ns1 y ns2": "the forward and reverse serials have risen and match on ns1 and ns2"
+  },
+  "nodes": {
+   "ns1": {
+    "runs": "Primary server · Debian, BIND 9.20",
+    "look": [
+     "the primary's zone files",
+     "named-checkzone and rndc reload"
+    ]
+   },
+   "ns2": {
+    "runs": "Secondary server · Rocky Linux, BIND 9.18 and firewalld",
+    "look": [
+     "/var/named/slaves/ and /etc/named.conf",
+     "the log in /var/named/data/named.run"
+    ]
+   },
+   "cli": {
+    "runs": "Client · classic resolv.conf",
+    "look": [
+     "dig @10.10.10.10 and @10.10.10.11"
+    ]
+   }
+  },
+  "links": [
+   "ethernet lan",
+   "ethernet lan",
+   "ethernet lan"
+  ]
+ },
+ "dns-punto-final": {
+  "title": "The MX with corp.lab twice because of the trailing dot",
+  "briefing": "`ns1` (10.10.10.10, primary of `corp.lab`) has a broken MX: `dig +short @10.10.10.10 corp.lab MX` returns a name with `corp.lab` repeated. Mail is not arriving. You have to fix it in the zone and reload. Open the terminal on `ns1`; `cli` is the workstation to check. Without systemd: `named-svc restart` or `rndc reload`.",
+  "blind_alert": "INCIDENT [DNS] · The corp.lab MX points to a name with the duplicated domain.",
+  "hints": [
+   "In BIND, a name without a trailing dot is concatenated with the zone origin; that is why `correo.corp.lab` without a dot becomes `correo.corp.lab.corp.lab.`",
+   "The MX record for `correo` is in `/etc/bind/zonas/db.corp.lab`; it is missing the trailing dot.",
+   "Add the trailing dot to the MX (`correo.corp.lab.`) or use the short name (`correo`). Raise the serial and run `rndc reload corp.lab`."
+  ],
+  "solution_summary": "Names in a zone are relative to `$ORIGIN`. A name without a trailing dot in an MX target is completed with the origin, duplicating the domain. It is enough to end it with a dot (or use the short name). Then, raise the serial and reload.",
+  "checks": {
+   "el MX de corp.lab apunta al nombre correcto del servidor de correo": "the corp.lab MX points to the correct mail server name",
+   "el serial del SOA de corp.lab se ha incrementado respecto al de partida": "the corp.lab SOA serial has increased from the starting one"
+  },
+  "nodes": {
+   "ns1": {
+    "runs": "Primary server · Debian, BIND 9.20",
+    "look": [
+     "the corp.lab zone file",
+     "dig +short @10.10.10.10 corp.lab MX"
+    ]
+   },
+   "cli": {
+    "runs": "Client · classic resolv.conf",
+    "look": [
+     "dig @10.10.10.10"
+    ]
+   }
+  },
+  "links": [
+   "ethernet lan"
+  ]
+ },
+ "dns-no-arranca": {
+  "title": "Syntax error: named refuses to start",
+  "briefing": "`named` on `ns1` does not start after a “small change” in the BIND configuration. `named-svc start` or `restart` refuses. You must locate the error with `named-checkconf` (it tells you file and line), fix it and leave the service running with the reverse zone working. Open the terminal on `ns1`. Without systemd: `named-svc` manages named.",
+  "blind_alert": "INCIDENT [DNS] · named does not start after a change in the configuration.",
+  "hints": [
+   "`named-checkconf` points to the exact file and line of the error.",
+   "A `;` has been left out at the end of a `file` line in the IPv4 reverse zone.",
+   "Add the missing `;` and run `named-svc start`."
+  ],
+  "solution_summary": "A syntax error in `named.conf.local` (a missing `;`) prevents named from starting. `named-checkconf` locates the fault; it is enough to fix it and start with `named-svc start`.",
+  "checks": {
+   "named-checkconf no encuentra errores": "named-checkconf finds no errors",
+   "named está activo y contesta la inversa de 10.10.10.25": "named is active and answers the reverse of 10.10.10.25"
+  },
+  "nodes": {
+   "ns1": {
+    "runs": "Primary server · Debian, BIND 9.20 (stopped)",
+    "look": [
+     "/etc/bind/",
+     "named-checkconf",
+     "named-svc"
+    ]
+   }
+  },
+  "links": []
+ },
+ "dns-cname": {
+  "title": "CNAME and an A at the same name: the zone does not reload",
+  "briefing": "On `ns1`, someone added `intranet IN A 10.10.10.51` right below the CNAME of `intranet`, raised the serial and ran `rndc reload corp.lab`. The zone did not reload and BIND keeps serving the previous version of the file. Compare the serial `ns1` serves with the one in the file; `named-checkzone` will tell you what is happening. Leave the zone correct and get the new version to load. `cli` uses `ns1` as resolver. Open the terminal on `ns1`. Without systemd.",
+  "blind_alert": "INCIDENT [DNS] · The corp.lab zone does not reload after adding a record next to a CNAME.",
+  "hints": [
+   "`named-checkzone corp.lab /etc/bind/zonas/db.corp.lab` shows you the conflict.",
+   "A CNAME cannot share a name with another record; the file is wrong and the reload failed.",
+   "Delete the line `intranet IN A ...` and run `rndc reload corp.lab`; the serial has already been raised, so the zone will load."
+  ],
+  "solution_summary": "A CNAME cannot coexist with other records at the same name. Because there is an error in the zone, `rndc reload` fails and named keeps the previously loaded version. Remove the extra A and reload; the already raised serial allows it to update.",
+  "checks": {
+   "named-checkzone de corp.lab no da errores": "named-checkzone of corp.lab reports no errors",
+   "named sirve el serial actual del fichero de zona (al menos 2026110302)": "named serves the current serial of the zone file (at least 2026110302)",
+   "intranet sigue siendo alias (CNAME) de portal.corp.lab. en ns1": "intranet is still an alias (CNAME) of portal.corp.lab. on ns1"
+  },
+  "nodes": {
+   "ns1": {
+    "runs": "Primary server · Debian, BIND 9.20",
+    "look": [
+     "/etc/bind/zonas/db.corp.lab",
+     "named-checkzone and rndc reload"
+    ]
+   },
+   "cli": {
+    "runs": "Client · classic resolv.conf",
+    "look": [
+     "dig @10.10.10.10"
+    ]
+   }
+  },
+  "links": [
+   "ethernet lan"
+  ]
+ },
+ "dns-axfr-abierto": {
+  "title": "Open zone transfer to anyone",
+  "briefing": "The corp.lab DNS has primary ns1 (Debian, BIND 9.20), secondary ns2 (Rocky Linux, BIND 9.18 with Red Hat paths), and client cli. ns2 syncs zones from ns1 using a transfer signed with the TSIG key ns1-ns2. Someone left the corp.lab zone transfer open to anyone: from cli, `dig @10.10.10.10 corp.lab AXFR` pulls all the internal records. Close that transfer on ns1: it must be allowed only with the TSIG key, and ns2 must keep syncing without errors. Open the terminal on ns1; cli and ns2 are the test nodes. There is no systemd here: use `named-svc restart|status` and `rndc`.",
+  "blind_alert": "INCIDENT [DNS] · The corp.lab zone transfer returns the whole zone to anyone.",
+  "hints": [
+   "Check each zone's declaration in `/etc/bind/named.conf.local` on ns1. The global option `allow-transfer { none; };` is not enough: a zone can override it with its own `allow-transfer`.",
+   "In the corp.lab zone someone left allow-transfer open to anyone. Change it to require the TSIG key that is already included at the top of the file, and reload the configuration with rndc.",
+   "Direct command: `sed -i '0,/allow-transfer { any; };/s//allow-transfer { key \"ns1-ns2\"; };/' /etc/bind/named.conf.local && rndc reconfig`. Test from cli with `dig @10.10.10.10 corp.lab AXFR` (it must fail) and from ns2 with `dig -k /etc/named/ns1-ns2.key @10.10.10.10 corp.lab AXFR` (it must return the zone)."
+  ],
+  "solution_summary": "A zone's `allow-transfer` option takes precedence over the global one. With `any`, BIND hands the whole zone to any IP, enumerating the entire internal infrastructure. With the TSIG key, only whoever signs with `ns1-ns2` can receive the transfer. `rndc reconfig` applies the change without restarting named.",
+  "checks": {
+   "AXFR sin clave desde cli: rechazado": "AXFR without key from cli: refused",
+   "AXFR desde ns2 SIN clave: rechazado": "AXFR from ns2 WITHOUT key: refused",
+   "AXFR con la clave TSIG desde ns2: funciona": "AXFR with the TSIG key from ns2: works",
+   "ns2 sigue activo, sirve corp.lab como autoritativo y con el mismo serial que ns1": "ns2 remains up, serves corp.lab as authoritative and with the same serial as ns1"
+  },
+  "nodes": {
+   "ns1": {
+    "runs": "Primary server · Debian, BIND 9.20",
+    "look": [
+     "the zone declarations",
+     "allow-transfer on each zone",
+     "named-svc and rndc"
+    ]
+   },
+   "ns2": {
+    "runs": "Secondary server · Rocky Linux, BIND 9.18 and firewalld",
+    "look": [
+     "/var/named/slaves/",
+     "/etc/named.conf",
+     "/etc/named/ns1-ns2.key"
+    ]
+   },
+   "cli": {
+    "runs": "Client · classic resolv.conf",
+    "look": [
+     "dig @10.10.10.10",
+     "dig AXFR"
+    ]
+   }
+  },
+  "links": [
+   "ethernet lan",
+   "ethernet lan",
+   "ethernet lan"
+  ]
+ },
+ "dns-resolver-abierto": {
+  "title": "Resolver open to the Internet (DNS amplification)",
+  "briefing": "ns1 (Debian, BIND 9.20, 10.10.10.10 / 172.16.20.10) serves the corp.lab DNS with views: internal for the LAN (10.10.10.0/24) and external for everyone else. The node ext (172.16.20.100, DMZ network) represents the Internet. Now, from ext, `dig @172.16.20.10 www.debian.org` tries to resolve (it returns the `ra` flag and `SERVFAIL` instead of `REFUSED`, because there is no Internet here) and `portal.corp.lab` also returns the internal IP: ns1 has become an open resolver, something used for DNS amplification. Leave ns1 as it should be: from ext, queries for outside names must return REFUSED and only the external view must be visible; the LAN must keep recursion, and `dev` (172.16.20.20, in the DMZ but trusted) must keep seeing the internal view. Open the terminal on ns1; ext, cli, and dev are the test nodes.",
+  "blind_alert": "INCIDENT [DNS] · The corp.lab DNS answers recursive queries from the Internet.",
+  "hints": [
+   "The views are in `/etc/bind/named.conf.local` on ns1. Check `match-clients` and `allow-recursion` in the `interna` view: if they match `any`, all clients fall into the internal view and get recursion.",
+   "The internal view must be only for the ACL `red-interna` (defined in `/etc/bind/named.conf.options`). The external view, with `match-clients { any; };` and `recursion no;`, must be the one answering ext.",
+   "Run: `sed -i '0,/match-clients { any; };/s//match-clients { red-interna; };/; s/allow-recursion { any; };/allow-recursion { red-interna; };/' /etc/bind/named.conf.local && rndc reconfig && rndc flush`. Then check from ext with `dig @172.16.20.10 www.debian.org` (REFUSED) and `dig @172.16.20.10 portal.corp.lab` (external IP)."
+  ],
+  "solution_summary": "Views are evaluated in order: if the first (internal) accepts any client (`match-clients { any; }`), the external view is never used and everyone gets internal data and recursion. Restoring `match-clients` to the ACL `red-interna` and `allow-recursion` to that same ACL sends external clients back to the external view, where `recursion no` makes BIND answer REFUSED to non-authoritative queries.",
+  "checks": {
+   "desde ext: www.debian.org -> REFUSED": "from ext: www.debian.org -> REFUSED",
+   "desde ext: portal = 203.0.113.50 (vista externa)": "from ext: portal = 203.0.113.50 (external view)",
+   "desde ext la respuesta portal NO lleva el flag ra": "from ext the portal response does NOT have the ra flag",
+   "desde cli: la respuesta a portal lleva el flag ra (recursión disponible)": "from cli: the portal response has the ra flag (recursion available)",
+   "dev, que es de confianza, sigue viendo la cara interna de portal.corp.lab": "dev, which is trusted, still sees the internal face of portal.corp.lab"
+  },
+  "nodes": {
+   "ns1": {
+    "runs": "Primary server with views · Debian, BIND 9.20",
+    "look": [
+     "the view definitions",
+     "the internal and external views",
+     "named-svc and rndc"
+    ]
+   },
+   "dev": {
+    "runs": "Server for dev.corp.lab · Debian, BIND 9.20 · trusted by ns1",
+    "look": [
+     "which view dev gets when it queries ns1",
+     "which view each client belongs to"
+    ]
+   },
+   "cli": {
+    "runs": "LAN client · classic resolv.conf",
+    "look": [
+     "dig @10.10.10.10",
+     "ra flag in the responses"
+    ]
+   },
+   "ext": {
+    "runs": "External client (Internet) · classic resolv.conf",
+    "look": [
+     "dig @172.16.20.10",
+     "REFUSED vs response"
+    ]
+   }
+  },
+  "links": [
+   "ethernet lan",
+   "ethernet dmz",
+   "ethernet dmz"
+  ]
+ },
+ "dns-glue-roto": {
+  "title": "Without glue the delegation breaks",
+  "briefing": "Someone removed an A record from the corp.lab zone on ns1 (Debian, BIND 9.20, 10.10.10.10), thinking it was unused, and restarted named. portal.corp.lab still resolves, but git.dev.corp.lab no longer does. ns1 delegates the dev.corp.lab subdomain to the dev server (172.16.20.20). Investigate the warning that `named-checkzone` shows and fix the delegation. Open the terminal on ns1; cli is the client and dev the delegated server.",
+  "blind_alert": "INCIDENT [DNS] · portal.corp.lab resolves, but git.dev.corp.lab does not.",
+  "hints": [
+   "Check the corp.lab zone on ns1 with named-checkzone: although the zone loads, you will see a warning about the dev.corp.lab delegation.",
+   "The NS record for `dev` points to `ns1.dev`, which is inside the delegated zone itself. Without the A record (glue) for `ns1.dev`, a resolver cannot know which IP to ask: circular dependency.",
+   "Add at the end of `/etc/bind/zonas/db.corp.lab` the line `ns1.dev     IN  A   172.16.20.20`, bump the serial with `perl -0pi -e 's/\\b(20\\d{8})\\b/$1+1/e' /etc/bind/zonas/db.corp.lab`, and reload with `rndc reload corp.lab`."
+  ],
+  "solution_summary": "Glue is an A record inside the parent zone that gives the IP of a name server whose name is inside the delegated zone. Without it, resolution cannot begin. `named-checkzone` only warns with `REQUIRED GLUE` but does not prevent the zone from loading; however, the delegation does not work. Just add the glue back, bump the serial, and reload.",
+  "checks": {
+   "la zona padre pasa la comprobación sin avisos de la delegación": "the parent zone passes the check without delegation warnings",
+   "cli: portal.corp.lab = 10.10.10.50": "cli: portal.corp.lab = 10.10.10.50",
+   "cli: git.dev.corp.lab = 172.16.20.31": "cli: git.dev.corp.lab = 172.16.20.31",
+   "ns1 sigue delegando dev.corp.lab a dev: responde con la delegación (NS y glue) y sin aa": "ns1 still delegates dev.corp.lab to dev: answers with the delegation (NS and glue) and without aa"
+  },
+  "nodes": {
+   "ns1": {
+    "runs": "Primary server · Debian, BIND 9.20",
+    "look": [
+     "the parent zone file",
+     "named-checkzone corp.lab",
+     "the dev delegation"
+    ]
+   },
+   "dev": {
+    "runs": "Server for the dev.corp.lab subdomain · Debian, BIND 9.20",
+    "look": [
+     "/etc/bind/zonas/db.dev.corp.lab",
+     "jenkins.dev.corp.lab"
+    ]
+   },
+   "cli": {
+    "runs": "Client · classic resolv.conf",
+    "look": [
+     "dig @10.10.10.10",
+     "portal.corp.lab and git.dev.corp.lab"
+    ]
+   }
+  },
+  "links": [
+   "ethernet dmz",
+   "ethernet lan"
+  ]
+ },
+ "dns-ptr-ipv6": {
+  "title": "portal with IPv6 and its PTR in ip6.arpa",
+  "briefing": "ns1 (Debian, BIND 9.20) is the primary for corp.lab and cli (10.10.10.100) the client. portal already has IPv4; now you need to add IPv6 fd00:10::50. You must touch two zones on ns1: the forward corp.lab zone (`/etc/bind/zonas/db.corp.lab`) for the AAAA, and the IPv6 reverse zone (`/etc/bind/zonas/db.fd00-10`) for the PTR. Remember to bump the serials and reload. Open the terminal on ns1; cli is the test client.",
+  "blind_alert": "ADD [DNS] · portal.corp.lab must have IPv6 and its associated PTR.",
+  "hints": [
+   "The AAAA is added under the name portal in `db.corp.lab`, next to its A. The PTR goes in `db.fd00-10` with the host's 16 nibbles in reverse order.",
+   "To see the reverse query name use `dig -x fd00:10::50` and look at the QUESTION line. The address is fd00:0010:0000:0000:0000:0000:0000:0050; the host nibbles backwards are 0.5.0.0.0.0.0.0.0.0.0.0.0.0.0.0.",
+   "Run on ns1: `sed -i '/^portal  IN  A       10.10.10.50/a\\        IN  AAAA    fd00:10::50' /etc/bind/zonas/db.corp.lab`, `echo '0.5.0.0.0.0.0.0.0.0.0.0.0.0.0.0     IN  PTR portal.corp.lab.' >> /etc/bind/zonas/db.fd00-10`, bump the serials of both files, and `rndc reload`."
+  ],
+  "solution_summary": "The IPv6 reverse uses `ip6.arpa` and each hexadecimal nibble is written in reverse order. Adding the AAAA does not affect the reverse and vice versa; both zones need their serial incremented for the changes to propagate (and to the secondaries). `rndc reload` rereads the zones.",
+  "checks": {
+   "portal AAAA = fd00:10::50 y conserva su A": "portal AAAA = fd00:10::50 and keeps its A",
+   "seriales subidos en corp.lab y en la inversa IPv6": "serials bumped in corp.lab and in the IPv6 reverse",
+   "fd00:10::50 -> portal.corp.lab.": "fd00:10::50 -> portal.corp.lab."
+  },
+  "nodes": {
+   "ns1": {
+    "runs": "Primary server · Debian, BIND 9.20",
+    "look": [
+     "/etc/bind/zonas/db.corp.lab",
+     "/etc/bind/zonas/db.fd00-10",
+     "named-svc and rndc"
+    ]
+   },
+   "cli": {
+    "runs": "Client · classic resolv.conf",
+    "look": [
+     "dig @10.10.10.10",
+     "the reverse lookup of the new address"
+    ]
+   }
+  },
+  "links": [
+   "ethernet lan"
+  ]
+ },
+ "dns-split-nuevo": {
+  "title": "A store with two faces: split-horizon",
+  "briefing": "ns1 (Debian, BIND 9.20) serves corp.lab with internal and external views, and ns2 (Rocky Linux, BIND 9.18) is the secondary for the internal view. You need to add a new name, tienda.corp.lab: from the LAN it must resolve to 10.10.10.70 and from the Internet (ext, 172.16.20.100) to 203.0.113.70. You must touch the two corp.lab zones on ns1: the internal (`/etc/bind/zonas/db.corp.lab`) and the external (`/etc/bind/zonas/db.corp.lab.externa`), bump serials, and reload so ns2 receives the change. Open the terminal on ns1; cli, ext, and ns2 are the test nodes.",
+  "blind_alert": "ADD [DNS] · New record tienda.corp.lab with different IP inside and outside.",
+  "hints": [
+   "The name tienda must appear as an A in both of ns1's zone files: one for the internal view and one for the external.",
+   "After modifying the files, bump the serial of each edited zone (with `perl -0pi -e 's/\\b(20\\d{8})\\b/$1+1/e'` on both files) and reload with `rndc reload`; the NOTIFY will tell ns2 to transfer the updated internal zone.",
+   "You can use: `echo 'tienda  IN  A       10.10.10.70' >> /etc/bind/zonas/db.corp.lab` and `echo 'tienda  IN  A       203.0.113.70' >> /etc/bind/zonas/db.corp.lab.externa`; then bump serials and `rndc reload`."
+  ],
+  "solution_summary": "With split-horizon, the same name can have a different IP depending on the view that applies to the client. You have to maintain both zone files; the secondary ns2 copies the zone from the internal view, so after bumping the serial and reloading, the NOTIFY triggers the transfer and ns2 also answers with the internal IP.",
+  "checks": {
+   "cli (ns1): tienda = 10.10.10.70": "cli (ns1): tienda = 10.10.10.70",
+   "cli (ns2 secundario): tienda = 10.10.10.70": "cli (secondary ns2): tienda = 10.10.10.70",
+   "ext: tienda = 203.0.113.70": "ext: tienda = 203.0.113.70",
+   "el serial de la zona de la vista externa también ha subido": "the serial of the external view zone has also risen"
+  },
+  "nodes": {
+   "ns1": {
+    "runs": "Primary server with views · Debian, BIND 9.20",
+    "look": [
+     "/etc/bind/zonas/db.corp.lab",
+     "/etc/bind/zonas/db.corp.lab.externa",
+     "whether the zones actually reloaded"
+    ]
+   },
+   "ns2": {
+    "runs": "Secondary server · Rocky Linux, BIND 9.18 (chroot)",
+    "look": [
+     "/var/named/slaves/db.corp.lab",
+     "/var/named/data/named.run"
+    ]
+   },
+   "cli": {
+    "runs": "LAN client · classic resolv.conf",
+    "look": [
+     "dig @10.10.10.10",
+     "dig @10.10.10.11"
+    ]
+   },
+   "ext": {
+    "runs": "External client (Internet) · classic resolv.conf",
+    "look": [
+     "dig @172.16.20.10"
+    ]
+   }
+  },
+  "links": [
+   "ethernet lan",
+   "ethernet lan",
+   "ethernet dmz"
+  ]
+ },
+ "dns-firewall-rhel": {
+  "title": "Rocky's firewall eats port 53",
+  "briefing": "On `ns2` (Rocky Linux, 10.10.10.11) `named` answers locally (`dig @127.0.0.1 portal.corp.lab`) but from `cli` there is no way: `dig @10.10.10.11 portal.corp.lab` returns “host unreachable”. On Red Hat the usual culprit is `firewalld`: even though the service is running, port 53 is not open. There is no systemd here: `firewall-cmd --state` tells whether firewalld is active, and `firewall-cmd --list-services` shows which services it lets through. Open the terminal on `ns2`; `cli` is the test client.",
+  "blind_alert": "INCIDENT [DNS] · On ns2 named answers locally but from cli port 53 seems closed.",
+  "hints": [
+   "Check which services firewalld lets through on `ns2` with `firewall-cmd --list-services`. If `dns` is not there, port 53 is filtered and queries from the network do not get through.",
+   "For the rule to survive a reboot it is not enough to open the service live: you must add the dns service in permanent mode and then reload firewalld without stopping it.",
+   "On `ns2`: `firewall-cmd -q --permanent --add-service=dns && firewall-cmd -q --reload`. Then test from `cli` with `dig @10.10.10.11 portal.corp.lab`: it must answer with the `aa` flag."
+  ],
+  "solution_summary": "Red Hat Enterprise Linux (and Rocky) ship with firewalld active by default, and its policy closes all ports that are not explicitly allowed. The DNS service uses port 53 over UDP and TCP; the predefined `dns` service opens both. Adding it permanently with `firewall-cmd --permanent --add-service=dns` and reloading with `firewall-cmd --reload` applies the change without turning the firewall off. Checking with `firewall-cmd --list-services` shows whether the service is allowed at runtime.",
+  "checks": {
+   "el cortafuegos sigue activo y la regla sobrevive a un reinicio": "the firewall stays active and the rule survives a reboot",
+   "cli consulta a ns2 por UDP y TCP y obtiene la respuesta autoritativa": "cli queries ns2 over UDP and TCP and gets the authoritative answer"
+  },
+  "nodes": {
+   "ns1": {
+    "runs": "Primary · Debian, BIND 9.20",
+    "look": [
+     "/etc/bind/named.conf.local and the zones",
+     "named-svc and rndc"
+    ]
+   },
+   "ns2": {
+    "runs": "Secondary · Rocky Linux, BIND 9.18 and firewalld",
+    "look": [
+     "/etc/named.conf and /var/named/slaves/",
+     "firewall-cmd --state and --list-services",
+     "named-svc and rndc"
+    ]
+   },
+   "cli": {
+    "runs": "Client · classic resolv.conf",
+    "look": [
+     "dig @10.10.10.11"
+    ]
+   }
+  },
+  "links": [
+   "ethernet lan",
+   "ethernet lan",
+   "ethernet lan"
+  ]
+ },
+ "dns-forwarders-delegacion": {
+  "title": "Global forwarders swallow the delegation",
+  "briefing": "`git.dev.corp.lab` has stopped resolving from `cli` through `ns1` (10.10.10.10), even though `dev` (172.16.20.20) still works. On `ns1`, `dev.corp.lab` is a zone delegated to `dev`; the problem is that the global forwarders (1.1.1.1/9.9.9.9) now also apply to that zone and, since there is no Internet access, they end in SERVFAIL. The clue is in `/etc/bind/named.conf.local`: a line is missing in the `corp.lab` zone. There is no systemd here: `rndc reload` or `rndc reconfig` applies configuration changes. Work only on `ns1`; `cli` is the test client.",
+  "blind_alert": "INCIDENT [DNS] · git.dev.corp.lab does not resolve through ns1; dev works but the delegation breaks.",
+  "hints": [
+   "Review the corp.lab zone declaration in /etc/bind/named.conf.local and the global options in /etc/bind/named.conf.options: the global forwarders are also being applied to corp.lab's delegated subdomains.",
+   "Without that line, queries for `dev.corp.lab` (which hangs from `corp.lab`) are forwarded to 1.1.1.1/9.9.9.9, which in this lab are unreachable: hence the SERVFAIL. The delegation toward `dev` is not followed.",
+   "Add `forwarders { };` inside the `corp.lab` zone block in `/etc/bind/named.conf.local` (after the `file \"...\";` line) and run `rndc reconfig && rndc flush`. Check from `cli`: `dig +short @10.10.10.10 git.dev.corp.lab` must return 172.16.20.31."
+  ],
+  "solution_summary": "BIND applies the global `forwarders` to all zones unless a zone explicitly disables them. The `corp.lab` zone contains the `dev.corp.lab` delegation; if you do not put an empty `forwarders { };` in that zone, queries for the delegated subdomain are forwarded to the global forwarders instead of following the delegation toward `dev`. Since the forwarders are unreachable, the query ends in SERVFAIL. The solution is to add `forwarders { };` in the `corp.lab` zone block and reload with `rndc reconfig`; then it is a good idea to clear the cache with `rndc flush` to remove cached negative answers.",
+  "checks": {
+   "ns1 mantiene los forwarders globales pero los desactiva en la zona corp.lab": "ns1 keeps the global forwarders but disables them in the corp.lab zone",
+   "git.dev.corp.lab resuelve via ns1 con la dirección de dev": "git.dev.corp.lab resolves via ns1 with dev's address"
+  },
+  "nodes": {
+   "ns1": {
+    "runs": "Primary · Debian, BIND 9.20",
+    "look": [
+     "/etc/bind/named.conf.local and the zones",
+     "rndc reconfig and rndc flush"
+    ]
+   },
+   "ns2": {
+    "runs": "Secondary · Rocky Linux, BIND 9.18",
+    "look": [
+     "/etc/named.conf",
+     "the dev.corp.lab zone forward toward ns1"
+    ]
+   },
+   "dev": {
+    "runs": "Authoritative for dev.corp.lab · Debian",
+    "look": [
+     "/etc/bind/zonas/db.dev.corp.lab"
+    ]
+   },
+   "cli": {
+    "runs": "Client · classic resolv.conf",
+    "look": [
+     "dig @10.10.10.10 git.dev.corp.lab"
+    ]
+   }
+  },
+  "links": [
+   "ethernet lan",
+   "ethernet dmz",
+   "ethernet lan",
+   "ethernet lan"
+  ]
+ },
+ "dns-querylog-rhel": {
+  "title": "Tracing queries on the secondary with chroot",
+  "briefing": "On `ns2` (Rocky, named in chroot) you need to see who queries `ldap.corp.lab`. There is no systemd journal: the log is in `/var/named/data/named.run`. To avoid editing files, BIND lets you enable query logging live with `rndc`, without touching `named.conf`. After enabling it, run a query from `cli` (`dig @10.10.10.11 ldap.corp.lab`) and write the client's IP to `/root/quien.txt`. Open the terminal on `ns2`; `cli` is the client.",
+  "blind_alert": "INCIDENT [DNS] · Query logging must be enabled on the chrooted secondary and one query documented.",
+  "hints": [
+   "Look in rndc's help (`rndc -h`) for the subcommand that enables query logging, and then check with `rndc status` that it is listed as active. The log is written to `/var/named/data/named.run`.",
+   "From `cli`, run `dig @10.10.10.11 ldap.corp.lab` to generate a log entry. Then look on `ns2` for a line containing `10.10.10.100#` followed by `ldap.corp.lab`.",
+   "If you have not done so already, enable logging with `rndc querylog on`. Once you find the query, write the client's IP to `/root/quien.txt` (only the IP, no spaces): `echo 10.10.10.100 > /root/quien.txt`. Check with `rndc status` that query logging is still active."
+  ],
+  "solution_summary": "`rndc querylog on` enables query logging without touching named.conf. On Red Hat with named-chroot, the default log (`channel default_debug`) is written to `data/named.run` inside the chroot, which corresponds to `/var/named/data/named.run` outside. After enabling logging and generating a query from the client, the log line contains the source IP (10.10.10.100) and the queried name, separated by `#`. The last step is to extract that IP and save it in `/root/quien.txt`.",
+  "checks": {
+   "el registro de consultas está activado": "query logging is enabled",
+   "el log de named recoge la consulta de cli por ldap.corp.lab": "named's log records cli's query for ldap.corp.lab",
+   "/root/quien.txt contiene solo la IP del cliente": "/root/quien.txt contains only the client's IP"
+  },
+  "nodes": {
+   "ns1": {
+    "runs": "Primary · Debian, BIND 9.20",
+    "look": [
+     "/etc/bind/",
+     "named-svc and rndc"
+    ]
+   },
+   "ns2": {
+    "runs": "Secondary · Rocky Linux, named in chroot",
+    "look": [
+     "/var/named/data/named.run",
+     "the status reported by rndc"
+    ]
+   },
+   "cli": {
+    "runs": "Client · classic resolv.conf",
+    "look": [
+     "dig @10.10.10.11"
+    ]
+   }
+  },
+  "links": [
+   "ethernet lan",
+   "ethernet lan",
+   "ethernet lan"
+  ]
+ },
+ "dns-dnssec-refirmar": {
+  "title": "Change in a signed zone: re-sign",
+  "briefing": "The `corp.lab` zone is signed with DNSSEC (`db.corp.lab.signed`). You need to add `vpn.corp.lab` with IP 10.10.10.80. Do not touch the `.signed` file: changes are made in `db.corp.lab`, the serial is bumped, and the zone is re-signed with `dnssec-signzone`; the keys are in `/etc/bind/zonas/claves`. On `cli`, the anchor is in `/etc/corp.lab.anchor` and `delv` validates the chain. There is no systemd here: `rndc reload corp.lab in interna` reloads the signed zone. Open the terminal on `ns1`; `cli` validates with `delv`.",
+  "blind_alert": "REQUEST [DNS] · Add a record in a signed zone without breaking validation.",
+  "hints": [
+   "The `vpn` record goes in the source file `/etc/bind/zonas/db.corp.lab`, not in the `.signed`. Remember to bump the SOA serial before signing.",
+   "To sign, use dnssec-signzone from /etc/bind/zonas, indicating the keys directory, smart key search, the origin corp.lab, and keeping the source serial to generate db.corp.lab.signed from db.corp.lab.",
+   "From /etc/bind/zonas, after bumping db.corp.lab's serial: `dnssec-signzone -S -K claves -N keep -o corp.lab -f db.corp.lab.signed db.corp.lab`. Then reload the signed zone with `rndc reload corp.lab in interna`. On `cli`, validate with `delv -a /etc/corp.lab.anchor +root=corp.lab @10.10.10.10 vpn.corp.lab`: it must say “fully validated” and show 10.10.10.80."
+  ],
+  "solution_summary": "In a signed zone, the `.signed` file is a product, not edited by hand. Changes are added to the source file (`db.corp.lab`), the serial is incremented so the change propagates, and the zone is re-signed with `dnssec-signzone`. The `-N keep` option keeps the source serial in the signed file. After reloading the zone in the `interna` view, the validating resolver (cli with `delv`) sees the new signature and accepts the record.",
+  "checks": {
+   "delv valida vpn.corp.lab con el ancla y la IP nueva": "delv validates vpn.corp.lab with the anchor and the new IP",
+   "el alta está en el fichero fuente db.corp.lab (no en el .signed) y su serial ha subido": "the addition is in the source file db.corp.lab (not in the .signed) and its serial has risen"
+  },
+  "nodes": {
+   "ns1": {
+    "runs": "Primary · Debian, BIND 9.20, signed zone",
+    "look": [
+     "/etc/bind/zonas/db.corp.lab and db.corp.lab.signed",
+     "/etc/bind/zonas/claves",
+     "rndc reload corp.lab in interna"
+    ]
+   },
+   "cli": {
+    "runs": "Validating client · classic resolv.conf, anchor in /etc/corp.lab.anchor",
+    "look": [
+     "delv -a /etc/corp.lab.anchor +root=corp.lab @10.10.10.10"
+    ]
+   }
+  },
+  "links": [
+   "ethernet lan"
+  ]
+ },
+ "dns-dnssec-bogus": {
+  "title": "Signature that does not match: SERVFAIL when validating",
+  "briefing": "Someone directly changed `portal`'s IP in `/etc/bind/zonas/db.corp.lab.signed` to 10.10.10.66. `ns1` answers without a problem (it does not validate), but `dev`, which validates DNSSEC, returns SERVFAIL when asked for `portal.corp.lab`. Repair the signed zone from `db.corp.lab` (which still has the correct IP) and reload; `dev` must validate and return 10.10.10.50 with the `ad` flag. The keys are in `/etc/bind/zonas/claves`. There is no systemd here: `rndc reload corp.lab in interna` and `rndc flush` on `dev`. Open the terminal on `ns1`; `dev` is the validator.",
+  "blind_alert": "INCIDENT [DNS] · The validator returns SERVFAIL for corp.lab after a manual edit of the signed file.",
+  "hints": [
+   "The `.signed` file is not edited: it must be regenerated from the source `db.corp.lab`. First bump the SOA serial in `db.corp.lab`.",
+   "To regenerate the signatures, use dnssec-signzone from /etc/bind/zonas with the keys from claves/ (-S -K claves), keeping the source serial (-N keep), and then reload the corp.lab zone in the internal view.",
+   "From /etc/bind/zonas: `dnssec-signzone -S -K claves -N keep -o corp.lab -f db.corp.lab.signed db.corp.lab` and `rndc reload corp.lab in interna`. On `dev`, clear the cache with `rndc flush` and check with `dig @127.0.0.1 portal.corp.lab +dnssec`: it must come back with the `ad` flag and IP 10.10.10.50."
+  ],
+  "solution_summary": "Directly modifying the signed file breaks the RRSIG signatures: the data no longer matches the cryptography and the validator returns SERVFAIL. The fix is to regenerate the signed file from the unmodified source (`db.corp.lab`), after bumping the serial. `dnssec-signzone` with `-N keep` produces a `.signed` with coherent signatures. Then you must reload the zone on `ns1` and empty the validator's cache (`dev`) with `rndc flush` so it discards the cached broken response.",
+  "checks": {
+   "dev valida portal.corp.lab con flag ad y la IP correcta": "dev validates portal.corp.lab with the ad flag and the correct IP",
+   "la zona corp.lab se ha vuelto a firmar con un serial nuevo": "the corp.lab zone has been re-signed with a new serial"
+  },
+  "nodes": {
+   "ns1": {
+    "runs": "Primary · Debian, BIND 9.20, signed zone",
+    "look": [
+     "/etc/bind/zonas/db.corp.lab and db.corp.lab.signed",
+     "/etc/bind/zonas/claves",
+     "rndc reload corp.lab in interna"
+    ]
+   },
+   "dev": {
+    "runs": "DNSSEC validator · Debian, anchor in /etc/bind/corp.lab.anchor",
+    "look": [
+     "what the validating resolver answers",
+     "rndc flush"
+    ]
+   }
+  },
+  "links": [
+   "ethernet dmz"
+  ]
+ }
 }
