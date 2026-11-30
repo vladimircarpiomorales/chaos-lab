@@ -360,5 +360,42 @@
     "links": [
       "LDAP with StartTLS (sssd)"
     ]
+  },
+  "lpic2-ldap-sssd-roto": {
+    "title": "Recover LDAP user access on the sssd client",
+    "briefing": "On `ldap-cli`, users that are in the LDAP directory can no longer log in via ssh: `id ana` says it doesn't exist and login attempts fail. Leave the client so that `ana` (password `ana`) resolves her account and group from the directory, can log in via ssh from `ldap-srv`, and sssd's queries to LDAP remain encrypted as before. Your `ldap-cli` terminal opens in `/root`; `ldap-srv` is the directory server.",
+    "blind_alert": "INCIDENT [DIRECTORY] · LDAP users no longer resolve or log in via ssh on the client.",
+    "hints": [
+      "First check whether the system is consulting sssd for accounts and whether the `sssd` process is started; `getent passwd ana` and sssd logs will give you clues.",
+      "Look at `/etc/nsswitch.conf` and `/etc/sssd/sssd.conf`; in the latter, review the TLS CA directives, search base, and file permissions. sssd logs usually show the TLS or search error.",
+      "In `/etc/nsswitch.conf` set `passwd: files systemd sss` and `group: files systemd sss`; in `/etc/sssd/sssd.conf` fix `ldap_tls_cacert` to `/etc/ldap/tls/ca.crt` and `ldap_search_base` to `dc=lpic,dc=lab`; restart sssd with `pkill sssd; sleep 1; sssd -D` and flush the cache with `sss_cache -E`."
+    ],
+    "solution_summary": "1. `/etc/nsswitch.conf` was missing `sss` on the `passwd` and `group` lines, so `getent` and `id` did not consult sssd and could not see LDAP users.\n2. `ldap_tls_cacert` pointed to `/etc/ldap/tls/srv.crt`, which is not the CA; TLS verification failed and the domain did not authenticate. It was restored to `/etc/ldap/tls/ca.crt`.\n3. `ldap_search_base` was set to `ou=noexiste,dc=lpic,dc=lab`, a nonexistent base; sssd found no entries under that base. It was restored to `dc=lpic,dc=lab`. Then sssd was restarted and the cache flushed.",
+    "checks": {
+      "el cliente resuelve la cuenta de ana por LDAP": "the client resolves ana's account via LDAP",
+      "id ana muestra el grupo admins del directorio": "id ana shows the admins group from the directory",
+      "la conexión de sssd a LDAP no se ha degradado a texto plano": "the sssd to LDAP connection has not been downgraded to plain text",
+      "ana entra por ssh desde ldap-srv": "ana logs in via ssh from ldap-srv"
+    },
+    "nodes": {
+      "ldap-srv": {
+        "runs": "OpenLDAP (slapd) · dc=lpic,dc=lab",
+        "look": [
+          "server logs and configuration",
+          "manual for the ldap* tools"
+        ]
+      },
+      "ldap-cli": {
+        "runs": "sssd + PAM + sshd · directory client",
+        "look": [
+          "account service logs",
+          "directory client configuration",
+          "manual for getent, sssd, and sss_cache"
+        ]
+      }
+    },
+    "links": [
+      "LDAP with StartTLS (sssd)"
+    ]
   }
 }

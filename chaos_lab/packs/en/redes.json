@@ -912,5 +912,427 @@
       "ethernet fuera",
       "ethernet interna"
     ]
+  },
+  "red-samba-permisos": {
+    "title": "The finance share won't let you write",
+    "briefing": "The finance team complains they can see the `finanzas` Samba share but cannot save anything to it. Also, another user who is not in finance is entering the share. In the end, every user in the `finanzas` group (`ana` and `marta`) must be able to create, read, and delete a file in the share, and `luis` (who is not in the group) must get access denied. Work on `srv` as root; `cli` is the client where you test.",
+    "blind_alert": "INCIDENT [FILES] · Finance can see the share but cannot write; people outside the group are getting in.",
+    "hints": [
+      "There are two independent faults in the share configuration: one decides who is authorized, and the other whether what they see is read-only or writable.",
+      "On `srv`, check the `[finanzas]` block in `/etc/samba/smb.conf`: `valid users` and the option that allows or prevents writing. Remember that Samba groups are written as `@grupo` and that Samba also honors the POSIX permissions on the directory.",
+      "Replace `valid users = ana, luis` with `valid users = @finanzas` and change `read only = yes` to `read only = no`. Then reload: `pkill smbd; sleep 1; smbd -D`."
+    ],
+    "solution_summary": "1) The share was marked as `read only = yes`, so the authorized group could list but not write. 2) `valid users` included `luis` even though he is not in the `finanzas` group, letting him into a restricted share. Changing the share ACL to `@finanzas` and making it writable solves it; the POSIX permissions on the directory were already correct.",
+    "checks": {
+      "el usuario autorizado crea, lee y borra un fichero en el share": "the authorized user creates, reads, and deletes a file in the share",
+      "otra usuaria del grupo finanzas también crea y borra ficheros en el share": "another finance group user also creates and deletes files in the share",
+      "el usuario no autorizado no puede entrar en el share": "the unauthorized user cannot access the share"
+    },
+    "nodes": {
+      "srv": {
+        "runs": "Samba server · finanzas share",
+        "look": [
+          "the share definition in the configuration file",
+          "local users and groups",
+          "the permissions on /srv/samba/finanzas"
+        ]
+      },
+      "cli": {
+        "runs": "Client workstation · smbclient",
+        "look": [
+          "the share response when testing with each user",
+          "smbclient access errors"
+        ]
+      }
+    },
+    "links": [
+      "ethernet lan"
+    ]
+  },
+  "red-ftp-pasivo": {
+    "title": "Local FTP won't let you log in and passive mode hangs",
+    "briefing": "User `ana` cannot log in to the server via FTP; she gets a `500 OOPS` error. When they manage to get in (after the first fix), the passive mode listing freezes and never shows the files. In the end `ana` must be able to log in, list, download, and upload files over passive FTP, without leaving her home. Work on `ftp` as root; `cli` is the client.",
+    "blind_alert": "INCIDENT [FTP] · A local user cannot log in (500 OOPS) and passive FTP hangs when listing.",
+    "hints": [
+      "There are two faults in different layers: first, the FTP server rejects the session because of the permissions on the directory where it confines the user; then, something on the server's network lets the control channel through but blocks the passive-mode data ports.",
+      "Check `/etc/vsftpd.conf`: `chroot_local_user` and `allow_writeable_chroot` go together. For the firewall, `nft list ruleset` shows which ports are filtered and `ss -ltn` shows whether vsftpd opens the passive ports.",
+      "On `ftp`: change `allow_writeable_chroot=NO` to `YES` and restart vsftpd. Then locate the nftables rule that drops the `40000-40010` range with `nft -a list chain inet filtro input` (the number after `# handle` identifies it) and delete it: `nft delete rule inet filtro input handle N`. If that's not enough, add `nft add rule inet filtro input iifname eth0 tcp dport 40000-40010 accept`."
+    ],
+    "solution_summary": "1) vsftpd had `chroot_local_user=YES` without `allow_writeable_chroot=YES`, so it rejected the login with `500 OOPS` when it saw a writable home inside the chroot. 2) nftables dropped the passive port range 40000-40010, hanging the listing; control port 21 was allowed.",
+    "checks": {
+      "ana inicia sesión FTP": "ana logs in over FTP",
+      "ana lista el directorio en modo pasivo": "ana lists the directory in passive mode",
+      "ana sube un fichero por FTP": "ana uploads a file over FTP",
+      "ana no puede salir de su home por FTP": "ana cannot leave her home over FTP",
+      "el cortafuegos del servidor sigue filtrando el resto del tráfico que le llega": "the server firewall still filters the rest of the incoming traffic"
+    },
+    "nodes": {
+      "ftp": {
+        "runs": "FTP server (vsftpd) · with firewall",
+        "look": [
+          "the vsftpd configuration",
+          "the firewall rules",
+          "the listening sockets"
+        ]
+      },
+      "cli": {
+        "runs": "Client workstation · lftp and curl",
+        "look": [
+          "the FTP session and its errors",
+          "the remote listing",
+          "passive transfers"
+        ]
+      }
+    },
+    "links": [
+      "ethernet lan"
+    ]
+  },
+  "red-squid-orden": {
+    "title": "The proxy lets the forbidden site through and blocks the allowed one",
+    "briefing": "Workstation `pc` (LAN `10.32.1.0/24`) must browse only through the `sq` proxy (10.32.1.10 on the LAN and 10.32.2.10 toward the server network). `web` (10.32.2.11) serves `sitiobueno.lab` («sitio permitido») and `sitiomalo.lab` («sitio prohibido»). Right now `pc` gets a 403 when requesting the allowed site, and the forbidden one loads without issue. `pc2` (10.32.2.20) is outside the LAN and must not be able to use the proxy. Open the terminal on `sq`.",
+    "blind_alert": "INCIDENT [PROXY] · The proxy blocks the allowed website and lets the forbidden one through.",
+    "hints": [
+      "Squid decides by the order of the `http_access` rules: the first one that matches decides. It also matters that the ACL for the authorized network has the correct mask.",
+      "On `sq`, look at the Squid configuration file: check which network the `red_lab` ACL defines, which ACL defines `prohibidos`, and the order of `allow` and `deny`. Then validate with `squid -k parse` and reload.",
+      "The LAN ACL must be `src 10.32.1.0/24` (not another mask). The correct order is `http_access deny prohibidos` and then `http_access allow red_lab`. Fix the file and run `squid -k reconfigure`."
+    ],
+    "solution_summary": "1) The `red_lab` ACL used the wrong network (`10.32.99.0/24`), so the proxy did not recognize LAN clients and applied the final deny. 2) The `http_access` rules were reversed for the forbidden domain: `prohibidos` was allowed before being denied, so the block never took effect. With the correct network and the order `deny prohibidos` before `allow red_lab`, the LAN reaches the good site and the bad one is blocked.",
+    "checks": {
+      "pc descarga el sitio permitido a través del proxy": "pc downloads the allowed site through the proxy",
+      "el proxy rechaza el dominio prohibido": "the proxy rejects the forbidden domain",
+      "un equipo fuera de la LAN no puede usar el proxy": "a host outside the LAN cannot use the proxy"
+    },
+    "nodes": {
+      "sq": {
+        "runs": "Corporate proxy (Squid) · joins lan and wan",
+        "look": [
+          "the ACLs and http_access rules",
+          "the access logs",
+          "port 3128 listening"
+        ]
+      },
+      "web": {
+        "runs": "Web server (nginx) · two virtual hosts on wan",
+        "look": [
+          "the sites it serves",
+          "their pages"
+        ]
+      },
+      "pc": {
+        "runs": "LAN workstation · proxy client",
+        "look": [
+          "the output of curl with -x",
+          "connectivity toward the proxy"
+        ]
+      },
+      "pc2": {
+        "runs": "External host · must not use the proxy",
+        "look": [
+          "the proxy response when trying to use it"
+        ]
+      }
+    },
+    "links": [
+      "ethernet lan",
+      "ethernet wan",
+      "ethernet wan"
+    ]
+  },
+  "red-apache-tls-roto": {
+    "title": "The HTTPS intranet won't load and HTTP doesn't redirect",
+    "briefing": "The `a.lab` intranet published by Apache does not respond over HTTPS (connection or TLS/403 error) and `http://a.lab/` does not redirect to HTTPS. In the end, from `cli`, `curl --cacert /usr/local/share/ca-certificates/lab-ca.crt https://a.lab/` (with the corporate CA) must return «sitio seguro A», and `http://a.lab/` must respond with a redirect to the same URL over HTTPS. Work on `web` as root; `cli` is the test client.",
+    "blind_alert": "INCIDENT [WEB] · The intranet doesn't load over HTTPS and HTTP doesn't redirect.",
+    "hints": [
+      "Apache activation steps are missing: the TLS module and virtual host are not loaded. Also, the HTTP virtual host is missing the redirect directive.",
+      "On `web`, check the enabled sites with `a2query -s`, the SSL module with `apachectl -M`, and the `DocumentRoot` of the SSL virtual host.",
+      "Run `a2enmod ssl` and `a2ensite a.lab-ssl`; in `a.lab.conf` (HTTP) place `Redirect permanent / https://a.lab/`; in the SSL `<Directory>` change `Require all denied` to `Require all granted`. Then `apachectl configtest && apachectl graceful`."
+    ],
+    "solution_summary": "1) The SSL site existed in the configuration but was not enabled and the `mod_ssl` module was not loaded, so Apache was not listening on port 443. 2) The HTTP virtual host had no `Redirect`, so it served content instead of redirecting. 3) Inside the SSL virtual host, `Require all denied` blocked all access once TLS worked. By enabling SSL, redirecting HTTP, and allowing the `DocumentRoot`, the intranet responds correctly.",
+    "checks": {
+      "HTTPS de a.lab responde 200 con la página esperada": "HTTPS for a.lab responds 200 with the expected page",
+      "HTTP redirige a la misma dirección por HTTPS": "HTTP redirects to the same address over HTTPS",
+      "el certificado de a.lab lo emite la CA corporativa del lab": "a.lab's certificate is issued by the lab's corporate CA"
+    },
+    "nodes": {
+      "web": {
+        "runs": "Web server (Apache) · TLS with its own CA",
+        "look": [
+          "enabled sites and modules",
+          "virtual host configuration",
+          "port 443 listening"
+        ]
+      },
+      "cli": {
+        "runs": "Client workstation · curl with the CA",
+        "look": [
+          "the trust chain",
+          "the response from https://a.lab",
+          "the redirect from http://a.lab"
+        ]
+      }
+    },
+    "links": [
+      "ethernet lan"
+    ]
+  },
+  "red-correo-cola": {
+    "title": "Mail stays in the queue and isn't classified",
+    "briefing": "From workstation `pc`, mail to `mx` is not delivered: some messages stay in the queue, others are not even accepted, and the ones that arrive do not move to the invoices folder. In the end it must work: `pc` sends to `ana` and `marta` from the LAN, the message appears in the IMAP mailbox in less than 15 seconds, the queue is empty, a message with the word `factura` ends up in the `Facturas` folder, and an external sender cannot use the relay. Open the terminal on `mx`; `pc` is the mail client and `bot` simulates a sender on the Internet.",
+    "blind_alert": "INCIDENT [MAIL] · Internal mail isn't delivered and folder filters don't work.",
+    "hints": [
+      "Mail from `pc` is not accepted: compare where `pc` connects from with what Postfix considers trusted clients. Then see if accepted mail gets delivered or sits deferred in the queue. And when it reaches the mailbox, check if `marta`'s Sieve filter is correct.",
+      "In Postfix, `mynetworks` defines trusted clients and `smtpd_client_restrictions` decides who can even send. Final delivery to Maildir is done by Dovecot's LDA (`mailbox_command`) as the recipient: check in the log whether it can write to the mailbox. `marta`'s Sieve filter is in her home, in `.dovecot.sieve`, and Dovecot applies it in the LDA protocol.",
+      "Commands on `mx`: `postconf -e \"mynetworks = 127.0.0.0/8 10.34.1.0/24\"`; `chown -R ana:ana /home/ana/Maildir` and `chown -R marta:marta /home/marta/Maildir`; fix `/home/marta/.dovecot.sieve` so it uses `fileinto :create \"Facturas\";`. Reload Postfix with `postfix reload` and retry the queue with `postqueue -f`. Then, from `pc`, use `swaks --server 10.34.1.1` to test."
+    ],
+    "solution_summary": "1. `mynetworks` only included `127.0.0.0/8` and `smtpd_client_restrictions` only allowed trusted clients, so Postfix rejected mail coming from the LAN; `10.34.1.0/24` was added. 2. The `Maildir` directories for `ana` and `marta` belonged to root with mode 700, so Dovecot's LDA (running as the recipient) could not write and messages stayed deferred in the queue; ownership was returned to each user. 3. `marta`'s Sieve script did `fileinto` to a nonexistent folder without `:create`, so mail with `factura` ended up in the inbox; with `fileinto :create \"Facturas\";` Dovecot creates the folder and classifies. The queue was retried with `postqueue -f`.",
+    "checks": {
+      "pc envía un correo a ana y es aceptado": "pc sends an email to ana and it is accepted",
+      "pc envía un correo a marta con asunto factura y es aceptado": "pc sends an email to marta with subject factura and it is accepted",
+      "el correo para ana aparece en su buzón IMAP": "the email for ana appears in her IMAP mailbox",
+      "el correo con «factura» para marta acaba en la carpeta Facturas": "the email with \"factura\" for marta ends up in the Facturas folder",
+      "el correo que estaba retenido en la cola llega al buzón de ana": "the email that was held in the queue reaches ana's mailbox",
+      "la cola de correo queda vacía": "the mail queue is empty",
+      "un remitente externo no puede usar este relay": "an external sender cannot use this relay"
+    },
+    "nodes": {
+      "mx": {
+        "runs": "Mail server · uno.lab domain, Postfix, Dovecot, and Sieve",
+        "look": [
+          "Postfix and Dovecot configuration",
+          "delivery logs",
+          "mail queue",
+          "marta's mailbox"
+        ]
+      },
+      "pc": {
+        "runs": "Mail client · swaks",
+        "look": [
+          "the SMTP conversation with mx",
+          "sent messages"
+        ]
+      },
+      "bot": {
+        "runs": "External sender · relay tests",
+        "look": [
+          "the SMTP conversation with mx"
+        ]
+      }
+    },
+    "links": [
+      "ethernet lan",
+      "ethernet internet"
+    ]
+  },
+  "red-fail2ban-ciego": {
+    "title": "SSH brute force isn't producing bans",
+    "briefing": "An alert arrives: there is brute force against `srv`'s SSH and nobody gets banned. `bot` launches failed attempts with a bad password, while `ops` is a legitimate client with account `ana` and password `clave`. When everything works, after a burst of failures from `bot`, that host will no longer be able to connect to `srv`'s port 22, but `ops` will still log in without issue and the sshd jail will show at least one active ban. Open the terminal on `srv`; `bot` is the attacker and `ops` the legitimate user.",
+    "blind_alert": "INCIDENT [SECURITY] · Brute force attack against SSH with no effective bans.",
+    "hints": [
+      "fail2ban isn't seeing the attempts: check where it gets authentication information, whether the log file it points to exists, and whether the attacker's network is excluded by `ignoreip`.",
+      "In `/etc/fail2ban/jail.local`, check `backend`, `logpath`, and `ignoreip`. In a container there is no systemd, so `backend = systemd` doesn't work; with `backend = polling` it will read `/var/log/auth.log` if rsyslog is running.",
+      "On `srv`, edit `jail.local`: `backend = polling`, `logpath = /var/log/auth.log`, `ignoreip = 127.0.0.1/8`, and `banaction = nftables-multiport`. Then `fail2ban-client stop` and `fail2ban-client start`. Generate failures from `bot` with `sshpass -p mala ssh` and watch the ban."
+    ],
+    "solution_summary": "1. `backend = systemd` doesn't work without systemd, so fail2ban wasn't reading sshd's attempts; it was changed to `polling`. 2. `ignoreip` included the network `10.34.2.0/24`, exactly the attacker's, so even if failures were read they were never banned; only the loopback network was kept. With the corrected configuration and fail2ban reloaded, the sshd jail applies the nftables rule to the attacker.",
+    "checks": {
+      "bot ya no puede conectar al puerto SSH": "bot can no longer connect to the SSH port",
+      "ops sigue entrando por SSH con sus credenciales": "ops still logs in over SSH with its credentials",
+      "la jail sshd registra el ban de bot": "the sshd jail records bot's ban"
+    },
+    "nodes": {
+      "srv": {
+        "runs": "SSH server with fail2ban and rsyslog",
+        "look": [
+          "fail2ban configuration",
+          "authentication logs",
+          "nftables rules"
+        ]
+      },
+      "bot": {
+        "runs": "Attacker · sshpass and nmap",
+        "look": [
+          "the connection to srv's port 22",
+          "password attempts"
+        ]
+      },
+      "ops": {
+        "runs": "Legitimate user · ssh",
+        "look": [
+          "the SSH connection to srv"
+        ]
+      }
+    },
+    "links": [
+      "ethernet lan",
+      "ethernet lan"
+    ]
+  },
+  "red-openvpn-caido": {
+    "title": "The VPN tunnel won't come up or can't reach the remote network",
+    "briefing": "The site-to-site tunnel between `gw-hq` and `gw-br` is not working. From `ops`, on the HQ network, you cannot open `http://10.36.2.10` (the web on `srv-br` on the remote network). When everything is fine: the `tun0` interface appears on both ends, the route to the remote network on `gw-hq` goes through `tun0`, and `curl` from `ops` to `srv-br` returns `srv OK`. Open the terminal on `gw-hq`; `gw-br` is the other end of the tunnel, `srv-br` is the remote web server, and `ops` is the client that consumes it.",
+    "blind_alert": "INCIDENT [VPN] · The site-to-site tunnel doesn't come up or doesn't give access to the remote network.",
+    "hints": [
+      "The tunnel is not being established: check whether the UDP port is open and whether the client and server certificates are signed by the same CA. Even if the tunnel comes up, there may be no route to the remote network on the server.",
+      "On the server, check `nft list ruleset` and the OpenVPN log. On the client, verify that `ca`, `cert`, and `key` correspond to the same CA as the server and that the CA is the correct one. For the remote route, the server needs a `route` and a file in `ccd` with `iroute` for the client. And for the return path, the client (or a `push` from the server) needs the route to 10.36.1.0/24.",
+      "On `gw-hq`, use `nft -a list chain inet filtro input` to find the rule that blocks UDP 1194 and delete ONLY that rule by its handle (`nft delete rule inet filtro input handle N`; do not flush the whole firewall), add `route 10.36.2.0 255.255.255.0` and `client-config-dir /etc/openvpn/ccd` to `server.conf`, and create `/etc/openvpn/ccd/vpnclient` with `iroute 10.36.2.0 255.255.255.0`. On `gw-br`, replace the certificates with the correct ones (server CA, client certificate, and key, which are in `/root/ca/pki` on `gw-hq`) and add `route 10.36.1.0 255.255.255.0` to `client.conf`. Restart both OpenVPNs."
+    ],
+    "solution_summary": "1. An nftables rule on `gw-hq` dropped incoming UDP packets on port 1194, preventing the tunnel's TLS handshake; only that rule was removed (the rest of the firewall must keep filtering). 2. The client used a different CA than the server, so certificate validation failed; `ca.crt`, `vpnclient.crt`, and `vpnclient.key` were replaced with those issued by the correct CA. 3. The server had no `route` to the remote network and no `iroute` in `ccd`, so even if the tunnel came up it didn't know how to send traffic to `10.36.2.0/24`; both configurations were added on the server (with `client-config-dir` so that `ccd` is read) and the route to `10.36.1.0/24` on the client (or via `push`). With the tunnel up and symmetric routes, `ops` reaches `srv-br`'s web.",
+    "checks": {
+      "gw-hq tiene su extremo del túnel entre sedes": "gw-hq has its end of the inter-site tunnel",
+      "gw-br tiene su extremo del túnel entre sedes": "gw-br has its end of the inter-site tunnel",
+      "curl a srv-br por la IP interna devuelve la página": "curl to srv-br on the internal IP returns the page",
+      "la ruta hacia la red remota pasa por tun0": "the route to the remote network goes through tun0",
+      "gw-hq sigue filtrando el resto del tráfico que le llega por la WAN": "gw-hq still filters the rest of the traffic arriving on the WAN"
+    },
+    "nodes": {
+      "gw-hq": {
+        "runs": "OpenVPN server · hq and wan networks",
+        "look": [
+          "OpenVPN config and certificates",
+          "nftables rules",
+          "routing table"
+        ]
+      },
+      "gw-br": {
+        "runs": "OpenVPN client · br and wan networks",
+        "look": [
+          "OpenVPN config and certificates",
+          "routing table",
+          "tun0 interface"
+        ]
+      },
+      "srv-br": {
+        "runs": "Remote web server (nginx) · br network",
+        "look": [
+          "served content",
+          "routing table"
+        ]
+      },
+      "ops": {
+        "runs": "VPN client · hq network",
+        "look": [
+          "connectivity to the remote IP",
+          "routing table"
+        ]
+      }
+    },
+    "links": [
+      "ethernet hq",
+      "ethernet wan",
+      "ethernet br"
+    ]
+  },
+  "red-dhcp-relay-roto": {
+    "title": "Remote DHCP doesn't reach the far network",
+    "briefing": "`pc2`, on the remote network, does not get a DHCP address or gateway. `pc1`, on the DHCP server's local network, works fine. It should end up: `pc2` receives from the DHCP server an address from the .100-.150 range of the remote network (10.37.2.0/24), its default route points to `r1`, it can reach `srv`, and `pc1` keeps its configuration. Open the terminal on `srv`; `r1` joins the two networks and acts as relay, and `pc1`/`pc2` are the DHCP clients.",
+    "blind_alert": "INCIDENT [DHCP] · Remote network clients aren't receiving an address.",
+    "hints": [
+      "`pc1` works because its broadcast request reaches the server directly. `pc2`'s broadcast dies at `r1`, which should forward it to the server. And does the server have the subnet declared from which it should hand out an address?",
+      "On `r1`, `dhcrelay` must listen on both interfaces, not only the one toward the server. On `srv`, `/etc/dhcp/dhcpd.conf` must have a `subnet` block for each network; if the remote network is missing, it cannot offer addresses from that range.",
+      "On `srv`, add to `dhcpd.conf` the block `subnet 10.37.2.0 netmask 255.255.255.0 { range 10.37.2.100 10.37.2.150; option routers 10.37.2.1; }` and restart `dhcpd -4 eth0`. On `r1`, stop the relay and launch it with `dhcrelay -i eth0 -i eth1 10.37.1.1`. Then run `dhclient -1 eth0` on `pc2`."
+    ],
+    "solution_summary": "1. The `dhcrelay` relay only had `-i eth0`, so it wasn't listening for `pc2`'s Discover on the remote network interface; `-i eth1` was added. 2. On `srv`, `dhcpd.conf` only declared the local subnet `10.37.1.0/24`; when it received requests with `giaddr` from the remote network, it found no subnet and offered no lease. The `10.37.2.0/24` block was added with its range and gateway. With both faults fixed, `pc2` receives an IP, route, and connectivity.",
+    "checks": {
+      "srv tiene en marcha el servidor DHCP": "srv has the DHCP server running",
+      "r1 tiene en marcha el relay de DHCP": "r1 has the DHCP relay running",
+      "pc1 conserva una dirección de su red por DHCP": "pc1 keeps an address from its network via DHCP",
+      "pc1 sale por la puerta de enlace de su red": "pc1 goes out through its network's gateway",
+      "pc2 recibe una dirección del rango de la red remota": "pc2 receives an address from the remote network range",
+      "pc2 sale por la puerta de enlace de su propia red": "pc2 goes out through its own network's gateway",
+      "pc2 alcanza al servidor DHCP": "pc2 reaches the DHCP server",
+      "srv ha apuntado la concesión de pc2": "srv has recorded pc2's lease"
+    },
+    "nodes": {
+      "srv": {
+        "runs": "DHCP server (ISC dhcpd) · lan network",
+        "look": [
+          "declared subnets",
+          "leases file"
+        ]
+      },
+      "r1": {
+        "runs": "Router and DHCP relay · joins lan and remota",
+        "look": [
+          "the process forwarding DHCP",
+          "the interfaces and their addresses"
+        ]
+      },
+      "pc1": {
+        "runs": "Client · lan network",
+        "look": [
+          "the address and route obtained",
+          "the client's lease file"
+        ]
+      },
+      "pc2": {
+        "runs": "Client · remote network",
+        "look": [
+          "the address and route obtained",
+          "the client's lease file"
+        ]
+      }
+    },
+    "links": [
+      "ethernet lan",
+      "ethernet lan",
+      "ethernet remota"
+    ]
+  },
+  "red-rpfilter-asimetrico": {
+    "title": "The web hangs due to asymmetric routes and return path filters",
+    "briefing": "`h1` runs `curl http://10.38.2.10` (the web on `srv`) and the request hangs; sometimes an isolated ping works. The expected path is `h1` → `r1` → `srv` for the outbound traffic and `srv` → `r2` → `h1` for the return. It should end up: `curl` from `h1` to `srv` returns `srv OK` reliably, the route to `srv` on `h1` goes out via `r1`, the return route on `srv` goes out via `r2`, and `r2` forwards packets. Open the terminal on `h1`; `r1` and `r2` are the routers on the asymmetric path, and `srv` is the web server.",
+    "blind_alert": "INCIDENT [NETWORK] · The internal web hangs from a workstation; only a few pings get through.",
+    "hints": [
+      "The problem has several layers: outbound traffic may not even leave the first router; return traffic may arrive at the wrong router and be dropped; or the source host may reject return packets because they don't arrive on the same interface.",
+      "On `r1`, check the nftables `forward` chain, specifically how it handles new TCP packets toward `srv`. On `r2`, check `ip_forward`. On `h1`, look at the `rp_filter` policy on the interface where return packets arrive (not the same one the outbound traffic left on).",
+      "Commands: on `r1`, `nft add rule inet filtro forward iifname eth0 oifname eth1 tcp dport 80 accept` to allow the outbound traffic. On `r2`, `sysctl -w net.ipv4.ip_forward=1` to route the return traffic. On `h1`, `sysctl -w net.ipv4.conf.all.rp_filter=2` and `sysctl -w net.ipv4.conf.eth1.rp_filter=2` (loose mode: the kernel takes the max of `all` and the interface) to avoid dropping the asymmetric return. Then repeat `curl` from `h1`."
+    ],
+    "solution_summary": "1. On `r1`, the nftables `forward` chain had a `drop` policy and only accepted established/related connections, but not new packets from `h1` to `srv`'s port 80; a rule allowing `tcp dport 80` from `h1`'s interface to `srv`'s was added. 2. On `r2`, `net.ipv4.ip_forward` was 0, so return packets from `srv` to `h1` were dropped instead of forwarded. 3. On `h1`, strict `rp_filter` on the interface where return packets arrive (`eth1`) was rejecting packets from `srv` because their return route was through another interface (`eth0`); loose mode (`rp_filter=2`) was set on `all` and `eth1`, which accepts the return through another interface while still checking the source is reachable. With all three fixes, the asymmetric path works and `curl` responds.",
+    "checks": {
+      "r2 reenvía paquetes de vuelta": "r2 forwards return packets",
+      "h1 acepta el tráfico de vuelta que entra por otra interfaz": "h1 accepts return traffic arriving on a different interface",
+      "curl a srv devuelve la página": "curl to srv returns the page",
+      "la ruta hacia srv sale por r1": "the route to srv goes out via r1",
+      "la ruta de vuelta de srv hacia h1 sale por r2": "the return route from srv to h1 goes out via r2",
+      "r1 sigue filtrando el tráfico no autorizado hacia srv": "r1 still filters unauthorized traffic towards srv"
+    },
+    "nodes": {
+      "h1": {
+        "runs": "Workstation · asymmetric routes",
+        "look": [
+          "routing table",
+          "packet filtering policies",
+          "interface configuration"
+        ]
+      },
+      "r1": {
+        "runs": "Outbound router · joins red-a and red-srv",
+        "look": [
+          "nftables rules",
+          "routing table",
+          "packet forwarding"
+        ]
+      },
+      "r2": {
+        "runs": "Return router · joins red-b and red-srv",
+        "look": [
+          "routing table",
+          "packet forwarding"
+        ]
+      },
+      "srv": {
+        "runs": "Web server (nginx) · red-srv",
+        "look": [
+          "routing table",
+          "web service"
+        ]
+      }
+    },
+    "links": [
+      "ethernet red-a",
+      "ethernet red-srv",
+      "ethernet red-srv",
+      "ethernet red-b"
+    ]
   }
 }

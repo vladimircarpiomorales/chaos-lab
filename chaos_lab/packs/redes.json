@@ -2599,5 +2599,1241 @@
         "script": "O='-o BatchMode=yes -o ConnectTimeout=4 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null'\nPC=\"ProxyCommand=ssh $O -W %h:%p ana@10.27.1.1\"\ninterno_web=$(ssh $O -o \"$PC\" ana@10.27.2.10 cat /srv/interno/index.html 2>/dev/null)\nsonda=$(head -c12 /dev/urandom | od -An -tx1 | tr -d ' \\n'); echo \"$sonda\" > /srv/cliente/.sonda\nremoto=$(ssh $O -o \"$PC\" ana@10.27.2.10 curl -s -m5 http://127.0.0.1:9100/.sonda 2>/dev/null); rm -f /srv/cliente/.sonda\ncomprueba \"el túnel local de cliente (puerto 9000) lo abre ssh y entrega la web interna\" bash -c \"ss -ltnp 'sport = :9000' | grep -q '\\\"ssh\\\"' && [ -n '$interno_web' ] && [ \\\"\\$(curl -s -m5 http://127.0.0.1:9000/)\\\" = '$interno_web' ]\"\ncomprueba \"interno ve en su puerto 9100 el servicio de cliente\" bash -c \"[ -n '$sonda' ] && [ '$remoto' = '$sonda' ]\"\n"
       }
     ]
+  },
+  {
+    "id": "red-samba-permisos",
+    "reto": "red-samba-permisos",
+    "title": "El share de finanzas no deja escribir",
+    "briefing": "Los de finanzas se quejan de que ven el recurso `finanzas` de Samba pero no pueden guardar nada en él. Además, otro usuario que no es de finanzas está entrando en el share. Al final, todos los usuarios del grupo `finanzas` (`ana` y `marta`) deben poder crear, leer y borrar un fichero en el share, y `luis` (que no es del grupo) debe recibir acceso denegado. Trabaja en `srv` como root; `cli` es el cliente desde donde se prueba.",
+    "hints": [
+      "Hay dos fallos independientes en la configuración del share: uno decide quién está autorizado y otro si lo que ve es de solo lectura o se puede escribir.",
+      "Revisa en `srv` el bloque `[finanzas]` de `/etc/samba/smb.conf`: `valid users` y la opción que permite o impide escritura. Recuerda que los grupos de Samba se indican con `@grupo` y que Samba además respecta los permisos POSIX del directorio.",
+      "Sustituye `valid users = ana, luis` por `valid users = @finanzas` y cambia `read only = yes` por `read only = no`. Después recarga: `pkill smbd; sleep 1; smbd -D`."
+    ],
+    "solution_summary": "1) El share estaba marcado como `read only = yes`, por eso el grupo autorizado podía enumerar pero no escribir. 2) `valid users` incluía a `luis` aunque no pertenece al grupo `finanzas`, dejándole entrar en un recurso restringido. Cambiando la ACL del share a `@finanzas` y poniéndolo escribible se resuelve; los permisos POSIX del directorio ya eran correctos.",
+    "difficulty": "Intermedio",
+    "points": 220,
+    "estimated_min": 15,
+    "tipo": "averia",
+    "certs": [
+      "LPIC-2"
+    ],
+    "objetivos_lpi": [
+      "209.1"
+    ],
+    "tags": [
+      "Samba",
+      "smb.conf",
+      "valid users",
+      "read only"
+    ],
+    "category": "LPIC-2 · 202-450",
+    "blind_alert": "INCIDENTE [FICHEROS] · Finanzas ve el share pero no puede escribir; entra gente ajena al grupo.",
+    "redes": [
+      "lan"
+    ],
+    "red_modo": "manual",
+    "nodos": [
+      {
+        "role": "srv",
+        "distro": "redes",
+        "redes": [
+          "lan"
+        ],
+        "ips": {
+          "lan": "10.30.1.1"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip addr add 10.30.1.1/24 dev eth0\nuseradd -m ana 2>/dev/null || true\nuseradd -m luis 2>/dev/null || true\nuseradd -m marta 2>/dev/null || true\ngroupadd -f finanzas\nusermod -aG finanzas ana\nusermod -aG finanzas marta\nmkdir -p /srv/samba/finanzas /run/samba\necho \"documento contable\" > /srv/samba/finanzas/cierre.txt\nchown -R root:finanzas /srv/samba/finanzas\nchmod 2775 /srv/samba/finanzas\ncat > /etc/samba/smb.conf <<'EOF'\n[global]\n    workgroup = LAB\n    server string = Servidor del lab\n    server role = standalone server\n    log file = /var/log/samba/log.%m\n    interfaces = eth0\n    bind interfaces only = yes\n\n[finanzas]\n    path = /srv/samba/finanzas\n    valid users = ana, luis\n    read only = yes\nEOF\n(echo clave; echo clave) | smbpasswd -a -s ana\n(echo clave; echo clave) | smbpasswd -a -s luis\n(echo clave; echo clave) | smbpasswd -a -s marta\nsmbd -D\nsleep 1",
+        "runs": "Servidor Samba · share finanzas",
+        "look": [
+          "la definición del share en el fichero de configuración",
+          "los usuarios y grupos locales",
+          "los permisos de /srv/samba/finanzas"
+        ]
+      },
+      {
+        "role": "cli",
+        "distro": "redes",
+        "redes": [
+          "lan"
+        ],
+        "ips": {
+          "lan": "10.30.1.10"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip addr add 10.30.1.10/24 dev eth0",
+        "runs": "Puesto cliente · smbclient",
+        "look": [
+          "la respuesta del share al probar con cada usuario",
+          "los errores de acceso de smbclient"
+        ]
+      }
+    ],
+    "enlaces": [
+      {
+        "from": "srv",
+        "to": "cli",
+        "via": "ethernet lan"
+      }
+    ],
+    "comprobar": [
+      {
+        "node": "cli",
+        "script": "comprueba \"el usuario autorizado crea, lee y borra un fichero en el share\" bash -c 'cd \"$(mktemp -d)\"; n=t$$.txt; o=$(smbclient //10.30.1.1/finanzas -U ana%clave -c \"put /etc/hostname $n; get $n g.txt; rm $n; get cierre.txt c.txt\" 2>&1); ! echo \"$o\" | grep -q NT_STATUS && [ -s g.txt ] && [ -s c.txt ]'\ncomprueba \"otra usuaria del grupo finanzas también crea y borra ficheros en el share\" bash -c 'cd \"$(mktemp -d)\"; n=m$$.txt; o=$(smbclient //10.30.1.1/finanzas -U marta%clave -c \"put /etc/hostname $n; get $n g.txt; rm $n\" 2>&1); ! echo \"$o\" | grep -q NT_STATUS && [ -s g.txt ]'\ncomprueba \"el usuario no autorizado no puede entrar en el share\" bash -c 'smbclient //10.30.1.1/finanzas -U luis%clave -c \"ls\" 2>&1 | grep -q ACCESS_DENIED'\n",
+        "marca": "node:cli"
+      }
+    ]
+  },
+  {
+    "id": "red-ftp-pasivo",
+    "reto": "red-ftp-pasivo",
+    "title": "FTP local no deja entrar y el modo pasivo se cuelga",
+    "briefing": "El usuario `ana` no puede entrar por FTP al servidor; recibe un error `500 OOPS`. Cuando consiguen entrar (tras el primer arreglo), el listado en modo pasivo se queda congelado y nunca muestra los ficheros. Al final `ana` debe poder iniciar sesión, listar, descargar y subir ficheros por FTP en modo pasivo, sin salir de su home. Trabaja en `ftp` como root; `cli` es el cliente.",
+    "hints": [
+      "Hay dos fallos en capas distintas: primero el servidor FTP rechaza la sesión por los permisos del directorio donde encierra al usuario; después, algo en la red del servidor deja pasar el canal de control pero bloquea los puertos de datos del modo pasivo.",
+      "Revisa `/etc/vsftpd.conf`: `chroot_local_user` y `allow_writeable_chroot` van de la mano. Para el cortafuegos, `nft list ruleset` muestra qué puertos se filtran y `ss -ltn` muestra si vsftpd abre los puertos pasivos.",
+      "En `ftp`: cambia `allow_writeable_chroot=NO` a `YES` y reinicia vsftpd. Después localiza la regla de nftables que descarta el rango `40000-40010` con `nft -a list chain inet filtro input` (el número tras `# handle` la identifica) y bórrala: `nft delete rule inet filtro input handle N`. Si no basta, añade `nft add rule inet filtro input iifname eth0 tcp dport 40000-40010 accept`."
+    ],
+    "solution_summary": "1) vsftpd tenía `chroot_local_user=YES` sin `allow_writeable_chroot=YES`, por lo que rechazaba el login con `500 OOPS` al ver el home escribible dentro del chroot. 2) nftables descartaba el rango de puertos pasivos 40000-40010, dejando colgado el listado; el puerto de control 21 sí estaba permitido.",
+    "difficulty": "Avanzado",
+    "points": 300,
+    "estimated_min": 25,
+    "tipo": "averia",
+    "certs": [
+      "LPIC-2"
+    ],
+    "objetivos_lpi": [
+      "212.2"
+    ],
+    "tags": [
+      "vsftpd",
+      "FTP pasivo",
+      "nftables",
+      "chroot"
+    ],
+    "category": "LPIC-2 · 202-450",
+    "blind_alert": "INCIDENTE [FTP] · Un usuario local no loguea (500 OOPS) y el FTP pasivo se queda colgado listando.",
+    "redes": [
+      "lan"
+    ],
+    "red_modo": "manual",
+    "nodos": [
+      {
+        "role": "ftp",
+        "distro": "redes",
+        "redes": [
+          "lan"
+        ],
+        "ips": {
+          "lan": "10.31.1.1"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip addr add 10.31.1.1/24 dev eth0\nuseradd -m ana 2>/dev/null || true\necho 'ana:clave' | chpasswd\nmkdir -p /var/run/vsftpd/empty\necho \"fichero de ana\" > /home/ana/info.txt\ncat > /etc/vsftpd.conf <<'EOF'\nlisten=YES\nlisten_ipv6=NO\nbackground=YES\nanonymous_enable=NO\nlocal_enable=YES\nwrite_enable=YES\nlocal_umask=022\nchroot_local_user=YES\nallow_writeable_chroot=NO\npasv_enable=YES\npasv_min_port=40000\npasv_max_port=40010\nxferlog_enable=YES\nsecure_chroot_dir=/var/run/vsftpd/empty\npam_service_name=vsftpd\nEOF\nvsftpd /etc/vsftpd.conf &\nsleep 1\nnft add table inet filtro\nnft add chain inet filtro input '{ type filter hook input priority filter; }'\nnft add rule inet filtro input iifname eth0 tcp dport 21 accept\nnft add rule inet filtro input iifname eth0 tcp dport 40000-40010 drop\nnft add rule inet filtro input iifname eth0 tcp dport 23 drop\n(setsid nohup nc -l -k -p 23 >/dev/null 2>&1 &)\nsleep 1\n",
+        "runs": "Servidor FTP (vsftpd) · con cortafuegos",
+        "look": [
+          "la configuración de vsftpd",
+          "las reglas del cortafuegos",
+          "los sockets en escucha"
+        ]
+      },
+      {
+        "role": "cli",
+        "distro": "redes",
+        "redes": [
+          "lan"
+        ],
+        "ips": {
+          "lan": "10.31.1.10"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip addr add 10.31.1.10/24 dev eth0",
+        "runs": "Puesto cliente · lftp y curl",
+        "look": [
+          "la sesión FTP y sus errores",
+          "el listado remoto",
+          "las transferencias pasivas"
+        ]
+      }
+    ],
+    "enlaces": [
+      {
+        "from": "ftp",
+        "to": "cli",
+        "via": "ethernet lan"
+      }
+    ],
+    "comprobar": [
+      {
+        "node": "cli",
+        "script": "comprueba \"ana inicia sesión FTP\" curl -s -m10 --ftp-pasv -u ana:clave -I ftp://10.31.1.1/info.txt -o /dev/null\ncomprueba \"ana lista el directorio en modo pasivo\" bash -c 'set -o pipefail; curl -s -m10 --ftp-pasv -u ana:clave ftp://10.31.1.1/ | grep -q info.txt'\ncomprueba \"ana sube un fichero por FTP\" bash -c 'd=$(mktemp -d); echo subida > $d/up.txt; curl -s -m10 --ftp-pasv -T $d/up.txt ftp://10.31.1.1/up.txt --user ana:clave && curl -s -m10 --ftp-pasv -u ana:clave -o $d/down.txt ftp://10.31.1.1/up.txt && grep -qx subida $d/down.txt; r=$?; rm -rf $d; exit $r'\ncomprueba \"ana no puede salir de su home por FTP\" bash -c '! curl -s -m5 -u ana:clave -o /dev/null ftp://10.31.1.1/etc/passwd'",
+        "marca": "node:cli"
+      },
+      {
+        "node": "cli",
+        "marca": "node:ftp",
+        "script": "comprueba \"el cortafuegos del servidor sigue filtrando el resto del tráfico que le llega\" bash -c '! nc -z -w3 10.31.1.1 23'"
+      }
+    ]
+  },
+  {
+    "id": "red-squid-orden",
+    "reto": "red-squid-orden",
+    "title": "El proxy deja pasar el sitio prohibido y bloquea el permitido",
+    "briefing": "El puesto `pc` (LAN `10.32.1.0/24`) tiene que navegar solo a través del proxy `sq` (10.32.1.10 en LAN y 10.32.2.10 hacia la red de servidores). `web` (10.32.2.11) sirve `sitiobueno.lab` («sitio permitido») y `sitiomalo.lab` («sitio prohibido»). Ahora `pc` recibe 403 al pedir el sitio permitido y el prohibido carga sin problema. `pc2` (10.32.2.20) está fuera de la LAN y no debe poder usar el proxy. Abre la terminal en `sq`.",
+    "hints": [
+      "El Squid decide por el orden de las reglas `http_access`: la primera que encaja decide. También importa que la ACL de la red autorizada tenga la máscara correcta.",
+      "Mira en `sq` el fichero de configuración de Squid: comprueba qué red define la ACL `red_lab`, qué ACL define `prohibidos` y en qué orden están `allow` y `deny`. Después valida con `squid -k parse` y recarga.",
+      "La ACL de la LAN debe ser `src 10.32.1.0/24` (no otra máscara). El orden correcto es `http_access deny prohibidos` y después `http_access allow red_lab`. Corrige el fichero y ejecuta `squid -k reconfigure`."
+    ],
+    "solution_summary": "1) La ACL `red_lab` usaba una red equivocada (`10.32.99.0/24`), por lo que el proxy no reconocía a los clientes de la LAN y les aplicaba la denegación final. 2) Las reglas `http_access` estaban invertidas para el dominio prohibido: se permitía `prohibidos` antes de denegarlo, de modo que el bloqueo nunca se evaluaba. Con la red correcta y el orden `deny prohibidos` antes de `allow red_lab`, la LAN accede al sitio bueno y queda bloqueado el malo.",
+    "difficulty": "Intermedio",
+    "points": 220,
+    "estimated_min": 15,
+    "tipo": "averia",
+    "certs": [
+      "LPIC-2"
+    ],
+    "objetivos_lpi": [
+      "208.3"
+    ],
+    "tags": [
+      "Squid",
+      "proxy",
+      "ACL",
+      "http_access",
+      "dstdomain"
+    ],
+    "category": "LPIC-2 · 202-450",
+    "blind_alert": "INCIDENTE [PROXY] · El proxy bloquea la web permitida y deja pasar la prohibida.",
+    "redes": [
+      "lan",
+      "wan"
+    ],
+    "red_modo": "manual",
+    "nodos": [
+      {
+        "role": "sq",
+        "distro": "redes",
+        "redes": [
+          "lan",
+          "wan"
+        ],
+        "ips": {
+          "lan": "10.32.1.10",
+          "wan": "10.32.2.10"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip addr add 10.32.1.10/24 dev eth0\nip addr add 10.32.2.10/24 dev eth1\nprintf \"10.32.2.11 sitiobueno.lab sitiomalo.lab\\n\" >> /etc/hosts\nmkdir -p /run/squid /var/log/squid\nchown proxy:proxy /run/squid /var/log/squid\ncat > /etc/squid/conf.d/lab.conf <<'EOF'\nvisible_hostname sq\npid_filename /run/squid/squid.pid\nacl red_lab src 10.32.99.0/24\nacl prohibidos dstdomain sitiomalo.lab\nhttp_access allow prohibidos\nhttp_access deny red_lab\nEOF\nsquid -N -z >/dev/null 2>&1 || true\nsquid\nfor i in $(seq 1 20); do ss -ltn | grep -q ':3128 ' && break; sleep 1; done",
+        "runs": "Proxy corporativo (Squid) · une lan y wan",
+        "look": [
+          "las ACL y las reglas http_access",
+          "los logs de acceso",
+          "el puerto 3128 en escucha"
+        ]
+      },
+      {
+        "role": "web",
+        "distro": "redes",
+        "redes": [
+          "wan"
+        ],
+        "ips": {
+          "wan": "10.32.2.11"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip addr add 10.32.2.11/24 dev eth0\nmkdir -p /var/www/sitiobueno /var/www/sitiomalo\necho \"sitio permitido\" > /var/www/sitiobueno/index.html\necho \"sitio prohibido\" > /var/www/sitiomalo/index.html\ncat > /etc/nginx/conf.d/sitios.conf <<'EOF'\nserver {\n    listen 80;\n    server_name sitiobueno.lab;\n    root /var/www/sitiobueno;\n}\nserver {\n    listen 80;\n    server_name sitiomalo.lab;\n    root /var/www/sitiomalo;\n}\nEOF\nnginx\nsleep 1",
+        "runs": "Servidor web (nginx) · dos virtual host en wan",
+        "look": [
+          "los sitios que sirve",
+          "sus páginas"
+        ]
+      },
+      {
+        "role": "pc",
+        "distro": "redes",
+        "redes": [
+          "lan"
+        ],
+        "ips": {
+          "lan": "10.32.1.100"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip addr add 10.32.1.100/24 dev eth0",
+        "runs": "Puesto de la LAN · cliente del proxy",
+        "look": [
+          "la salida de curl con -x",
+          "la conectividad hacia el proxy"
+        ]
+      },
+      {
+        "role": "pc2",
+        "distro": "redes",
+        "redes": [
+          "wan"
+        ],
+        "ips": {
+          "wan": "10.32.2.20"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip addr add 10.32.2.20/24 dev eth0",
+        "runs": "Equipo externo · no debe usar el proxy",
+        "look": [
+          "la respuesta del proxy al intentar usarlo"
+        ]
+      }
+    ],
+    "enlaces": [
+      {
+        "from": "pc",
+        "to": "sq",
+        "via": "ethernet lan"
+      },
+      {
+        "from": "sq",
+        "to": "web",
+        "via": "ethernet wan"
+      },
+      {
+        "from": "pc2",
+        "to": "sq",
+        "via": "ethernet wan"
+      }
+    ],
+    "comprobar": [
+      {
+        "node": "pc",
+        "script": "comprueba \"pc descarga el sitio permitido a través del proxy\" bash -c 'curl -s -m5 -x http://10.32.1.10:3128 http://sitiobueno.lab/ | grep -qx \"sitio permitido\"'\ncomprueba \"el proxy rechaza el dominio prohibido\" bash -c 'curl -q -s -m5 -D - -o /dev/null -x http://10.32.1.10:3128 http://sitiomalo.lab/ | grep -qi \"^X-Squid-Error: ERR_ACCESS_DENIED\"'",
+        "marca": "node:pc"
+      },
+      {
+        "node": "pc2",
+        "script": "comprueba \"un equipo fuera de la LAN no puede usar el proxy\" bash -c 'curl -q -s -m5 -D - -o /dev/null -x http://10.32.2.10:3128 http://sitiobueno.lab/ | grep -qi \"^X-Squid-Error: ERR_ACCESS_DENIED\"'",
+        "marca": "node:pc2"
+      }
+    ]
+  },
+  {
+    "id": "red-apache-tls-roto",
+    "reto": "red-apache-tls-roto",
+    "title": "La intranet HTTPS no carga y el HTTP no redirige",
+    "briefing": "La intranet `a.lab` publicada por Apache no responde por HTTPS (error de conexión o TLS/403) y `http://a.lab/` no redirige a HTTPS. Al final, desde `cli`, `curl --cacert /usr/local/share/ca-certificates/lab-ca.crt https://a.lab/` (con la CA corporativa) debe devolver «sitio seguro A», y `http://a.lab/` debe responder con una redirección a la misma URL por HTTPS. Trabaja en `web` como root; `cli` es el cliente de pruebas.",
+    "hints": [
+      "Faltan pasos de activación en Apache: el módulo y el virtual host de TLS no están cargados. Además, en el virtual host de HTTP falta la directiva de redirección.",
+      "Revisa en `web` los sitios habilitados con `a2query -s`, el módulo SSL con `apachectl -M` y el documento `DocumentRoot` del virtual host SSL.",
+      "Ejecuta `a2enmod ssl` y `a2ensite a.lab-ssl`; en `a.lab.conf` (HTTP) coloca `Redirect permanent / https://a.lab/`; en el `<Directory>` del SSL cambia `Require all denied` por `Require all granted`. Luego `apachectl configtest && apachectl graceful`."
+    ],
+    "solution_summary": "1) El sitio SSL existía en la configuración pero no estaba habilitado y el módulo `mod_ssl` no estaba cargado, por lo que Apache no escuchaba en el puerto 443. 2) El virtual host HTTP no tenía `Redirect`, así que servía contenido en lugar de redirigir. 3) Dentro del virtual host SSL, `Require all denied` denegaba todo el acceso una vez que TLS funcionaba. Al activar SSL, redirigir HTTP y permitir el `DocumentRoot`, la intranet responde correctamente.",
+    "difficulty": "Avanzado",
+    "points": 300,
+    "estimated_min": 25,
+    "tipo": "averia",
+    "certs": [
+      "LPIC-2"
+    ],
+    "objetivos_lpi": [
+      "208.1",
+      "208.2"
+    ],
+    "tags": [
+      "Apache",
+      "mod_ssl",
+      "virtual host",
+      "Require",
+      "Redirect",
+      "HTTPS"
+    ],
+    "category": "LPIC-2 · 202-450",
+    "blind_alert": "INCIDENTE [WEB] · La intranet no carga por HTTPS y el HTTP no redirige.",
+    "redes": [
+      "lan"
+    ],
+    "red_modo": "manual",
+    "nodos": [
+      {
+        "role": "web",
+        "distro": "redes",
+        "redes": [
+          "lan"
+        ],
+        "ips": {
+          "lan": "10.33.1.11"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip addr add 10.33.1.11/24 dev eth0\nmkdir -p /var/www/a.lab /var/run/apache2 /etc/ssl/lab\ncd /etc/ssl/lab\nopenssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.crt -days 365 -subj \"/CN=CA del lab\" >/dev/null 2>&1\nopenssl req -newkey rsa:2048 -nodes -keyout a.lab.key -out a.lab.csr -subj \"/CN=a.lab\" >/dev/null 2>&1\nprintf \"subjectAltName=DNS:a.lab\\n\" > san.ext\nopenssl x509 -req -in a.lab.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out a.lab.crt -days 90 -extfile san.ext >/dev/null 2>&1\necho \"sitio seguro A\" > /var/www/a.lab/index.html\nmkdir -p /srv/ca-pub && cp /etc/ssl/lab/ca.crt /srv/ca-pub/ca.crt\n(cd /srv/ca-pub && setsid nohup python3 -m http.server 8080 --bind 10.33.1.11 >/dev/null 2>&1 &)\nsleep 1\ncat > /etc/apache2/sites-available/a.lab.conf <<'EOF'\n<VirtualHost *:80>\n    ServerName a.lab\n    DocumentRoot /var/www/a.lab\n    <Directory /var/www/a.lab>\n        Require all granted\n    </Directory>\n</VirtualHost>\nEOF\ncat > /etc/apache2/sites-available/a.lab-ssl.conf <<'EOF'\n<VirtualHost *:443>\n    ServerName a.lab\n    DocumentRoot /var/www/a.lab\n    SSLEngine on\n    SSLCertificateFile /etc/ssl/lab/a.lab.crt\n    SSLCertificateKeyFile /etc/ssl/lab/a.lab.key\n    <Directory /var/www/a.lab>\n        Require all denied\n    </Directory>\n</VirtualHost>\nEOF\na2ensite a.lab >/dev/null\necho \"ServerName web.lab\" > /etc/apache2/conf-available/servername.conf; a2enconf servername >/dev/null\napachectl configtest\napachectl start\nsleep 1",
+        "runs": "Servidor web (Apache) · TLS con CA propia",
+        "look": [
+          "los sitios y módulos habilitados",
+          "la configuración de los virtual host",
+          "el puerto 443 en escucha"
+        ]
+      },
+      {
+        "role": "cli",
+        "distro": "redes",
+        "redes": [
+          "lan"
+        ],
+        "ips": {
+          "lan": "10.33.1.100"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip addr add 10.33.1.100/24 dev eth0\necho \"10.33.1.11 a.lab\" >> /etc/hosts\nmkdir -p /usr/local/share/ca-certificates\ncurl -s -m20 http://10.33.1.11:8080/ca.crt -o /usr/local/share/ca-certificates/lab-ca.crt\nupdate-ca-certificates >/dev/null",
+        "runs": "Puesto cliente · curl con la CA",
+        "look": [
+          "la cadena de confianza",
+          "la respuesta de https://a.lab",
+          "la redirección de http://a.lab"
+        ]
+      }
+    ],
+    "enlaces": [
+      {
+        "from": "web",
+        "to": "cli",
+        "via": "ethernet lan"
+      }
+    ],
+    "comprobar": [
+      {
+        "node": "cli",
+        "script": "comprueba \"HTTPS de a.lab responde 200 con la página esperada\" bash -c 'curl -s -m5 --cacert /usr/local/share/ca-certificates/lab-ca.crt https://a.lab/ | grep -qx \"sitio seguro A\"'\ncomprueba \"HTTP redirige a la misma dirección por HTTPS\" bash -c 'out=$(curl -s -m5 -o /dev/null -w \"%{http_code} %{redirect_url}\" http://a.lab/); echo \"$out\" | grep -qE \"^(301|302) https://a.lab/\"'\ncomprueba \"el certificado de a.lab lo emite la CA corporativa del lab\" bash -c 'echo | openssl s_client -connect 10.33.1.11:443 -servername a.lab 2>/dev/null | openssl x509 -noout -issuer | grep -q \"CA del lab\"'",
+        "marca": "node:cli"
+      }
+    ]
+  },
+  {
+    "id": "red-correo-cola",
+    "reto": "red-correo-cola",
+    "title": "El correo se queda en cola y no se clasifica",
+    "briefing": "Desde el puesto `pc` no se entrega el correo hacia `mx`: unos mensajes se quedan en cola y otros ni se aceptan, y los que llegan no se mueven a la carpeta de facturas. Al final debe funcionar: `pc` manda a `ana` y a `marta` desde la LAN, el mensaje aparece en el buzón IMAP en menos de 15 segundos, la cola queda vacía, un mensaje con la palabra `factura` acaba en la carpeta `Facturas` y un remitente externo no puede usar el relay. Abre la terminal en `mx`; `pc` es el cliente de correo y `bot` simula un remitente en Internet.",
+    "hints": [
+      "El correo de `pc` no es aceptado: compara desde dónde se conecta `pc` con lo que Postfix considera clientes de confianza. Luego, mira si el correo aceptado llega a entregarse o se queda dormido en la cola. Y cuando llegue al buzón, comprueba si el filtro Sieve de `marta` es correcto.",
+      "En Postfix, `mynetworks` define los clientes de confianza y `smtpd_client_restrictions` decide quién puede ni siquiera enviar. La entrega final a Maildir la hace el LDA de Dovecot (`mailbox_command`) con la identidad del destinatario: mira en el log si puede escribir en su buzón. El filtro Sieve está en el home de `marta`, en `.dovecot.sieve`, y Dovecot lo aplica en el protocolo LDA.",
+      "Órdenes en `mx`: `postconf -e \"mynetworks = 127.0.0.0/8 10.34.1.0/24\"`; `chown -R ana:ana /home/ana/Maildir` y `chown -R marta:marta /home/marta/Maildir`; corrige `/home/marta/.dovecot.sieve` para que use `fileinto :create \"Facturas\";`. Recarga Postfix con `postfix reload` y reintenta la cola con `postqueue -f`. Luego, desde `pc`, usa `swaks --server 10.34.1.1` para probar."
+    ],
+    "solution_summary": "1. `mynetworks` solo incluía `127.0.0.0/8` y `smtpd_client_restrictions` solo dejaba pasar a los clientes de confianza, por lo que Postfix rechazaba el correo que venía de la LAN; se añadió `10.34.1.0/24`. 2. Los directorios `Maildir` de `ana` y `marta` pertenecían a root con modo 700, así que el LDA de Dovecot (que corre como el destinatario) no podía escribir y los mensajes quedaban diferidos en la cola; se devolvió la propiedad a cada usuario. 3. El script Sieve de `marta` hacía `fileinto` a una carpeta inexistente sin `:create`, así que el correo con `factura` acababa en la bandeja de entrada; con `fileinto :create \"Facturas\";` Dovecot crea la carpeta y clasifica. La cola se reintentó con `postqueue -f`.",
+    "difficulty": "Avanzado",
+    "points": 300,
+    "estimated_min": 25,
+    "tipo": "averia",
+    "certs": [
+      "LPIC-2"
+    ],
+    "objetivos_lpi": [
+      "211.1",
+      "211.2",
+      "211.3"
+    ],
+    "tags": [
+      "Postfix",
+      "Dovecot",
+      "Sieve",
+      "mynetworks",
+      "dovecot-lda",
+      "postqueue"
+    ],
+    "category": "LPIC-2 · 202-450",
+    "blind_alert": "INCIDENTE [CORREO] · El correo interno no se entrega y los filtros de carpetas no funcionan.",
+    "redes": [
+      "lan",
+      "internet"
+    ],
+    "red_modo": "manual",
+    "nodos": [
+      {
+        "role": "mx",
+        "distro": "redes",
+        "redes": [
+          "lan",
+          "internet"
+        ],
+        "ips": {
+          "lan": "10.34.1.1",
+          "internet": "10.34.9.1"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip addr add 10.34.1.1/24 dev eth0\nip addr add 10.34.9.1/24 dev eth1\nuseradd -m ana 2>/dev/null || true\necho 'ana:clave' | chpasswd\nuseradd -m marta 2>/dev/null || true\necho 'marta:clave' | chpasswd\n[ -f /etc/postfix/main.cf ] || cp /usr/share/postfix/main.cf.debian /etc/postfix/main.cf\npostconf -e 'myhostname = mx.uno.lab'\npostconf -e 'mydomain = uno.lab'\npostconf -e 'myorigin = $mydomain'\npostconf -e 'mydestination = $myhostname, $mydomain, localhost'\npostconf -e 'inet_interfaces = all'\npostconf -e 'inet_protocols = ipv4'\npostconf -e 'mynetworks = 127.0.0.0/8'\npostconf -e 'smtpd_client_restrictions = permit_mynetworks, reject'\npostconf -e 'home_mailbox = Maildir/'\npostconf -e 'maillog_file = /var/log/mail.log'\npostconf -e 'mailbox_command = /usr/lib/dovecot/dovecot-lda -f \"$SENDER\" -a \"$RECIPIENT\"'\ncat > /etc/dovecot/conf.d/99-lab.conf <<'EOF'\nmail_driver = maildir\nmail_path = ~/Maildir\nmail_inbox_path = ~/Maildir\nauth_allow_cleartext = yes\nssl = no\nEOF\ncat > /etc/dovecot/conf.d/90-sieve.conf <<'EOF'\nprotocol lda {\n  mail_plugins {\n    sieve = yes\n  }\n}\nsieve_script personal {\n  driver = file\n  path = ~/sieve\n  active_path = ~/.dovecot.sieve\n}\nEOF\ncat > /home/marta/.dovecot.sieve <<'EOF'\nrequire [\"fileinto\", \"mailbox\"];\nif header :contains \"subject\" \"factura\" {\n    fileinto \"Facturas\";\n}\nEOF\nchown marta:marta /home/marta/.dovecot.sieve\ninstall -d -m 700 -o root -g root /home/ana/Maildir /home/marta/Maildir\npostfix start\ndovecot\nsleep 1\nswaks --server 127.0.0.1 --from root@uno.lab --to ana@uno.lab --header \"Subject: corrector-inicial\" >/dev/null 2>&1 || true",
+        "runs": "Servidor de correo · dominio uno.lab, Postfix, Dovecot y Sieve",
+        "look": [
+          "la configuración de Postfix y Dovecot",
+          "los logs de entrega",
+          "la cola de correo",
+          "el buzón de marta"
+        ]
+      },
+      {
+        "role": "pc",
+        "distro": "redes",
+        "redes": [
+          "lan"
+        ],
+        "ips": {
+          "lan": "10.34.1.10"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip addr add 10.34.1.10/24 dev eth0",
+        "runs": "Cliente de correo · swaks",
+        "look": [
+          "la conversación SMTP con mx",
+          "los mensajes enviados"
+        ]
+      },
+      {
+        "role": "bot",
+        "distro": "redes",
+        "redes": [
+          "internet"
+        ],
+        "ips": {
+          "internet": "10.34.9.10"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip addr add 10.34.9.10/24 dev eth0",
+        "runs": "Remitente externo · pruebas de relay",
+        "look": [
+          "la conversación SMTP con mx"
+        ]
+      }
+    ],
+    "enlaces": [
+      {
+        "from": "pc",
+        "to": "mx",
+        "via": "ethernet lan"
+      },
+      {
+        "from": "bot",
+        "to": "mx",
+        "via": "ethernet internet"
+      }
+    ],
+    "comprobar": [
+      {
+        "node": "pc",
+        "marca": "node:pc",
+        "script": "comprueba \"pc envía un correo a ana y es aceptado\" swaks --server 10.34.1.1 --from ana@uno.lab --to ana@uno.lab --header \"Subject: corrector-ok\""
+      },
+      {
+        "node": "pc",
+        "marca": "node:pc",
+        "script": "comprueba \"pc envía un correo a marta con asunto factura y es aceptado\" swaks --server 10.34.1.1 --from ana@uno.lab --to marta@uno.lab --header \"Subject: corrector-factura\""
+      },
+      {
+        "node": "mx",
+        "marca": "node:mx",
+        "script": "sleep 6\ncomprueba \"el correo para ana aparece en su buzón IMAP\" bash -c 'doveadm search -u ana subject corrector-ok | grep -q .'\ncomprueba \"el correo con «factura» para marta acaba en la carpeta Facturas\" bash -c 'doveadm search -u marta mailbox Facturas subject corrector-factura | grep -q .'\ncomprueba \"la cola de correo queda vacía\" bash -c 'mailq | grep -q \"Mail queue is empty\"'\ncomprueba \"el correo que estaba retenido en la cola llega al buzón de ana\" bash -c 'doveadm search -u ana subject corrector-inicial | grep -q .'"
+      },
+      {
+        "node": "bot",
+        "marca": "node:bot",
+        "script": "comprueba \"un remitente externo no puede usar este relay\" bash -c '! swaks --server 10.34.9.1 --from bot@externo.lab --to luis@otro.lab --quit-after RCPT 2>/dev/null'"
+      }
+    ]
+  },
+  {
+    "id": "red-fail2ban-ciego",
+    "reto": "red-fail2ban-ciego",
+    "title": "La fuerza bruta contra SSH no deja baneos",
+    "briefing": "Llega un aviso: hay fuerza bruta contra el SSH de `srv` y nadie queda baneado. `bot` lanza intentos fallidos con contraseña mala, mientras `ops` es un cliente legítimo con la cuenta `ana` y la contraseña `clave`. Cuando todo funcione, tras una ráfaga de fallos desde `bot`, ese equipo ya no podrá conectar al puerto 22 de `srv`, pero `ops` seguirá entrando sin problema y la jail de sshd indicará al menos un baneo activo. Abre la terminal en `srv`; `bot` es el atacante y `ops` el usuario legítimo.",
+    "hints": [
+      "fail2ban no está viendo los intentos: revisa de dónde saca la información de autenticación, si existe el archivo de log que se le indica y si la red del atacante está excluida por `ignoreip`.",
+      "En `/etc/fail2ban/jail.local` comprueba `backend`, `logpath` e `ignoreip`. En un contenedor no hay systemd, así que `backend = systemd` no funciona; con `backend = polling` leerá `/var/log/auth.log` si rsyslog está activo.",
+      "En `srv`, edita `jail.local`: `backend = polling`, `logpath = /var/log/auth.log`, `ignoreip = 127.0.0.1/8` y `banaction = nftables-multiport`. Luego `fail2ban-client stop` y `fail2ban-client start`. Genera fallos desde `bot` con `sshpass -p mala ssh` y observa el baneo."
+    ],
+    "solution_summary": "1. `backend = systemd` no funciona sin systemd, por lo que fail2ban no leía los intentos de sshd; se cambió a `polling`. 2. `ignoreip` incluía la red `10.34.2.0/24`, precisamente la del atacante, así que aunque se leyeran los fallos nunca se baneaban; se dejó solo la red de loopback. Con la configuración corregida y fail2ban recargado, la jail de sshd aplica la regla de nftables al atacante.",
+    "difficulty": "Intermedio",
+    "points": 220,
+    "estimated_min": 15,
+    "tipo": "averia",
+    "certs": [
+      "LPIC-2"
+    ],
+    "objetivos_lpi": [
+      "212.4"
+    ],
+    "tags": [
+      "fail2ban",
+      "sshd",
+      "brute force",
+      "polling",
+      "ignoreip",
+      "nftables"
+    ],
+    "category": "LPIC-2 · 202-450",
+    "blind_alert": "INCIDENTE [SEGURIDAD] · Ataque de fuerza bruta contra SSH sin baneos efectivos.",
+    "redes": [
+      "lan"
+    ],
+    "red_modo": "manual",
+    "nodos": [
+      {
+        "role": "srv",
+        "distro": "redes",
+        "redes": [
+          "lan"
+        ],
+        "ips": {
+          "lan": "10.34.2.1"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip addr add 10.34.2.1/24 dev eth0\nuseradd -m ana 2>/dev/null || true\necho 'ana:clave' | chpasswd\nrsyslogd 2>/dev/null || true\nmkdir -p /run/sshd\n/usr/sbin/sshd\ncat > /etc/fail2ban/jail.local <<'EOF'\n[DEFAULT]\nbanaction = nftables-multiport\n\n[sshd]\nenabled  = true\nbackend  = systemd\nport     = ssh\nlogpath  = /var/log/auth.log\nmaxretry = 3\nfindtime = 10m\nbantime  = 10m\nignoreip = 127.0.0.1/8 10.34.2.0/24\nEOF\nfail2ban-client start",
+        "runs": "Servidor SSH con fail2ban y rsyslog",
+        "look": [
+          "la configuración de fail2ban",
+          "los logs de autenticación",
+          "las reglas de nftables"
+        ]
+      },
+      {
+        "role": "bot",
+        "distro": "redes",
+        "redes": [
+          "lan"
+        ],
+        "ips": {
+          "lan": "10.34.2.10"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip addr add 10.34.2.10/24 dev eth0",
+        "runs": "Atacante · sshpass y nmap",
+        "look": [
+          "la conexión al puerto 22 de srv",
+          "los intentos con contraseña"
+        ]
+      },
+      {
+        "role": "ops",
+        "distro": "redes",
+        "redes": [
+          "lan"
+        ],
+        "ips": {
+          "lan": "10.34.2.20"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip addr add 10.34.2.20/24 dev eth0",
+        "runs": "Usuario legítimo · ssh",
+        "look": [
+          "la conexión SSH a srv"
+        ]
+      }
+    ],
+    "enlaces": [
+      {
+        "from": "bot",
+        "to": "srv",
+        "via": "ethernet lan"
+      },
+      {
+        "from": "ops",
+        "to": "srv",
+        "via": "ethernet lan"
+      }
+    ],
+    "comprobar": [
+      {
+        "node": "srv",
+        "marca": "node:srv",
+        "script": "fail2ban-client set sshd unbanip 10.34.2.10 >/dev/null 2>&1 || true"
+      },
+      {
+        "node": "bot",
+        "marca": "node:bot",
+        "script": "for i in 1 2 3 4; do sshpass -p mala ssh -o ConnectTimeout=3 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o PubkeyAuthentication=no ana@10.34.2.1 true >/dev/null 2>&1; done\nsleep 5"
+      },
+      {
+        "node": "bot",
+        "marca": "node:bot",
+        "script": "comprueba \"bot ya no puede conectar al puerto SSH\" bash -c 'nmap -Pn -p22 10.34.2.1 | grep -qE \"filtered|closed\"'"
+      },
+      {
+        "node": "ops",
+        "marca": "node:ops",
+        "script": "comprueba \"ops sigue entrando por SSH con sus credenciales\" sshpass -p clave ssh -o ConnectTimeout=4 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null ana@10.34.2.1 true"
+      },
+      {
+        "node": "srv",
+        "marca": "node:srv",
+        "script": "comprueba \"la jail sshd registra el ban de bot\" bash -c 'fail2ban-client status sshd | grep -q \"Banned IP list:.*10.34.2.10\"'"
+      }
+    ]
+  },
+  {
+    "id": "red-openvpn-caido",
+    "reto": "red-openvpn-caido",
+    "title": "El túnel VPN no levanta o no alcanza la red remota",
+    "briefing": "El túnel sitio a sitio entre `gw-hq` y `gw-br` no funciona. Desde `ops`, en la red HQ, no se puede abrir `http://10.36.2.10` (la web de `srv-br` en la red remota). Cuando todo esté bien: la interfaz `tun0` aparece en los dos extremos, la ruta hacia la red remota en `gw-hq` pasa por `tun0` y `curl` desde `ops` a `srv-br` devuelve `srv OK`. Abre la terminal en `gw-hq`; `gw-br` es el otro extremo del túnel, `srv-br` es el servidor web remoto y `ops` el cliente que lo consume.",
+    "hints": [
+      "El túnel no se establece: mira si el puerto UDP está abierto y si los certificados del cliente y del servidor están firmados por la misma CA. Aunque el túnel levante, puede que no haya ruta hacia la red remota en el servidor.",
+      "En el servidor, comprueba `nft list ruleset` y el log de OpenVPN. En el cliente, revisa que `ca`, `cert` y `key` correspondan a la misma CA que el servidor y que la CA sea la correcta. Para la ruta remota, el servidor necesita un `route` y un fichero en `ccd` con `iroute` para el cliente. Y para la vuelta, el cliente (o un `push` del servidor) necesita la ruta hacia 10.36.1.0/24.",
+      "En `gw-hq` localiza con `nft -a list chain inet filtro input` la regla que bloquea UDP 1194 y bórrala SOLO a ella por su handle (`nft delete rule inet filtro input handle N`; no vacíes todo el cortafuegos), añade `route 10.36.2.0 255.255.255.0` y `client-config-dir /etc/openvpn/ccd` al `server.conf` y crea `/etc/openvpn/ccd/vpnclient` con `iroute 10.36.2.0 255.255.255.0`. En `gw-br` sustituye los certificados por los correctos (CA del servidor, certificado y clave del cliente, que están en `/root/ca/pki` de `gw-hq`) y añade `route 10.36.1.0 255.255.255.0` al `client.conf`. Reinicia los dos OpenVPN."
+    ],
+    "solution_summary": "1. Una regla de nftables en `gw-hq` descartaba los paquetes UDP entrantes por el puerto 1194, impidiendo el handshake TLS del túnel; se eliminó solo esa regla (el resto del cortafuegos debe seguir filtrando). 2. El cliente usaba una CA distinta a la del servidor, por lo que la validación del certificado fallaba; se sustituyeron `ca.crt`, `vpnclient.crt` y `vpnclient.key` por los emitidos por la CA correcta. 3. El servidor no tenía `route` hacia la red remota ni `iroute` en `ccd`, así que aunque el túnel levantara no sabía enviar tráfico hacia `10.36.2.0/24`; se añadieron ambas configuraciones en el servidor (con `client-config-dir` para que se lea el `ccd`) y la ruta hacia `10.36.1.0/24` en el cliente (o mediante `push`). Con el túnel arriba y las rutas simétricas, `ops` alcanza la web de `srv-br`.",
+    "difficulty": "Avanzado",
+    "points": 300,
+    "estimated_min": 25,
+    "tipo": "averia",
+    "certs": [
+      "LPIC-2"
+    ],
+    "objetivos_lpi": [
+      "212.5"
+    ],
+    "tags": [
+      "OpenVPN",
+      "tun0",
+      "PKI",
+      "iroute",
+      "nftables",
+      "site-to-site VPN"
+    ],
+    "category": "LPIC-2 · 202-450",
+    "blind_alert": "INCIDENTE [VPN] · El túnel sitio a sitio no levanta o no da acceso a la red remota.",
+    "redes": [
+      "hq",
+      "wan",
+      "br"
+    ],
+    "red_modo": "manual",
+    "nodos": [
+      {
+        "role": "gw-hq",
+        "distro": "redes",
+        "redes": [
+          "hq",
+          "wan"
+        ],
+        "ips": {
+          "hq": "10.36.1.1",
+          "wan": "10.36.0.1"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "sysctl_rw": true,
+        "tun": true,
+        "preparar": "ip addr add 10.36.1.1/24 dev eth0\nip addr add 10.36.0.1/24 dev eth1\nsysctl -w net.ipv4.ip_forward=1 >/dev/null\nrm -rf /root/ca\nmake-cadir /root/ca\ncd /root/ca\nexport EASYRSA_BATCH=1\n./easyrsa init-pki >/dev/null\nEASYRSA_REQ_CN=\"CA del lab\" ./easyrsa build-ca nopass >/dev/null\n./easyrsa build-server-full vpnserver nopass >/dev/null\n./easyrsa build-client-full vpnclient nopass >/dev/null\nmkdir -p /etc/openvpn/server\ncp pki/ca.crt pki/issued/vpnserver.crt pki/private/vpnserver.key /etc/openvpn/server/\ncat > /etc/openvpn/server/server.conf <<'EOF'\nport 1194\nproto udp\ndev tun\nca   /etc/openvpn/server/ca.crt\ncert /etc/openvpn/server/vpnserver.crt\nkey  /etc/openvpn/server/vpnserver.key\ndh none\ntopology subnet\nserver 10.36.9.0 255.255.255.0\nkeepalive 10 60\npersist-key\npersist-tun\nstatus /var/log/openvpn-status.log\nverb 3\nEOF\nopenvpn --config /etc/openvpn/server/server.conf --daemon --log /var/log/openvpn-server.log\nnft flush ruleset\nnft add table inet filtro\nnft add chain inet filtro input '{ type filter hook input priority filter; }'\nnft add rule inet filtro input iifname eth1 udp dport 1194 drop\nnft add rule inet filtro input iifname eth1 tcp dport 23 drop\n(setsid nohup nc -l -k -p 23 >/dev/null 2>&1 &)\nsleep 1\n",
+        "runs": "Servidor OpenVPN · red hq y wan",
+        "look": [
+          "la config de OpenVPN y los certificados",
+          "las reglas de nftables",
+          "la tabla de rutas"
+        ]
+      },
+      {
+        "role": "gw-br",
+        "distro": "redes",
+        "redes": [
+          "br",
+          "wan"
+        ],
+        "ips": {
+          "br": "10.36.2.1",
+          "wan": "10.36.0.2"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "sysctl_rw": true,
+        "tun": true,
+        "preparar": "ip addr add 10.36.2.1/24 dev eth0\nip addr add 10.36.0.2/24 dev eth1\nsysctl -w net.ipv4.ip_forward=1 >/dev/null\nrm -rf /root/ca-bad\nmake-cadir /root/ca-bad\ncd /root/ca-bad\nexport EASYRSA_BATCH=1\n./easyrsa init-pki >/dev/null\nEASYRSA_REQ_CN=\"CA mala\" ./easyrsa build-ca nopass >/dev/null\n./easyrsa build-client-full vpnclient nopass >/dev/null\nmkdir -p /etc/openvpn/client\ncp pki/ca.crt pki/issued/vpnclient.crt pki/private/vpnclient.key /etc/openvpn/client/\ncat > /etc/openvpn/client/client.conf <<'EOF'\nclient\ndev tun\nproto udp\nremote 10.36.0.1 1194\nnobind\nremote-cert-tls server\npersist-key\npersist-tun\nca   /etc/openvpn/client/ca.crt\ncert /etc/openvpn/client/vpnclient.crt\nkey  /etc/openvpn/client/vpnclient.key\nverb 3\nEOF\nopenvpn --config /etc/openvpn/client/client.conf --daemon --log /var/log/openvpn-client.log",
+        "runs": "Cliente OpenVPN · red br y wan",
+        "look": [
+          "la config de OpenVPN y los certificados",
+          "la tabla de rutas",
+          "la interfaz tun0"
+        ]
+      },
+      {
+        "role": "srv-br",
+        "distro": "redes",
+        "redes": [
+          "br"
+        ],
+        "ips": {
+          "br": "10.36.2.10"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip addr add 10.36.2.10/24 dev eth0\nip route add default via 10.36.2.1\necho \"srv OK\" > /var/www/html/index.html\nnginx",
+        "runs": "Servidor web remoto (nginx) · red br",
+        "look": [
+          "el contenido servido",
+          "la tabla de rutas"
+        ]
+      },
+      {
+        "role": "ops",
+        "distro": "redes",
+        "redes": [
+          "hq"
+        ],
+        "ips": {
+          "hq": "10.36.1.10"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip addr add 10.36.1.10/24 dev eth0\nip route add default via 10.36.1.1",
+        "runs": "Cliente de la VPN · red hq",
+        "look": [
+          "la conectividad a la IP remota",
+          "la tabla de rutas"
+        ]
+      }
+    ],
+    "enlaces": [
+      {
+        "from": "ops",
+        "to": "gw-hq",
+        "via": "ethernet hq"
+      },
+      {
+        "from": "gw-hq",
+        "to": "gw-br",
+        "via": "ethernet wan"
+      },
+      {
+        "from": "gw-br",
+        "to": "srv-br",
+        "via": "ethernet br"
+      }
+    ],
+    "comprobar": [
+      {
+        "node": "gw-hq",
+        "marca": "node:gw-hq",
+        "script": "for i in $(seq 1 40); do ip -br addr show tun0 2>/dev/null | grep -q 10.36.9.1 && break; sleep 1; done\ncomprueba \"gw-hq tiene su extremo del túnel entre sedes\" bash -c 'pgrep -x openvpn >/dev/null && ip -br addr show tun0 | grep -q 10.36.9.1'"
+      },
+      {
+        "node": "gw-br",
+        "marca": "node:gw-br",
+        "script": "for i in $(seq 1 40); do ip -br addr show tun0 2>/dev/null | grep -q 10.36.9.2 && break; sleep 1; done\ncomprueba \"gw-br tiene su extremo del túnel entre sedes\" bash -c 'pgrep -x openvpn >/dev/null && ip -br addr show tun0 | grep -q 10.36.9.2'"
+      },
+      {
+        "node": "ops",
+        "marca": "node:ops",
+        "script": "comprueba \"curl a srv-br por la IP interna devuelve la página\" bash -c 'curl -s -m5 http://10.36.2.10/ | grep -qx \"srv OK\"'"
+      },
+      {
+        "node": "gw-hq",
+        "marca": "node:gw-hq",
+        "script": "comprueba \"la ruta hacia la red remota pasa por tun0\" bash -c 'ip route get 10.36.2.10 | grep -q \"dev tun0\"'"
+      },
+      {
+        "node": "gw-br",
+        "marca": "node:gw-br",
+        "script": "comprueba \"gw-hq sigue filtrando el resto del tráfico que le llega por la WAN\" bash -c '! nc -z -w3 10.36.0.1 23'"
+      }
+    ]
+  },
+  {
+    "id": "red-dhcp-relay-roto",
+    "reto": "red-dhcp-relay-roto",
+    "title": "El DHCP remoto no llega a la red lejana",
+    "briefing": "`pc2`, en la red remota, no obtiene dirección DHCP ni puerta de enlace. `pc1`, en la red local del servidor DHCP, sí funciona. Debe quedar: `pc2` recibe del servidor DHCP una dirección del rango .100-.150 de la red remota (10.37.2.0/24), su ruta por defecto apunta a `r1`, puede alcanzar a `srv` y `pc1` sigue con su configuración. Abre la terminal en `srv`; `r1` une las dos redes y actúa de relay, y `pc1`/`pc2` son los clientes DHCP.",
+    "hints": [
+      "`pc1` funciona porque su petición broadcast llega directamente al servidor. El broadcast de `pc2` muere en `r1`, que tendría que reenviarlo al servidor. Y el servidor, ¿tiene declarada la subred de la que debe dar dirección?",
+      "En `r1`, `dhcrelay` debe escuchar en las dos interfaces, no solo en la del servidor. En `srv`, `/etc/dhcp/dhcpd.conf` debe tener un bloque `subnet` para cada red; si falta la red remota, no podrá ofrecer direcciones de ese rango.",
+      "En `srv`, añade a `dhcpd.conf` el bloque `subnet 10.37.2.0 netmask 255.255.255.0 { range 10.37.2.100 10.37.2.150; option routers 10.37.2.1; }` y reinicia `dhcpd -4 eth0`. En `r1`, para el relay y lánzalo con `dhcrelay -i eth0 -i eth1 10.37.1.1`. Después ejecuta `dhclient -1 eth0` en `pc2`."
+    ],
+    "solution_summary": "1. El relay `dhcrelay` solo tenía `-i eth0`, así que no escuchaba los Discover de `pc2` en la interfaz de la red remota; se añadió `-i eth1`. 2. En `srv`, `dhcpd.conf` solo declaraba la subred local `10.37.1.0/24`; al recibir peticiones con `giaddr` de la red remota, no encontraba subred y no ofrecía lease. Se añadió el bloque de `10.37.2.0/24` con su rango y su puerta de enlace. Con ambos fallos corregidos, `pc2` recibe IP, ruta y conectividad.",
+    "difficulty": "Intermedio",
+    "points": 220,
+    "estimated_min": 15,
+    "tipo": "averia",
+    "certs": [
+      "LPIC-2"
+    ],
+    "objetivos_lpi": [
+      "210.1"
+    ],
+    "tags": [
+      "dhcpd",
+      "dhcrelay",
+      "relay DHCP",
+      "subnet",
+      "lease"
+    ],
+    "category": "LPIC-2 · 202-450",
+    "blind_alert": "INCIDENTE [DHCP] · Los clientes de la red remota no reciben dirección.",
+    "redes": [
+      "lan",
+      "remota"
+    ],
+    "red_modo": "manual",
+    "nodos": [
+      {
+        "role": "srv",
+        "distro": "redes",
+        "redes": [
+          "lan"
+        ],
+        "ips": {
+          "lan": "10.37.1.1"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip addr add 10.37.1.1/24 dev eth0\nip route add 10.37.2.0/24 via 10.37.1.254\nmkdir -p /var/lib/dhcp\ntouch /var/lib/dhcp/dhcpd.leases\ncat > /etc/dhcp/dhcpd.conf <<'EOF'\noption domain-name \"lab.local\";\noption domain-name-servers 10.37.1.1;\ndefault-lease-time 600;\nmax-lease-time 1200;\nauthoritative;\n\nsubnet 10.37.1.0 netmask 255.255.255.0 {\n    range 10.37.1.100 10.37.1.150;\n    option routers 10.37.1.254;\n}\nEOF\ndhcpd -4 eth0",
+        "runs": "Servidor DHCP (ISC dhcpd) · red lan",
+        "look": [
+          "las subredes declaradas",
+          "el archivo de concesiones"
+        ]
+      },
+      {
+        "role": "r1",
+        "distro": "redes",
+        "redes": [
+          "lan",
+          "remota"
+        ],
+        "ips": {
+          "lan": "10.37.1.254",
+          "remota": "10.37.2.1"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "sysctl_rw": true,
+        "preparar": "ip addr add 10.37.1.254/24 dev eth0\nip addr add 10.37.2.1/24 dev eth1\nsysctl -w net.ipv4.ip_forward=1 >/dev/null\ndhcrelay -i eth0 10.37.1.1",
+        "runs": "Router y relay DHCP · une lan y remota",
+        "look": [
+          "el proceso que reenvía DHCP",
+          "las interfaces y sus direcciones"
+        ]
+      },
+      {
+        "role": "pc1",
+        "distro": "redes",
+        "redes": [
+          "lan"
+        ],
+        "ips": {
+          "lan": "10.37.1.20"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip link set dev eth0 up",
+        "runs": "Cliente · red lan",
+        "look": [
+          "la dirección y ruta obtenidas",
+          "el archivo de leases del cliente"
+        ]
+      },
+      {
+        "role": "pc2",
+        "distro": "redes",
+        "redes": [
+          "remota"
+        ],
+        "ips": {
+          "remota": "10.37.2.100"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip link set dev eth0 up",
+        "runs": "Cliente · red remota",
+        "look": [
+          "la dirección y ruta obtenidas",
+          "el archivo de leases del cliente"
+        ]
+      }
+    ],
+    "enlaces": [
+      {
+        "from": "pc1",
+        "to": "r1",
+        "via": "ethernet lan"
+      },
+      {
+        "from": "r1",
+        "to": "srv",
+        "via": "ethernet lan"
+      },
+      {
+        "from": "r1",
+        "to": "pc2",
+        "via": "ethernet remota"
+      }
+    ],
+    "comprobar": [
+      {
+        "node": "srv",
+        "marca": "node:srv",
+        "script": "comprueba \"srv tiene en marcha el servidor DHCP\" pgrep -x dhcpd"
+      },
+      {
+        "node": "r1",
+        "marca": "node:r1",
+        "script": "comprueba \"r1 tiene en marcha el relay de DHCP\" pgrep -x dhcrelay"
+      },
+      {
+        "node": "pc1",
+        "marca": "node:pc1",
+        "script": "timeout 10 dhclient -1 -v eth0 >/dev/null 2>&1 || true\nsleep 2\ncomprueba \"pc1 conserva una dirección de su red por DHCP\" bash -c 'ip -4 -o addr show dev eth0 | grep -q \"inet 10.37.1.\"'\ncomprueba \"pc1 sale por la puerta de enlace de su red\" bash -c 'ip route show default | grep -q \"via 10.37.1.254 \"'"
+      },
+      {
+        "node": "pc2",
+        "marca": "node:pc2",
+        "script": "timeout 10 dhclient -1 -v eth0 >/dev/null 2>&1 || true\nsleep 2\ncomprueba \"pc2 recibe una dirección del rango de la red remota\" bash -c 'ip -4 -o addr show dev eth0 | grep -qE \"inet 10\\.37\\.2\\.(1[0-4][0-9]|150)/\" && grep -q \"dhcp-server-identifier 10.37.1.1;\" /var/lib/dhcp/dhclient*.leases'\ncomprueba \"pc2 sale por la puerta de enlace de su propia red\" bash -c 'ip route show default | grep -q \"via 10.37.2.1 \"'"
+      },
+      {
+        "node": "pc2",
+        "marca": "node:pc2",
+        "script": "comprueba \"pc2 alcanza al servidor DHCP\" ping -c1 -W3 10.37.1.1"
+      },
+      {
+        "node": "srv",
+        "marca": "node:srv",
+        "script": "comprueba \"srv ha apuntado la concesión de pc2\" bash -c 'grep -q \"lease 10.37.2.\" /var/lib/dhcp/dhcpd.leases'"
+      }
+    ]
+  },
+  {
+    "id": "red-rpfilter-asimetrico",
+    "reto": "red-rpfilter-asimetrico",
+    "title": "La web cuelga por rutas asimétricas y filtros de retorno",
+    "briefing": "`h1` hace `curl http://10.38.2.10` (la web de `srv`) y la petición se queda colgada; a veces un ping aislado funciona. La ruta esperada es `h1` → `r1` → `srv` para la ida y `srv` → `r2` → `h1` para la vuelta. Debe quedar: `curl` desde `h1` a `srv` devuelve `srv OK` de forma estable, la ruta hacia `srv` en `h1` sale por `r1`, la ruta de vuelta en `srv` sale por `r2` y `r2` reenvía los paquetes. Abre la terminal en `h1`; `r1` y `r2` son los routers del camino asimétrico y `srv` es el servidor web.",
+    "hints": [
+      "El problema tiene varias capas: el tráfico de ida puede que ni siquiera salga del primer router; el de vuelta quizá llegue al router equivocado y se descarte; o el equipo de origen rechace los paquetes de retorno por no llegar por la misma interfaz.",
+      "En `r1` revisa la cadena `forward` de nftables, en concreto cómo trata los paquetes nuevos TCP hacia `srv`. En `r2` comprueba `ip_forward`. En `h1` mira la política de `rp_filter` en la interfaz por la que entran los retornos (no es la misma por la que salió la ida).",
+      "Órdenes: en `r1`, `nft add rule inet filtro forward iifname eth0 oifname eth1 tcp dport 80 accept` para permitir la ida. En `r2`, `sysctl -w net.ipv4.ip_forward=1` para encaminar la vuelta. En `h1`, `sysctl -w net.ipv4.conf.all.rp_filter=2` y `sysctl -w net.ipv4.conf.eth1.rp_filter=2` (modo loose: el kernel toma el mayor de `all` y de la interfaz) para no descartar el retorno asimétrico. Luego repite `curl` desde `h1`."
+    ],
+    "solution_summary": "1. En `r1`, la cadena `forward` de nftables tenía política `drop` y solo aceptaba conexiones establecidas/relacionadas, pero no los paquetes nuevos de `h1` hacia el puerto 80 de `srv`; se añadió una regla que permite `tcp dport 80` desde la interfaz de `h1` hacia la de `srv`. 2. En `r2`, `net.ipv4.ip_forward` estaba a 0, por lo que los paquetes de retorno de `srv` hacia `h1` se descartaban en lugar de reenviarse. 3. En `h1`, `rp_filter` estricto en la interfaz por la que entra el retorno (`eth1`) rechazaba los paquetes de `srv` porque su ruta de regreso era por otra interfaz (`eth0`); se pasó a modo loose (`rp_filter=2`) en `all` y en `eth1`, que acepta el retorno por otra interfaz sin dejar de comprobar que el origen es alcanzable. Con las tres correcciones, la ruta asimétrica funciona y `curl` responde.",
+    "difficulty": "Experto",
+    "points": 400,
+    "estimated_min": 35,
+    "tipo": "averia",
+    "certs": [
+      "LPIC-2"
+    ],
+    "objetivos_lpi": [
+      "205.3",
+      "212.1"
+    ],
+    "tags": [
+      "rp_filter",
+      "nftables",
+      "ip_forward",
+      "routing asimétrico",
+      "curl"
+    ],
+    "category": "LPIC-2 · 201-450",
+    "blind_alert": "INCIDENTE [RED] · La web interna cuelga desde un puesto; solo responden algunos pings.",
+    "redes": [
+      "red-a",
+      "red-srv",
+      "red-b"
+    ],
+    "red_modo": "manual",
+    "nodos": [
+      {
+        "role": "h1",
+        "distro": "redes",
+        "redes": [
+          "red-a",
+          "red-b"
+        ],
+        "ips": {
+          "red-a": "10.38.1.10",
+          "red-b": "10.38.3.10"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "sysctl_rw": true,
+        "preparar": "ip addr add 10.38.1.10/24 dev eth0\nip addr add 10.38.3.10/24 dev eth1\nip route add default via 10.38.1.1\nsysctl -w net.ipv4.conf.all.rp_filter=1 >/dev/null\nsysctl -w net.ipv4.conf.eth1.rp_filter=1 >/dev/null",
+        "runs": "Puesto de trabajo · rutas asimétricas",
+        "look": [
+          "la tabla de rutas",
+          "las políticas de filtrado de paquetes",
+          "la configuración de las interfaces"
+        ]
+      },
+      {
+        "role": "r1",
+        "distro": "redes",
+        "redes": [
+          "red-a",
+          "red-srv"
+        ],
+        "ips": {
+          "red-a": "10.38.1.1",
+          "red-srv": "10.38.2.1"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "sysctl_rw": true,
+        "preparar": "ip addr add 10.38.1.1/24 dev eth0\nip addr add 10.38.2.1/24 dev eth1\nsysctl -w net.ipv4.ip_forward=1 >/dev/null\nnft flush ruleset\nnft add table inet filtro\nnft add chain inet filtro forward '{ type filter hook forward priority filter; policy drop; }'\nnft add rule inet filtro forward ct state established,related accept\nnft add rule inet filtro forward iifname eth0 oifname eth1 icmp type echo-request accept\nnft add rule inet filtro forward iifname eth0 oifname eth1 tcp dport 23 drop\n",
+        "runs": "Router de ida · une red-a y red-srv",
+        "look": [
+          "las reglas de nftables",
+          "la tabla de rutas",
+          "el reenvío de paquetes"
+        ]
+      },
+      {
+        "role": "r2",
+        "distro": "redes",
+        "redes": [
+          "red-b",
+          "red-srv"
+        ],
+        "ips": {
+          "red-b": "10.38.3.1",
+          "red-srv": "10.38.2.2"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "sysctl_rw": true,
+        "preparar": "ip addr add 10.38.3.1/24 dev eth0\nip addr add 10.38.2.2/24 dev eth1\nip route add 10.38.1.0/24 via 10.38.3.10\nsysctl -w net.ipv4.ip_forward=0 >/dev/null",
+        "runs": "Router de vuelta · une red-b y red-srv",
+        "look": [
+          "la tabla de rutas",
+          "el reenvío de paquetes"
+        ]
+      },
+      {
+        "role": "srv",
+        "distro": "redes",
+        "redes": [
+          "red-srv"
+        ],
+        "ips": {
+          "red-srv": "10.38.2.10"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip addr add 10.38.2.10/24 dev eth0\nip route add default via 10.38.2.2\necho \"srv OK\" > /var/www/html/index.html\nnginx\n(setsid nohup nc -l -k -p 23 >/dev/null 2>&1 &)\nsleep 1\n",
+        "runs": "Servidor web (nginx) · red-srv",
+        "look": [
+          "la tabla de rutas",
+          "el servicio web"
+        ]
+      }
+    ],
+    "enlaces": [
+      {
+        "from": "h1",
+        "to": "r1",
+        "via": "ethernet red-a"
+      },
+      {
+        "from": "r1",
+        "to": "srv",
+        "via": "ethernet red-srv"
+      },
+      {
+        "from": "srv",
+        "to": "r2",
+        "via": "ethernet red-srv"
+      },
+      {
+        "from": "r2",
+        "to": "h1",
+        "via": "ethernet red-b"
+      }
+    ],
+    "comprobar": [
+      {
+        "node": "r2",
+        "marca": "node:r2",
+        "script": "comprueba \"r2 reenvía paquetes de vuelta\" bash -c '[ \"$(cat /proc/sys/net/ipv4/ip_forward)\" = 1 ]'"
+      },
+      {
+        "node": "h1",
+        "marca": "node:h1",
+        "script": "comprueba \"h1 acepta el tráfico de vuelta que entra por otra interfaz\" bash -c 'a=$(cat /proc/sys/net/ipv4/conf/all/rp_filter); e=$(cat /proc/sys/net/ipv4/conf/eth1/rp_filter); [ $((a>e?a:e)) = 2 ]'"
+      },
+      {
+        "node": "h1",
+        "marca": "node:h1",
+        "script": "comprueba \"curl a srv devuelve la página\" bash -c 'curl -s -m5 http://10.38.2.10/ | grep -qx \"srv OK\"'"
+      },
+      {
+        "node": "h1",
+        "marca": "node:h1",
+        "script": "comprueba \"la ruta hacia srv sale por r1\" bash -c 'ip route get 10.38.2.10 | grep -q \"via 10.38.1.1 dev eth0\"'"
+      },
+      {
+        "node": "srv",
+        "marca": "node:srv",
+        "script": "comprueba \"la ruta de vuelta de srv hacia h1 sale por r2\" bash -c 'ip route get 10.38.1.10 | grep -q \"via 10.38.2.2\"'"
+      },
+      {
+        "node": "h1",
+        "marca": "node:r1",
+        "script": "comprueba \"r1 sigue filtrando el tráfico no autorizado hacia srv\" bash -c '! nc -z -w3 10.38.2.10 23'"
+      }
+    ]
   }
 ]

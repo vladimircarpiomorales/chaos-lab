@@ -12,8 +12,8 @@ Pensado para practicar troubleshooting de verdad (LPIC-1/2, CCNA, AZ-104, guardi
 
 ## Qué tiene
 
-- **131 escenarios** de dos tipos:
-  - **Averías** (34): llega roto y lo arreglas. Proxies y 502, cortafuegos, DNS (12 del pack dns-lab), routing, VPN y MTU, TLS, permisos y ACL, sudo, cron, y Blue Team (fuerza bruta SSH, escaneo de puertos, exfiltración por DNS).
+- **141 escenarios** de dos tipos:
+  - **Averías** (44): llega roto y lo arreglas. Proxies y 502, cortafuegos, DNS (12 del pack dns-lab), routing, VPN y MTU, TLS, permisos y ACL, sudo, cron, Blue Team (fuerza bruta SSH, escaneo de puertos, exfiltración por DNS) y 10 de LPIC-2 que pasan en producción (Samba, FTP pasivo, Squid, Apache TLS, cola de correo, fail2ban, OpenVPN, relay DHCP, routing asimétrico con rp_filter, SSSD contra LDAP).
   - **Tareas** (97): configúralo desde cero y un corrector comprueba cada paso. Vienen en *packs* por certificación: Linux Essentials, LPIC-1 (101 y 102) y LPIC-2 (201 y 202: redes, VLAN, DNS con TSIG y DNSSEC, DHCP, web con HTTPS, Squid, Samba, correo, SSH/VPN y túneles, LDAP, arranque por USB, CD y PXE).
 - **Terminal real en cada nodo** (xterm.js por WebSocket): `vim`, `nano`, `Tab`, `Ctrl+C`… Cada nodo trae de serie nano, vim, less, curl, ss, dig y ps, y la interfaz te dice qué herramientas tiene.
 - **Esquema de la topología** (Cytoscape.js) con cada red como una caja, sus máquinas dentro y el recorrido de la petición; tras «Verificar» se pone verde donde ya funciona y rojo donde no. Clic en un nodo abre su terminal.

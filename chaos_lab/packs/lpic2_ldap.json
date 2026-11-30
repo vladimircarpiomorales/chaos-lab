@@ -715,5 +715,89 @@
     "script": "comprueba \"pam_mkhomedir está configurado con la máscara pedida en common-session\" grep -Eq 'pam_mkhomedir.so.*umask=0?027' /etc/pam.d/common-session\ncomprueba \"existe /home/marta\" test -d /home/marta\ncomprueba \"/home/marta tiene modo 750\" bash -c '[ \"$(stat -c %a /home/marta)\" = 750 ]'\ncomprueba \"/home/marta pertenece a marta\" bash -c '[ \"$(stat -c %U /home/marta)\" = marta ]'\ncomprueba \"/home/marta fue poblado desde /etc/skel con grupo alumnos\" bash -c 'test -f /home/marta/.bashrc && [ \"$(stat -c %U:%G /home/marta)\" = \"marta:alumnos\" ]'"
    }
   ]
+ },
+ {
+  "id": "lpic2-ldap-sssd-roto",
+  "reto": "ldap11",
+  "title": "Recuperar el acceso de los usuarios de LDAP en el cliente sssd",
+  "briefing": "En `ldap-cli` los usuarios que están en el directorio LDAP ya no pueden entrar por ssh: `id ana` dice que no existe y el intento de entrar falla. Deja el cliente de forma que `ana` (clave `ana`) resuelva su cuenta y su grupo del directorio, pueda entrar por ssh desde `ldap-srv` y la consulta de sssd a LDAP siga cifrada como antes. Tu terminal de `ldap-cli` se abre en `/root`; `ldap-srv` es el servidor de directorio.",
+  "hints": [
+   "Revisa primero si el sistema está consultando a sssd para las cuentas y si el proceso `sssd` está arrancado; `getent passwd ana` y los logs de sssd te darán pistas.",
+   "Mira `/etc/nsswitch.conf` y `/etc/sssd/sssd.conf`; en esta última revisa las directivas de la CA de TLS, la base de búsqueda y los permisos del fichero. Los logs de sssd suelen mostrar el error de TLS o de búsqueda.",
+   "En `/etc/nsswitch.conf` deja `passwd: files systemd sss` y `group: files systemd sss`; en `/etc/sssd/sssd.conf` corrige `ldap_tls_cacert` a `/etc/ldap/tls/ca.crt` y `ldap_search_base` a `dc=lpic,dc=lab`; rearranca sssd con `pkill sssd; sleep 1; sssd -D` y vacía la caché con `sss_cache -E`."
+  ],
+  "solution_summary": "1. En `/etc/nsswitch.conf` faltaba `sss` en las líneas `passwd` y `group`, por lo que `getent` e `id` no consultaban a sssd y no veían a los usuarios LDAP.\n2. `ldap_tls_cacert` apuntaba a `/etc/ldap/tls/srv.crt`, que no es la CA; la verificación TLS fallaba y el dominio no autenticaba. Se restaura `/etc/ldap/tls/ca.crt`.\n3. `ldap_search_base` estaba configurada como `ou=noexiste,dc=lpic,dc=lab`, una base inexistente; sssd no encontraba entradas bajo esa base. Se restaura `dc=lpic,dc=lab`. Después se rearranca sssd y se vacía la caché.",
+  "difficulty": "Avanzado",
+  "points": 300,
+  "estimated_min": 25,
+  "tipo": "averia",
+  "certs": [
+   "LPIC-2"
+  ],
+  "tags": [
+   "sssd",
+   "nsswitch",
+   "TLS",
+   "ldap_search_base"
+  ],
+  "objetivos_lpi": [
+   "210.2",
+   "210.3",
+   "210.4"
+  ],
+  "category": "LPIC-2 · 202-450",
+  "blind_alert": "INCIDENCIA [DIRECTORIO] · Los usuarios de LDAP ya no resuelven ni entran por ssh en el cliente.",
+  "nodos": [
+   {
+    "role": "ldap-srv",
+    "distro": "ldap-srv",
+    "workdir": "/root",
+    "preparar": "chaos-arrancar\nldappasswd -x -D cn=admin,dc=lpic,dc=lab -w admin -s ana uid=ana,ou=personas,dc=lpic,dc=lab >/dev/null 2>&1 || true",
+    "runs": "OpenLDAP (slapd) · dc=lpic,dc=lab",
+    "look": [
+     "los logs y la configuración del servidor",
+     "el manual de las herramientas ldap*"
+    ]
+   },
+   {
+    "role": "ldap-cli",
+    "distro": "ldap-cli",
+    "workdir": "/root",
+    "preparar": "chaos-arrancar\nsed -i -E 's/^passwd:.*/passwd: files systemd/; s/^group:.*/group: files systemd/' /etc/nsswitch.conf\nsed -i 's#^ldap_tls_cacert[[:space:]]*=.*#ldap_tls_cacert = /etc/ldap/tls/srv.crt#' /etc/sssd/sssd.conf\nsed -i 's#^ldap_search_base[[:space:]]*=.*#ldap_search_base = ou=noexiste,dc=lpic,dc=lab#' /etc/sssd/sssd.conf\npkill sssd || true\nsleep 1\nsssd -D",
+    "runs": "sssd + PAM + sshd · cliente del directorio",
+    "look": [
+     "los logs del servicio de cuentas",
+     "la configuración del cliente del directorio",
+     "el manual de getent, sssd y sss_cache"
+    ]
+   }
+  ],
+  "enlaces": [
+   {
+    "from": "ldap-cli",
+    "to": "ldap-srv",
+    "via": "LDAP con StartTLS (sssd)"
+   }
+  ],
+  "comprobar": [
+   {
+    "node": "ldap-cli",
+    "cwd": null,
+    "script": "sss_cache -E >/dev/null 2>&1; true",
+    "marca": "node:ldap-cli"
+   },
+   {
+    "node": "ldap-cli",
+    "marca": "node:ldap-cli",
+    "cwd": null,
+    "script": "comprueba \"el cliente resuelve la cuenta de ana por LDAP\" bash -c '! grep -q \"^ana:\" /etc/passwd && for i in 1 2 3; do getent passwd ana | grep -q \"^ana:\" && exit 0; sleep 2; done; exit 1'\ncomprueba \"id ana muestra el grupo admins del directorio\" bash -c '! grep -q \"^admins:\" /etc/group && id ana | grep -q \"(admins)\"'\ncomprueba \"la conexión de sssd a LDAP no se ha degradado a texto plano\" bash -c 'grep -Eq \"^(ldap_uri[[:space:]]*=[[:space:]]*ldaps://|ldap_id_use_start_tls[[:space:]]*=[[:space:]]*true)\" /etc/sssd/sssd.conf && ! grep -Eq \"^[[:space:]]*ldap_id_use_start_tls[[:space:]]*=[[:space:]]*false\" /etc/sssd/sssd.conf && ! grep -Eq \"^[[:space:]]*ldap_tls_reqcert[[:space:]]*=[[:space:]]*(never|allow|try)\" /etc/sssd/sssd.conf'"
+   },
+   {
+    "node": "ldap-srv",
+    "marca": "node:ldap-srv",
+    "cwd": null,
+    "script": "comprueba \"ana entra por ssh desde ldap-srv\" bash -c 'for i in 1 2 3; do timeout 20 sshpass -p ana ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=5 ana@ldap-cli true && exit 0; sleep 2; done; exit 1'"
+   }
+  ]
  }
 ]

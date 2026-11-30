@@ -337,7 +337,7 @@ def test_corrector_multinodo_bloque_auxiliar_sin_sondas_no_cuenta(monkeypatch):
 def test_pack_lpic2_ldap_dos_nodos_y_corrector_en_bloques():
     from chaos_lab.scenarios import SCENARIO_CATALOG, instantiate_scenario
     pack = [s for s in SCENARIO_CATALOG if s["id"].startswith("lpic2-ldap-")]
-    assert len(pack) == 10 and all(s["category"] == "LPIC-2 · 202-450" and s["certs"] == ["LPIC-2"] for s in pack)
+    assert len(pack) == 11 and all(s["category"] == "LPIC-2 · 202-450" and s["certs"] == ["LPIC-2"] for s in pack)
     for s in pack:
         inst = instantiate_scenario(s["id"], 1)
         assert [n["role"] for n in inst["nodes"]] == ["ldap-srv", "ldap-cli"]

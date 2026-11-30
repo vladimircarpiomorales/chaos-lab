@@ -12,8 +12,8 @@ Designed for real troubleshooting practice (LPIC-1/2, CCNA, AZ-104, SRE on-call)
 
 ## What's included
 
-- **131 scenarios** in two types:
-  - **Incidents** (34): arrive broken and you fix them. Proxies and 502s, firewalls, DNS (12 from the dns-lab pack), routing, VPN and MTU, TLS, permissions and ACLs, sudo, cron, and Blue Team (SSH brute force, port scanning, DNS exfiltration).
+- **141 scenarios** in two types:
+  - **Incidents** (44): arrive broken and you fix them. Proxies and 502s, firewalls, DNS (12 from the dns-lab pack), routing, VPN and MTU, TLS, permissions and ACLs, sudo, cron, Blue Team (SSH brute force, port scanning, DNS exfiltration), and 10 real-world LPIC-2 incidents (Samba, passive FTP, Squid, Apache TLS, mail queue, fail2ban, OpenVPN, DHCP relay, asymmetric routing with rp_filter, SSSD against LDAP).
   - **Tasks** (97): configure from scratch and a checker verifies each step. They come in *packs* by certification: Linux Essentials, LPIC-1 (101 and 102), and LPIC-2 (201 and 202: networking, VLAN, DNS with TSIG and DNSSEC, DHCP, web with HTTPS, Squid, Samba, email, SSH/VPN and tunnels, LDAP, booting from USB, CD, and PXE).
 - **Real terminal in every node** (xterm.js over WebSocket): `vim`, `nano`, `Tab`, `Ctrl+C`… Each node ships with nano, vim, less, curl, ss, dig, and ps, and the UI tells you which tools it has.
 - **Topology diagram** (Cytoscape.js) with each network as a box, its machines inside, and the request path; after “Verify” it turns green where it works and red where it doesn't. Click a node to open its terminal.
