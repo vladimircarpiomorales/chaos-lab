@@ -207,21 +207,6 @@
       "empieza por # editado con vi, termina en activo=si y lo demás queda igual": "starts with # editado con vi, ends with activo=si, and everything else stays the same"
     }
   },
-  "lpic1-entorno-shell": {
-    "title": "An exported variable and a file with spaces in its name",
-    "briefing": "You are asked for two basic shell checks:\n1. Define the variable `CURSO` with the text `LPIC 101` (including the space) and export it.\n2. Launch a child `bash` that writes the value of `CURSO` to `hijo.txt`; that file must contain only `LPIC 101`.\n3. Create an empty file named `notas de clase.txt`, with spaces inside the name (a single file).\nYour terminal opens in the challenge directory (`/home/alumno/retos/r101-entorno-shell`); files requested without a path go there.",
-    "blind_alert": "REQUEST [ENVIRONMENT] · A value containing spaces must be passed to a child process, and a file whose name contains spaces must be created.",
-    "hints": [
-      "A value with spaces needs quotes when assigning it, and a file name with spaces also needs them when using it, or the shell will split it into several words.",
-      "`export` so the child receives it; `bash -c 'printf \"%s\\n\" \"$CURSO\"'` prints it from the child (with single quotes, so the child expands it). `touch` creates the empty file.",
-      "`CURSO=\"LPIC 101\"; export CURSO`; `bash -c 'printf \"%s\\n\" \"$CURSO\"' > hijo.txt`; `touch \"notas de clase.txt\"`."
-    ],
-    "solution_summary": "Quotes prevent the shell from splitting words both in the value (`CURSO=\"LPIC 101\"`) and in the file name. Only exported variables reach child processes, which is why they can print it.",
-    "checks": {
-      "el proceso hijo recibió la variable": "the child process received the variable",
-      "se creó el nombre con espacios": "the name with spaces was created"
-    }
-  },
   "lpic1-esquema-particionado": {
     "title": "MBR partition scheme on an image and its fstab",
     "briefing": "You are asked to design the partitioning of a 1 GiB disk onto an image and write its `fstab` (none of this touches real disks; `sfdisk` is in `/usr/sbin`, use `sudo sfdisk`):\n1. Create a raw disk image of exactly 1 GiB named `disco.img`.\n2. Partition it with `sfdisk` using MBR table (`dos`) and 4 primary partitions: partition 1 of 200M type `83` (Linux, for `/boot`); partition 2 of 256M type `82` (swap); partition 3 of 300M type `83` (for `/`); and partition 4 with the remaining space, type `83` (for `/var`).\n3. Create `fstab.nuevo` with a six-column line for each partition, as if they were `/dev/sdb1` through `/dev/sdb4`: `/boot`, swap (mount point `none`), `/` and `/var`, with filesystem type `ext4` (and `swap` for partition 2), options `defaults` (and `sw` for swap), dump `0` for all, and `fsck` order 1 for `/`, 2 for `/boot` and `/var`, and 0 for swap. The file must pass `findmnt --verify --tab-file fstab.nuevo` without errors.\nYour terminal opens in the challenge directory (`/home/alumno/retos/r101-esquema-particionado`); files requested without a path go there.",
@@ -257,21 +242,23 @@
     }
   },
   "lpic1-variables-entorno": {
-    "title": "Local and exported variables, and the literal $",
-    "briefing": "You are asked to demonstrate the difference between a shell variable and an environment variable:\n1. Create the variable `VAR_LOCAL` with the value `solo aqui` without exporting it, and `VAR_EXPORTADA` with the value `hola desde el padre`, this one exported.\n2. Launch a child `bash` that writes, each on its own line and in brackets, the value of `VAR_LOCAL` and `VAR_EXPORTADA`, and save its output to `hijos.txt`. It must be exactly `[]` and, below it, `[hola desde el padre]`.\n3. Save to `env.txt` only the lines of `env` output that start with `VAR_`, and to `printenv.txt` the value of `VAR_EXPORTADA` obtained with `printenv` (just the value).\n4. Remove `VAR_EXPORTADA` from the shell and save to `unset.txt` the attempt to print it in brackets: it must be `[]`.\n5. Create `comillas.txt` with two lines containing the literal text `$HOME` (without expanding): the first written with single quotes and the second with double quotes escaping the `$`.\nYour terminal opens in the challenge directory (`/home/alumno/retos/r101-variables-entorno`); files requested without a path go there. Do steps 1 through 4 in the same shell, because variables live there.",
-    "blind_alert": "REQUEST [ENVIRONMENT] · It must be demonstrated which shell variables child processes inherit and how to write a literal `$`.",
+    "title": "Local and exported variables, quoting, and one-command environment",
+    "briefing": "You are asked to demonstrate how variables and quoting behave in one shell session:\n1. Create `VAR_LOCAL` with `solo aqui` without exporting it, and exported `VAR_EXPORTADA` with `hola desde el padre`. A child `bash` must write their values to `hijos.txt`, in brackets and one per line: `[]` and `[hola desde el padre]`.\n2. Save to `env.txt` only the `env` lines that start with `VAR_`, and to `printenv.txt` the value of `VAR_EXPORTADA` obtained with `printenv`.\n3. Run a command with `VAR_SOLO_COMANDO=temporal` only for that process and save its value in `comando.txt`; the variable must not remain defined afterwards: save that check in brackets in `despues-comando.txt` (`[]`).\n4. Remove `VAR_EXPORTADA` and save its bracketed value to `unset.txt` (`[]`).\n5. Create `comillas.txt` with two lines that are literally `$HOME`: one using single quotes and the other double quotes escaping `$`. Also create the empty file `notas de clase.txt`, with spaces as part of one name.\nYour terminal opens in the challenge directory (`/home/alumno/retos/r101-variables-entorno`); files requested without a path go there.",
+    "blind_alert": "REQUEST [ENVIRONMENT] · Need to demonstrate which variables child processes inherit, scope a variable to one command, and handle literals and spaces.",
     "hints": [
-      "An unexported variable only exists in the shell that created it; child processes inherit only exported ones. Between `$` and quotes the difference is who expands what.",
-      "`export` marks the variable for children; `bash -c '…'` creates the child (with single quotes the `$` is expanded by the child, not your shell). `unset` removes a variable and `${VAR-}` expands to empty if it does not exist. In single quotes the `$` is literal; in double quotes, escape it with a backslash.",
-      "`VAR_LOCAL=\"solo aqui\"; export VAR_EXPORTADA=\"hola desde el padre\"`; `bash -c 'echo \"[$VAR_LOCAL]\"; echo \"[$VAR_EXPORTADA]\"' > hijos.txt`; `env | grep '^VAR_' > env.txt`; `printenv VAR_EXPORTADA > printenv.txt`; `unset VAR_EXPORTADA; echo \"[${VAR_EXPORTADA-}]\" > unset.txt`; `printf '%s\\n' '$HOME' \"\\$HOME\" > comillas.txt`."
+      "An unexported variable exists only in the shell that created it; child processes inherit only exported ones. An assignment before a command belongs only to that command.",
+      "`export` marks a variable for children; `bash -c '…'` creates the child. `env NOMBRE=valor comando` also prepares an environment for just that process. `unset` removes a variable and `${VAR-}` expands to empty if absent. In single quotes `$` is literal; in double quotes, escape it with a backslash.",
+      "`VAR_LOCAL=\"solo aqui\"; export VAR_EXPORTADA=\"hola desde el padre\"`; `bash -c 'echo \"[$VAR_LOCAL]\"; echo \"[$VAR_EXPORTADA]\"' > hijos.txt`; `env | grep '^VAR_' > env.txt`; `printenv VAR_EXPORTADA > printenv.txt`; `VAR_SOLO_COMANDO=temporal bash -c 'printf \"%s\\n\" \"$VAR_SOLO_COMANDO\"' > comando.txt`; `printf '[%s]\\n' \"${VAR_SOLO_COMANDO-}\" > despues-comando.txt`; `unset VAR_EXPORTADA; printf '[%s]\\n' \"${VAR_EXPORTADA-}\" > unset.txt`; `printf '%s\\n' '$HOME' \"\\$HOME\" > comillas.txt`; `touch \"notas de clase.txt\"`."
     ],
-    "solution_summary": "The child shell inherits only variables exported with `export`, which is why it sees `VAR_EXPORTADA` and not `VAR_LOCAL`; `env` and `printenv` show only the exported environment. `unset` removes the variable and `${VAR-}` avoids an error by expanding it empty. With single quotes the `$` is literal, and with double quotes it must be escaped (`\\$HOME`).",
+    "solution_summary": "The child shell inherits only variables exported with `export`, so it sees `VAR_EXPORTADA` but not `VAR_LOCAL`; `env` and `printenv` show only the exported environment. `VAR_SOLO_COMANDO=temporal comando` scopes that variable to the process. `unset` removes a variable and `${VAR-}` expands it empty if absent. With single quotes `$` is literal and with double quotes it must be escaped (`\\$HOME`); quotes also preserve spaces in the file name.",
     "checks": {
-      "hijos.txt: la hija no ve VAR_LOCAL y sí ve VAR_EXPORTADA": "hijos.txt: the child does not see VAR_LOCAL and does see VAR_EXPORTADA",
-      "env.txt: solo VAR_EXPORTADA, con su valor": "env.txt: only VAR_EXPORTADA, with its value",
-      "printenv.txt: el valor de VAR_EXPORTADA": "printenv.txt: the value of VAR_EXPORTADA",
-      "unset.txt: VAR_EXPORTADA ya no existe": "unset.txt: VAR_EXPORTADA no longer exists",
-      "comillas.txt: dos veces $HOME sin expandir": "comillas.txt: $HOME twice, unexpanded"
+      "hijos.txt distingue variable local y exportada": "hijos.txt distinguishes local and exported variables",
+      "env.txt contiene solo la variable exportada": "env.txt contains only the exported variable",
+      "printenv.txt contiene el valor exportado": "printenv.txt contains the exported value",
+      "comando.txt recibe la variable temporal y esta no permanece": "comando.txt receives the temporary variable and it does not persist",
+      "unset.txt confirma que la variable se eliminó": "unset.txt confirms the variable was removed",
+      "comillas.txt conserva dos veces $HOME literalmente": "comillas.txt preserves $HOME literally twice",
+      "se creó un único fichero con espacios en el nombre": "one file with spaces in its name was created"
     }
   },
   "lpic1-multiplexor-tmux": {

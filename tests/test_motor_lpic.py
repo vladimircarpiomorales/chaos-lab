@@ -240,10 +240,10 @@ def test_pack_essentials_010_carga_14_escenarios():
 
 # ---------- pack LPIC-1 101-500 ----------
 
-def test_pack_lpic1_101_carga_18_escenarios():
+def test_pack_lpic1_101_carga_17_escenarios():
     from chaos_lab.scenarios import SCENARIO_CATALOG, instantiate_scenario
     pack = [s for s in SCENARIO_CATALOG if s["category"] == "LPIC-1 · 101-500"]
-    assert len(pack) == 18 and all(s["id"].startswith("lpic1-") for s in pack)
+    assert len(pack) == 17 and all(s["id"].startswith("lpic1-") for s in pack)
     assert len({s["id"] for s in SCENARIO_CATALOG}) == len(SCENARIO_CATALOG), "ids únicos en todo el catálogo"
     distros = set()
     for s in pack:

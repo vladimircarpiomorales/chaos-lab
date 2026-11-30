@@ -12,9 +12,9 @@ Pensado para practicar troubleshooting de verdad (LPIC-1/2, CCNA, AZ-104, guardi
 
 ## Qué tiene
 
-- **144 escenarios** de dos tipos:
-  - **Averías** (47): llega roto y lo arreglas. Proxies y 502, cortafuegos, DNS (12 del pack dns-lab), routing, VPN y MTU, TLS, permisos y ACL, sudo, cron, Blue Team (fuerza bruta SSH, escaneo de puertos, exfiltración por DNS) y 10 de LPIC-2 que pasan en producción (Samba, FTP pasivo, Squid, Apache TLS, cola de correo, fail2ban, OpenVPN, relay DHCP, routing asimétrico con rp_filter, SSSD contra LDAP), y 3 más de un solo equipo: diagnóstico de un proceso que satura el disco con `pidstat`, ext4 corrupto y sin inodos en imágenes sin montar, y un script Bash de producción con fallos de comillas, comparaciones y códigos de salida.
-  - **Tareas** (97): configúralo desde cero y un corrector comprueba cada paso. Vienen en *packs* por certificación: Linux Essentials, LPIC-1 (101 y 102) y LPIC-2 (201 y 202: redes, VLAN, DNS con TSIG y DNSSEC, DHCP, web con HTTPS, Squid, Samba, correo, SSH/VPN y túneles, LDAP, arranque por USB, CD y PXE).
+- **143 escenarios** de dos tipos:
+  - **Averías** (48): llega roto y lo arreglas. Proxies y 502, cortafuegos, DNS (12 del pack dns-lab), routing, VPN y MTU, TLS, permisos y ACL, sudo, cron, Blue Team (fuerza bruta SSH, escaneo de puertos, exfiltración por DNS) y 10 de LPIC-2 que pasan en producción (Samba, FTP pasivo, Squid, Apache TLS, cola de correo, fail2ban, OpenVPN, relay DHCP, routing asimétrico con rp_filter, SSSD contra LDAP), y 4 más de un solo equipo: diagnóstico de un proceso que satura el disco con `pidstat`, ext4 corrupto y sin inodos en imágenes sin montar, un script Bash de producción y un acceso SSH por clave roto.
+  - **Tareas** (95): configúralo desde cero y un corrector comprueba cada paso. Vienen en *packs* por certificación: Linux Essentials, LPIC-1 (101 y 102) y LPIC-2 (201 y 202: redes, VLAN, DNS con TSIG y DNSSEC, DHCP, web con HTTPS, Squid, Samba, correo, SSH/VPN y túneles, LDAP, arranque por USB, CD y PXE).
 - **Terminal real en cada nodo** (xterm.js por WebSocket): `vim`, `nano`, `Tab`, `Ctrl+C`… Cada nodo trae de serie nano, vim, less, curl, ss, dig y ps, y la interfaz te dice qué herramientas tiene.
 - **Esquema de la topología** (Cytoscape.js) con cada red como una caja, sus máquinas dentro y el recorrido de la petición; tras «Verificar» se pone verde donde ya funciona y rojo donde no. Clic en un nodo abre su terminal.
 - **Interfaz en español e inglés** (selector ES | EN en la cabecera; sin recargar, se recuerda la elección). Los escenarios pueden traer su traducción inglesa (`i18n.en`).
@@ -137,7 +137,7 @@ nano ~/chaos-lab/.env            # deja una sola línea CHAOS_HOST=… con el va
 | Pack | Escenarios | Imagen | Ejemplos |
 |---|---|---|---|
 | Linux Essentials (010-160) | 14 | Debian | ficheros y permisos, usuarios, búsquedas, empaquetado, scripts |
-| LPIC-1 · 101-500 | 18 | Debian y Fedora | filtros y expresiones regulares, permisos y enlaces, ext4 y MBR en una imagen, paquetes deb/rpm, procesos, vi, módulos, tmux |
+| LPIC-1 · 101-500 | 17 | Debian y Fedora | filtros y expresiones regulares, permisos y enlaces, ext4 y MBR en una imagen, paquetes deb/rpm, procesos, vi, módulos, tmux |
 | LPIC-1 · 102-500 | 30 | Debian (+2 labs de 3 nodos) | entorno y scripts, cron y at, sudo y SSH, X con xauth, red e IPv6, chrony, rsyslog y logrotate, journalctl, alias de correo, GnuPG, rutas entre dos LAN, IPv6 con radvd y SLAAC |
 | LPIC-2 · 201-450 (1 nodo) | 2 | Debian | rendimiento por proceso (pidstat, ps --forest) y un proceso que se relanza solo; ext4 con metadatos corruptos e inodos agotados, reparado con e2fsck, debugfs y resize2fs sobre la imagen |
 | LPIC-2 · 201-450 | 3 | 3-5 nodos en redes manuales sin IPAM | rutas y rutas de vuelta salto a salto, servicio por otra interfaz, VLAN 802.1Q con trunk y router-on-a-stick |

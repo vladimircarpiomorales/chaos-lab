@@ -44,7 +44,6 @@ PLANTILLAS_OK = {
 # Etiquetas que el corrector calcula al ejecutar (bucles, $VAR, $(…)) con su texto real en el contenedor:
 # también se traducen y se aceptan como claves de checks.
 ETIQUETAS_DE_EJECUCION = {
-    "lpic1-claves-ssh": ["hay un par ed25519 en /root/.ssh/lab_ed25519, sin frase de paso, con el comentario root@lpi-lab"],
     "lpic1-logrotate": ["rotación semanal", "compresión", "compresión aplazada un ciclo",
                         "no falla si falta el fichero", "no rota ficheros vacíos"],
 }

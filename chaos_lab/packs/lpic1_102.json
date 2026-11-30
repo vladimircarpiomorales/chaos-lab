@@ -158,33 +158,35 @@
   {
     "id": "lpic1-claves-ssh",
     "reto": "r102-claves-ssh",
-    "title": "Acceso por clave: par ed25519, authorized_keys y un Host en ssh_config",
-    "briefing": "Te piden preparar el acceso por clave del usuario `root` a la cuenta `ina` (que ya existe). Necesitas privilegios de root (`sudo -i`).\n1. Como root, genera un par ed25519 sin frase de paso en `/root/.ssh/lab_ed25519`, con el comentario `root@lpi-lab`.\n2. Crea `/home/ina/.ssh` (de `ina`, permisos `700`) y dentro `authorized_keys` (de `ina`, permisos `600`) con tu clave pública.\n3. Añade a `/root/.ssh/config` un bloque `Host servidor-lab` con `HostName 127.0.0.1`, `User ina`, `Port 2222` e `IdentityFile ~/.ssh/lab_ed25519`.\nPara verlo sin conectar: `ssh -G servidor-lab | grep -E '^(hostname|user|port|identityfile) '`.\nTu terminal se abre en el directorio del reto (`/home/alumno/retos/r102-claves-ssh`); los ficheros que se piden sin ruta van ahí.",
+    "title": "Avería: el acceso por clave de ina ha dejado de funcionar",
+    "briefing": "El acceso por clave de `root` a la cuenta `ina` contra el SSH local ha dejado de funcionar: `ssh -i /root/.ssh/lab_ed25519 ina@127.0.0.1` pide contraseña. Restáuralo para que `ssh -o BatchMode=yes -i /root/.ssh/lab_ed25519 ina@127.0.0.1 true` entre sin interacción. Conserva los controles de seguridad del servidor y deja su configuración válida. Puedes trabajar como root (`sudo -i`).",
     "hints": [
-      "Son tres piezas: la clave, quién la acepta y cómo la usa el cliente. SSH es muy estricto con los dueños y permisos de `.ssh` y `authorized_keys`.",
-      "`ssh-keygen` tiene opciones para el tipo (`-t`), la frase (`-N`), el comentario (`-C`) y el fichero (`-f`). `install -d -m 700 -o ina -g ina` crea la carpeta con dueño y modo de una vez.",
-      "`ssh-keygen -t ed25519 -N '' -C root@lpi-lab -f /root/.ssh/lab_ed25519`; después `cat` de la `.pub` a `authorized_keys`, `chown ina:ina` y `chmod 600`. El bloque `Host` va en `/root/.ssh/config` con una opción por línea."
+      "Empieza por el cliente con `ssh -v` y por el servidor con su registro o modo de depuración: así sabrás en qué fase deja de aceptar la clave.",
+      "Revisa tanto la política efectiva del demonio como la cadena de directorios y ficheros que usa la cuenta. OpenSSH puede descartar una clave aunque su contenido sea correcto.",
+      "Aquí no hay systemd ni `journalctl`: lanza un sshd de depuración en otro puerto con `/usr/sbin/sshd -d -p 2222` y conéctate a él con `ssh -p 2222 -i /root/.ssh/lab_ed25519 ina@127.0.0.1` para leer el motivo. Busca la directiva con `grep -ri pubkey /etc/ssh/sshd_config /etc/ssh/sshd_config.d/` y cámbiala a `yes`; luego `chown ina:ina /home/ina/.ssh/authorized_keys`, `chmod 755 /home/ina`, y `sshd -t && pkill sshd; /usr/sbin/sshd`."
     ],
-    "solution_summary": "La clave privada se queda en `/root/.ssh` y la pública se añade al `authorized_keys` de `ina`, que debe ser de `ina` con modo `600` dentro de un `.ssh` de modo `700`. El bloque `Host servidor-lab` en `~/.ssh/config` pone alias, destino, usuario, puerto y clave; `ssh -G` muestra la configuración resultante sin conectar.",
+    "solution_summary": "El diagnóstico con `ssh -v` y el registro del servidor muestra que la autenticación por clave no llega a completarse. `sshd -T` permite comprobar que la autenticación pública está activa y que `StrictModes` sigue activo; `sshd -t` valida la sintaxis antes de reiniciar. La cadena de `/home/ina`, `.ssh` y `authorized_keys` debe pertenecer a `ina` y no ser escribible por grupo u otros. Tras corregir la política y esos permisos, la sonda usa la clave real en modo no interactivo.",
     "difficulty": "Intermedio",
     "points": 190,
     "estimated_min": 8,
-    "tipo": "tarea",
+    "tipo": "averia",
     "certs": [
       "LPIC-1"
     ],
     "tags": [
       "ssh",
       "authorized_keys",
-      "ssh_config"
+      "sshd",
+      "StrictModes",
+      "permisos"
     ],
     "objetivos_lpi": [
       "110.3"
     ],
     "category": "LPIC-1 · 102-500",
-    "blind_alert": "PETICIÓN [ACCESO SSH] · Hay que preparar el acceso con clave de `root` a la cuenta `ina`.",
-    "preparar": "userdel -r ina >/dev/null 2>&1 || true\nuseradd -m -s /bin/bash ina\nrm -f /root/.ssh/lab_ed25519 /root/.ssh/lab_ed25519.pub\nif [ -f /root/.ssh/config ]; then\n  awk 'BEGIN{b=0} /^[[:space:]]*(Host|Match)[[:space:]]/{b=($1==\"Host\" && $2==\"servidor-lab\")} !b' /root/.ssh/config > /root/.ssh/config.tmp && cat /root/.ssh/config.tmp > /root/.ssh/config\n  rm -f /root/.ssh/config.tmp\nfi\necho \"usuario ina creado sin ~/.ssh; /root/.ssh sin lab_ed25519 ni Host servidor-lab\"",
-    "comprobar": "K=/root/.ssh/lab_ed25519\ncomprueba \"hay un par ed25519 en $K, sin frase de paso, con el comentario root@lpi-lab\" bash -c '[ \"$(stat -c %a \"$1\")\" = 600 ] && ssh-keygen -y -P \"\" -f \"$1\" >/dev/null && ssh-keygen -l -f \"$1.pub\" | grep -q \"root@lpi-lab (ED25519)\"' x \"$K\"\ncomprueba \"/home/ina/.ssh (700) y authorized_keys (600) son de ina y tienen tu clave pública\" bash -c 'A=/home/ina/.ssh/authorized_keys; [ \"$(stat -c %U:%a /home/ina/.ssh)\" = ina:700 ] && [ \"$(stat -c %U:%a $A)\" = ina:600 ] && grep -qF \"$(cut -d\" \" -f2 \"$1.pub\")\" $A' x \"$K\"\ncomprueba \"ssh -G servidor-lab: 127.0.0.1, usuario ina, puerto 2222 y la clave lab_ed25519\" bash -c 'G=$(ssh -G servidor-lab </dev/null) && echo \"$G\" | grep -qx \"hostname 127.0.0.1\" && echo \"$G\" | grep -qx \"user ina\" && echo \"$G\" | grep -qx \"port 2222\" && echo \"$G\" | grep -Eqx \"identityfile (~|/root)/.ssh/lab_ed25519\"' "
+    "blind_alert": "INCIDENTE [ACCESO SSH] · El acceso no interactivo de una cuenta local ha dejado de aceptar su clave.",
+    "preparar": "pkill sshd 2>/dev/null || true\nuserdel -r ina >/dev/null 2>&1 || true\nuseradd -m -s /bin/bash ina\ninstall -d -m 700 /root/.ssh\nrm -f /root/.ssh/lab_ed25519 /root/.ssh/lab_ed25519.pub\nssh-keygen -q -t ed25519 -N '' -C root@lpi-lab -f /root/.ssh/lab_ed25519\ninstall -d -m 775 -o ina -g ina /home/ina\ninstall -d -m 700 -o ina -g ina /home/ina/.ssh\ncat /root/.ssh/lab_ed25519.pub > /home/ina/.ssh/authorized_keys\nchown alumno:alumno /home/ina/.ssh/authorized_keys\nchmod 644 /home/ina/.ssh/authorized_keys\nmkdir -p /etc/ssh/sshd_config.d /run/sshd\nprintf '%s\\n' 'PubkeyAuthentication no' 'AuthorizedKeysFile .ssh/authorized_keys' > /etc/ssh/sshd_config.d/99-chaos-claves.conf\n/usr/sbin/sshd -t && /usr/sbin/sshd\nfor i in $(seq 50); do ss -Hltn 'sport = :22' | grep -q . && break; sleep 0.1; done\necho \"sshd local listo; el acceso por clave de ina falla\"",
+    "comprobar": "comprueba \"la conexión no interactiva con la clave funciona\" bash -c 'ssh -o BatchMode=yes -o PasswordAuthentication=no -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -i /root/.ssh/lab_ed25519 ina@127.0.0.1 true'\ncomprueba \"el demonio conserva una configuración válida y controles estrictos\" bash -c '/usr/sbin/sshd -t && /usr/sbin/sshd -T | grep -qx \"strictmodes yes\" && /usr/sbin/sshd -T | grep -qx \"pubkeyauthentication yes\" && /usr/sbin/sshd -T | grep -Eq \"^authorizedkeysfile (%h/|/home/%u/|/home/ina/)?\\.ssh/authorized_keys( |$)\"'\ncomprueba \"la cuenta tiene propietarios y permisos estrictos para sus credenciales\" bash -c 'for f in /home/ina /home/ina/.ssh /home/ina/.ssh/authorized_keys; do [ \"$(stat -c %U \"$f\")\" = ina ] || exit 1; (( 8#$(stat -c %a \"$f\") & 8#022 )) && exit 1; done; grep -qF \"$(cut -d\" \" -f2 /root/.ssh/lab_ed25519.pub)\" /home/ina/.ssh/authorized_keys'"
   },
   {
     "id": "lpic1-xvfb",

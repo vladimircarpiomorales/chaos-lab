@@ -8,8 +8,11 @@ export VAR_EXPORTADA="hola desde el padre"
 bash -c 'echo "[$VAR_LOCAL]"; echo "[$VAR_EXPORTADA]"' > hijos.txt
 env | grep '^VAR_' > env.txt
 printenv VAR_EXPORTADA > printenv.txt
+VAR_SOLO_COMANDO=temporal bash -c 'printf "%s\n" "$VAR_SOLO_COMANDO"' > comando.txt
+printf '[%s]\n' "${VAR_SOLO_COMANDO-}" > despues-comando.txt
 unset VAR_EXPORTADA
-echo "[${VAR_EXPORTADA-}]" > unset.txt
+printf '[%s]\n' "${VAR_EXPORTADA-}" > unset.txt
 printf '%s\n' '$HOME' "\$HOME" > comillas.txt
+touch "notas de clase.txt"
 chown -R alumno:alumno "$RETO"
 SOL

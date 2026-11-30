@@ -395,38 +395,6 @@
     "comprobar": "comprueba \"ya no está la línea depurar=si\" bash -c '! grep -q \"^depurar=\" tienda.conf'\ncomprueba \"no queda «tienda» y todas las apariciones son ahora «almacen»\" bash -c '! grep -q tienda tienda.conf && [ \"$(grep -o almacen tienda.conf | wc -l)\" = 3 ]'\ncomprueba \"puerto_admin=8080 está justo debajo de puerto=8080\" bash -c 'grep -A1 -x \"puerto=8080\" tienda.conf | tail -1 | grep -qx \"puerto_admin=8080\"'\ncomprueba \"empieza por # editado con vi, termina en activo=si y lo demás queda igual\" bash -c '[ \"$(cat tienda.conf)\" = \"$(printf \"%s\\n\" \"# editado con vi\" \"# configuración de la almacen\" \"nombre=almacen\" \"puerto=8080\" \"puerto_admin=8080\" \"log=/var/log/almacen.log\" \"usuario=prueba\" \"activo=si\")\" ]' "
   },
   {
-    "id": "lpic1-entorno-shell",
-    "reto": "r101-entorno-shell",
-    "title": "Una variable exportada y un fichero con espacios en el nombre",
-    "briefing": "Te piden dos comprobaciones básicas de la shell:\n1. Define la variable `CURSO` con el texto `LPIC 101` (con el espacio) y expórtala.\n2. Lanza un `bash` hijo que escriba el valor de `CURSO` en `hijo.txt`; ese fichero debe contener solo `LPIC 101`.\n3. Crea un fichero vacío cuyo nombre sea `notas de clase.txt`, con los espacios dentro del nombre (un único fichero).\nTu terminal se abre en el directorio del reto (`/home/alumno/retos/r101-entorno-shell`); los ficheros que se piden sin ruta van ahí.",
-    "hints": [
-      "Un valor con espacios necesita comillas al asignarlo, y un nombre de fichero con espacios también al usarlo, o la shell lo parte en varias palabras.",
-      "`export` para que el hijo la reciba; `bash -c 'printf \"%s\\n\" \"$CURSO\"'` la imprime desde el hijo (con comillas simples, para que la expanda el hijo). `touch` crea el fichero vacío.",
-      "`CURSO=\"LPIC 101\"; export CURSO`; `bash -c 'printf \"%s\\n\" \"$CURSO\"' > hijo.txt`; `touch \"notas de clase.txt\"`."
-    ],
-    "solution_summary": "Las comillas evitan que la shell separe palabras tanto en el valor (`CURSO=\"LPIC 101\"`) como en el nombre del fichero. Solo las variables exportadas llegan a los procesos hijos, que por eso pueden imprimirla.",
-    "difficulty": "Básico",
-    "points": 120,
-    "estimated_min": 5,
-    "tipo": "tarea",
-    "certs": [
-      "LPIC-1"
-    ],
-    "tags": [
-      "bash",
-      "export",
-      "comillas",
-      "touch"
-    ],
-    "objetivos_lpi": [
-      "103.1"
-    ],
-    "category": "LPIC-1 · 101-500",
-    "blind_alert": "PETICIÓN [ENTORNO] · Hay que pasar un valor con espacios a un subproceso y crear un fichero cuyo nombre lleva espacios.",
-    "preparar": "rm -f hijo.txt 'notas de clase.txt'",
-    "comprobar": "comprueba \"el proceso hijo recibió la variable\" bash -c 'test \"$(cat hijo.txt)\" = \"LPIC 101\"'\ncomprueba \"se creó el nombre con espacios\" test -f 'notas de clase.txt'"
-  },
-  {
     "id": "lpic1-esquema-particionado",
     "reto": "r101-esquema-particionado",
     "title": "Esquema de particionado MBR en una imagen y su fstab",
@@ -494,14 +462,14 @@
   {
     "id": "lpic1-variables-entorno",
     "reto": "r101-variables-entorno",
-    "title": "Variables locales y exportadas, y el $ sin expandir",
-    "briefing": "Te piden demostrar la diferencia entre una variable de shell y una variable de entorno:\n1. Crea la variable `VAR_LOCAL` con el valor `solo aqui` sin exportarla, y `VAR_EXPORTADA` con el valor `hola desde el padre`, esta sí exportada.\n2. Lanza un `bash` hijo que escriba, cada una en su línea y entre corchetes, el valor de `VAR_LOCAL` y el de `VAR_EXPORTADA`, y guarda su salida en `hijos.txt`. Debe quedar exactamente `[]` y, debajo, `[hola desde el padre]`.\n3. Guarda en `env.txt` solo las líneas de la salida de `env` que empiezan por `VAR_`, y en `printenv.txt` el valor de `VAR_EXPORTADA` obtenido con `printenv` (solo el valor).\n4. Elimina `VAR_EXPORTADA` de la shell y guarda en `unset.txt` el intento de imprimirla entre corchetes: debe quedar `[]`.\n5. Crea `comillas.txt` con dos líneas que contengan el texto literal `$HOME` (sin expandir): la primera escrita con comillas simples y la segunda con comillas dobles escapando el `$`.\nTu terminal se abre en el directorio del reto (`/home/alumno/retos/r101-variables-entorno`); los ficheros que se piden sin ruta van ahí. Haz los pasos 1 a 4 en la misma shell, porque las variables viven en ella.",
+    "title": "Variables locales y exportadas, comillas y entorno puntual",
+    "briefing": "Te piden demostrar con una misma sesión de shell cómo se comportan las variables y las comillas:\n1. Crea `VAR_LOCAL` con `solo aqui` sin exportarla, y `VAR_EXPORTADA` con `hola desde el padre`, exportada. Un `bash` hijo debe escribir en `hijos.txt`, entre corchetes y una por línea, sus valores: `[]` y `[hola desde el padre]`.\n2. Guarda en `env.txt` solo las líneas de `env` que empiezan por `VAR_`, y en `printenv.txt` el valor de `VAR_EXPORTADA` obtenido con `printenv`.\n3. Ejecuta un comando con `VAR_SOLO_COMANDO=temporal` solo para ese proceso y guarda en `comando.txt` el valor que ve; la variable no debe quedar definida después: deja esa comprobación entre corchetes en `despues-comando.txt` (`[]`).\n4. Elimina `VAR_EXPORTADA` y guarda en `unset.txt` su valor entre corchetes (`[]`).\n5. Crea `comillas.txt` con dos líneas que sean literalmente `$HOME`: una con comillas simples y otra con comillas dobles escapando el `$`. Crea además el fichero vacío `notas de clase.txt`, con los espacios como parte de un único nombre.\nTu terminal se abre en el directorio del reto (`/home/alumno/retos/r101-variables-entorno`); los ficheros que se piden sin ruta van ahí.",
     "hints": [
-      "Una variable sin exportar solo existe en la shell que la creó; los procesos hijos únicamente heredan las exportadas. Entre `$` y comillas la diferencia es quién expande qué.",
-      "`export` marca la variable para los hijos; `bash -c '…'` crea el hijo (con comillas simples el `$` lo expande el hijo, no tu shell). `unset` borra una variable y `${VAR-}` se expande a vacío si no existe. Entre comillas simples el `$` es literal; entre dobles, escápalo con una barra invertida.",
-      "`VAR_LOCAL=\"solo aqui\"; export VAR_EXPORTADA=\"hola desde el padre\"`; `bash -c 'echo \"[$VAR_LOCAL]\"; echo \"[$VAR_EXPORTADA]\"' > hijos.txt`; `env | grep '^VAR_' > env.txt`; `printenv VAR_EXPORTADA > printenv.txt`; `unset VAR_EXPORTADA; echo \"[${VAR_EXPORTADA-}]\" > unset.txt`; `printf '%s\\n' '$HOME' \"\\$HOME\" > comillas.txt`."
+      "Una variable sin exportar solo existe en la shell que la creó; los procesos hijos únicamente heredan las exportadas. Una asignación delante de un comando solo pertenece a ese comando.",
+      "`export` marca la variable para los hijos; `bash -c '…'` crea el hijo. `env NOMBRE=valor comando` también prepara un entorno solo para ese proceso. `unset` borra una variable y `${VAR-}` se expande a vacío si no existe. Entre comillas simples el `$` es literal; entre dobles, escápalo con una barra invertida.",
+      "`VAR_LOCAL=\"solo aqui\"; export VAR_EXPORTADA=\"hola desde el padre\"`; `bash -c 'echo \"[$VAR_LOCAL]\"; echo \"[$VAR_EXPORTADA]\"' > hijos.txt`; `env | grep '^VAR_' > env.txt`; `printenv VAR_EXPORTADA > printenv.txt`; `VAR_SOLO_COMANDO=temporal bash -c 'printf \"%s\\n\" \"$VAR_SOLO_COMANDO\"' > comando.txt`; `printf '[%s]\\n' \"${VAR_SOLO_COMANDO-}\" > despues-comando.txt`; `unset VAR_EXPORTADA; printf '[%s]\\n' \"${VAR_EXPORTADA-}\" > unset.txt`; `printf '%s\\n' '$HOME' \"\\$HOME\" > comillas.txt`; `touch \"notas de clase.txt\"`."
     ],
-    "solution_summary": "La shell hija solo hereda las variables exportadas con `export`, por eso ve `VAR_EXPORTADA` y no `VAR_LOCAL`; `env` y `printenv` muestran solo el entorno exportado. `unset` elimina la variable y `${VAR-}` evita el error al expandirla vacía. Con comillas simples el `$` es literal y con comillas dobles hay que escaparlo (`\\$HOME`).",
+    "solution_summary": "La shell hija solo hereda las variables exportadas con `export`, por eso ve `VAR_EXPORTADA` y no `VAR_LOCAL`; `env` y `printenv` muestran solo el entorno exportado. `VAR_SOLO_COMANDO=temporal comando` limita esa variable a ese proceso. `unset` elimina una variable y `${VAR-}` la expande vacía si no existe. Con comillas simples el `$` es literal y con dobles hay que escaparlo (`\\$HOME`); las comillas también preservan los espacios del nombre del fichero.",
     "difficulty": "Intermedio",
     "points": 180,
     "estimated_min": 8,
@@ -519,9 +487,9 @@
       "103.1"
     ],
     "category": "LPIC-1 · 101-500",
-    "blind_alert": "PETICIÓN [ENTORNO] · Hay que demostrar qué variables de la shell heredan los procesos hijos y cómo se escribe un `$` literal.",
-    "preparar": "true",
-    "comprobar": "comprueba \"hijos.txt: la hija no ve VAR_LOCAL y sí ve VAR_EXPORTADA\" bash -c 'diff <(printf \"[]\\n[hola desde el padre]\\n\") hijos.txt'\ncomprueba \"env.txt: solo VAR_EXPORTADA, con su valor\" bash -c 'diff <(printf \"VAR_EXPORTADA=hola desde el padre\\n\") env.txt'\ncomprueba \"printenv.txt: el valor de VAR_EXPORTADA\" bash -c 'diff <(printf \"hola desde el padre\\n\") printenv.txt'\ncomprueba \"unset.txt: VAR_EXPORTADA ya no existe\" bash -c 'diff <(printf \"[]\\n\") unset.txt'\ncomprueba 'comillas.txt: dos veces $HOME sin expandir' bash -c 'diff <(printf \"%s\\n\" \"\\$HOME\" \"\\$HOME\") comillas.txt'"
+    "blind_alert": "PETICIÓN [ENTORNO] · Hay que demostrar qué variables heredan los procesos hijos, acotar una variable a un comando y manejar literales y espacios.",
+    "preparar": "rm -f hijos.txt env.txt printenv.txt comando.txt despues-comando.txt unset.txt comillas.txt 'notas de clase.txt'",
+    "comprobar": "comprueba \"hijos.txt distingue variable local y exportada\" bash -c 'diff <(printf \"[]\\n[hola desde el padre]\\n\") hijos.txt'\ncomprueba \"env.txt contiene solo la variable exportada\" bash -c 'diff <(printf \"VAR_EXPORTADA=hola desde el padre\\n\") env.txt'\ncomprueba \"printenv.txt contiene el valor exportado\" bash -c 'diff <(printf \"hola desde el padre\\n\") printenv.txt'\ncomprueba \"comando.txt recibe la variable temporal y esta no permanece\" bash -c 'diff <(printf \"temporal\\n\") comando.txt && diff <(printf \"[]\\n\") despues-comando.txt'\ncomprueba \"unset.txt confirma que la variable se eliminó\" bash -c 'diff <(printf \"[]\\n\") unset.txt'\ncomprueba 'comillas.txt conserva dos veces $HOME literalmente' bash -c 'diff <(printf \"%s\\n\" \"\\$HOME\" \"\\$HOME\") comillas.txt'\ncomprueba \"se creó un único fichero con espacios en el nombre\" bash -c 'test -f \"notas de clase.txt\" && [ \"$(find . -maxdepth 1 -type f -name \"notas de clase.txt\" | wc -l)\" = 1 ]'"
   },
   {
     "id": "lpic1-multiplexor-tmux",

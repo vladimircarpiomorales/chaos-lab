@@ -89,19 +89,19 @@
     }
   },
   "lpic1-claves-ssh": {
-    "title": "Key-based access: ed25519 pair, authorized_keys, and a Host entry in ssh_config",
-    "briefing": "You are asked to set up key-based access for the user `root` to the account `ina` (which already exists). You need root privileges (`sudo -i`).\n1. As root, generate an ed25519 key pair without a passphrase at `/root/.ssh/lab_ed25519`, with the comment `root@lpi-lab`.\n2. Create `/home/ina/.ssh` (owned by `ina`, permissions `700`) and inside it `authorized_keys` (owned by `ina`, permissions `600`) containing your public key.\n3. Add to `/root/.ssh/config` a `Host servidor-lab` block with `HostName 127.0.0.1`, `User ina`, `Port 2222`, and `IdentityFile ~/.ssh/lab_ed25519`.\nTo view it without connecting: `ssh -G servidor-lab | grep -E '^(hostname|user|port|identityfile) '`.\nYour terminal opens in the challenge directory (`/home/alumno/retos/r102-claves-ssh`); the files requested without a path go there.",
-    "blind_alert": "REQUEST [SSH ACCESS] · Need to set up key-based access from `root` to the account `ina`.",
+    "title": "Incident: ina key-based access stopped working",
+    "briefing": "Key-based access from `root` to the `ina` account through local SSH stopped working: `ssh -i /root/.ssh/lab_ed25519 ina@127.0.0.1` asks for a password. Restore it so that `ssh -o BatchMode=yes -i /root/.ssh/lab_ed25519 ina@127.0.0.1 true` logs in without interaction. Keep the server security controls and configuration valid. You may work as root (`sudo -i`).",
+    "blind_alert": "INCIDENT [SSH ACCESS] · Non-interactive local-account access no longer accepts its key.",
     "hints": [
-      "Three pieces: the key, who accepts it, and how the client uses it. SSH is very strict about ownership and permissions of `.ssh` and `authorized_keys`.",
-      "`ssh-keygen` has options for type (`-t`), passphrase (`-N`), comment (`-C`), and file (`-f`). `install -d -m 700 -o ina -g ina` creates the directory with owner and mode in one step.",
-      "`ssh-keygen -t ed25519 -N '' -C root@lpi-lab -f /root/.ssh/lab_ed25519`; then `cat` the `.pub` into `authorized_keys`, `chown ina:ina`, and `chmod 600`. The `Host` block goes in `/root/.ssh/config` with one option per line."
+      "Start with `ssh -v` on the client and the server log or debug mode: this shows the phase where the key stops being accepted.",
+      "Check both the daemon's effective policy and the chain of directories and files used by the account. OpenSSH can discard a key even when its contents are correct.",
+      "There is no systemd or `journalctl` here: start a debug sshd on another port with `/usr/sbin/sshd -d -p 2222` and connect to it with `ssh -p 2222 -i /root/.ssh/lab_ed25519 ina@127.0.0.1` to read the reason. Find the directive with `grep -ri pubkey /etc/ssh/sshd_config /etc/ssh/sshd_config.d/` and set it to `yes`; then `chown ina:ina /home/ina/.ssh/authorized_keys`, `chmod 755 /home/ina`, and `sshd -t && pkill sshd; /usr/sbin/sshd`."
     ],
-    "solution_summary": "The private key stays in `/root/.ssh`, and the public key is added to `ina`'s `authorized_keys`, which must be owned by `ina` with mode `600` inside a `.ssh` directory with mode `700`. The `Host servidor-lab` block in `~/.ssh/config` sets alias, destination, user, port, and key; `ssh -G` shows the resulting configuration without connecting.",
+    "solution_summary": "`ssh -v` and the server log show that public-key authentication does not complete. `sshd -T` verifies that public-key authentication is enabled and `StrictModes` remains enabled; `sshd -t` validates syntax before restart. The `/home/ina`, `.ssh`, and `authorized_keys` chain must belong to `ina` and not be writable by group or others. After fixing the policy and permissions, the probe uses the real key non-interactively.",
     "checks": {
-      "/home/ina/.ssh (700) y authorized_keys (600) son de ina y tienen tu clave pública": "/home/ina/.ssh (700) and authorized_keys (600) are owned by ina and contain your public key",
-      "ssh -G servidor-lab: 127.0.0.1, usuario ina, puerto 2222 y la clave lab_ed25519": "ssh -G servidor-lab shows 127.0.0.1, user ina, port 2222, and key lab_ed25519",
-      "hay un par ed25519 en /root/.ssh/lab_ed25519, sin frase de paso, con el comentario root@lpi-lab": "there is an ed25519 key pair in /root/.ssh/lab_ed25519, with no passphrase and the comment root@lpi-lab"
+      "la conexión no interactiva con la clave funciona": "the non-interactive key connection works",
+      "el demonio conserva una configuración válida y controles estrictos": "the daemon retains valid configuration and strict controls",
+      "la cuenta tiene propietarios y permisos estrictos para sus credenciales": "the account has strict ownership and permissions for its credentials"
     }
   },
   "lpic1-xvfb": {
