@@ -86,6 +86,8 @@ cd chaos-lab
 ./arrancar.sh              # la 1ª vez prepara .venv e imágenes; luego abre http://127.0.0.1:7820/
 ./arrancar.sh --seguir     # igual, pero se queda en primer plano (Ctrl+C para parar); es lo que usa el acceso directo de Windows
 ./arrancar.sh --estado     # salud del servidor y del motor de contenedores
+./arrancar.sh --red        # escucha en la IP de esta máquina (la detecta sola) para entrar desde otro equipo
+./arrancar.sh --local      # deshace --red: vuelve a escuchar solo en 127.0.0.1
 ./arrancar.sh --reiniciar  # reinicia el servidor (¡destruye el laboratorio en curso!)
 ./arrancar.sh --parar      # para el servidor y borra los contenedores chaoslab-*
 ```
@@ -151,7 +153,7 @@ Las imágenes `chaos-debian`, `chaos-rocky`, `chaos-nginx`, `chaos-redis`, `chao
 
 - El servidor escucha **solo en `127.0.0.1`**. No lo expongas a la red: da una shell root dentro de los contenedores a quien abra la página.
 - Rechaza (403, o cierre 1008 en el WebSocket) las peticiones que llegan desde **otra web** abierta en tu navegador (cabecera `Origin` distinta) y las que traen un `Host` desconocido (DNS rebinding). Si de verdad necesitas entrar por otro nombre o IP (p. ej. Tailscale), añádelo en `CHAOS_ALLOWED_HOSTS`.
-- Para entrar desde otra máquina de una red que controles (p. ej. el portátil hacia una VM de laboratorio): `CHAOS_HOST=<IP de la máquina>` en `.env` y `./arrancar.sh --reiniciar`. Esa IP se acepta sola como `Host`; si entras por NAT o reenvío de puertos, añade en `CHAOS_ALLOWED_HOSTS` la IP o el nombre que escribes en el navegador. Nunca en una red compartida o pública.
+- Para entrar desde otra máquina de una red que controles (p. ej. el portátil hacia una VM de laboratorio sin navegador): `./arrancar.sh --red`, que detecta la IP, la guarda en `.env` como `CHAOS_HOST` y reinicia (`--local` lo deshace). Alternativa sin abrir nada a la red: un túnel SSH, `ssh -N -L 7821:127.0.0.1:7820 usuario@máquina`, y abrir `http://127.0.0.1:7821/`. Esa IP se acepta sola como `Host`; si entras por NAT o reenvío de puertos, añade en `CHAOS_ALLOWED_HOSTS` la IP o el nombre que escribes en el navegador. Nunca en una red compartida o pública.
 - Los contenedores corren como **root dentro del contenedor** (rootless desde fuera con Podman; con Docker, según tu instalación) y algunos escenarios piden `NET_ADMIN`/`NET_RAW` para tocar rutas y cortafuegos **dentro** de su propia red. Los routers del reto de OSPF piden además `SYS_ADMIN` (FRR lo exige para arrancar); con Podman rootless esa capacidad solo vale dentro del espacio de nombres del contenedor.
 - Los nodos con `sysctl_rw` (routers de los labs de redes) llevan `--security-opt systempaths=unconfined` para poder hacer `sysctl -w net.ipv4.ip_forward=1`: dejan `/proc/sys` escribible en ese contenedor (sin `--privileged`; `kernel.*` sigue denegado).
 - Los nodos con `tun` (VPN del lab de SSH/OpenVPN) reciben solo el dispositivo `/dev/net/tun`.

@@ -85,6 +85,8 @@ cd chaos-lab
 ./arrancar.sh              # first run sets up .venv and images; then open http://127.0.0.1:7820/
 ./arrancar.sh --seguir     # same, but stays in the foreground (Ctrl+C to stop); the Windows shortcut uses it
 ./arrancar.sh --estado     # server and container engine health
+./arrancar.sh --red        # listens on this machine's IP (detected automatically) so you can connect from another computer
+./arrancar.sh --local      # undoes --red: listens on 127.0.0.1 only again
 ./arrancar.sh --reiniciar  # restarts the server (destroys the running lab!)
 ./arrancar.sh --parar      # stops the server and removes the chaoslab-* containers
 ```
@@ -150,7 +152,7 @@ The `chaos-debian`, `chaos-rocky`, `chaos-nginx`, `chaos-redis`, `chaos-lpic-deb
 
 - The server listens **only on `127.0.0.1`**. Do not expose it to the network: it gives a root shell inside the containers to anyone who opens the page.
 - It rejects (403, or close code 1008 on the WebSocket) requests coming from **another website** open in your browser (different `Origin` header) and those with an unknown `Host` (DNS rebinding). If you really need to access it through another name or IP (e.g. Tailscale), add it to `CHAOS_ALLOWED_HOSTS`.
-- To reach it from another machine on a network you control (e.g. your laptop to a lab VM): `CHAOS_HOST=<machine IP>` in `.env` and `./arrancar.sh --reiniciar`. That IP is accepted as `Host` automatically; if you come in through NAT or port forwarding, add the IP or name you type in the browser to `CHAOS_ALLOWED_HOSTS`. Never on a shared or public network.
+- To reach it from another machine on a network you control (e.g. your laptop to a lab VM with no browser): `./arrancar.sh --red`, which detects the IP, saves it in `.env` as `CHAOS_HOST`, and restarts (`--local` undoes it). Alternative without opening anything to the network: an SSH tunnel, `ssh -N -L 7821:127.0.0.1:7820 user@machine`, then open `http://127.0.0.1:7821/`. That IP is accepted as `Host` automatically; if you come in through NAT or port forwarding, add the IP or name you type in the browser to `CHAOS_ALLOWED_HOSTS`. Never on a shared or public network.
 - Containers run as **root inside the container** (rootless from the outside with Podman; with Docker, depending on your setup) and some scenarios request `NET_ADMIN`/`NET_RAW` to change routes and firewalls **inside** their own network. The routers in the OSPF challenge also request `SYS_ADMIN` (FRR needs it to start); with rootless Podman this capability only applies inside the container namespace.
 - Nodes with `sysctl_rw` (routers in the networking labs) carry `--security-opt systempaths=unconfined` so they can run `sysctl -w net.ipv4.ip_forward=1`: they leave `/proc/sys` writable inside that container (without `--privileged`; `kernel.*` remains denied).
 - Nodes with `tun` (VPN in the SSH/OpenVPN lab) receive only the `/dev/net/tun` device.
