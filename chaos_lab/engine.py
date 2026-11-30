@@ -9,6 +9,7 @@ from __future__ import annotations
 import datetime
 import json
 import logging
+import os
 import random
 import re
 import shlex
@@ -68,6 +69,10 @@ IMAGE_CANDIDATES: dict[str, list[str]] = {
     "dnslab-rocky": [
         "localhost/chaos-dnslab-rocky:1",
     ],
+    # Pack arranque (images/arranque): QEMU, OVMF, syslinux, xorriso, dnsmasq, shim/GRUB firmados. Sin imagen de respaldo.
+    "arranque": [
+        "localhost/chaos-arranque:1",
+    ],
     "rocky": [
         "localhost/chaos-rocky:1",
         "docker.io/rockylinux/rockylinux:9",
@@ -118,6 +123,7 @@ CHECK_PREAMBLE = (
     "comprueba() { local d=\"$1\"; shift; if \"$@\" >/dev/null 2>&1; then ok \"$d\"; else mal \"$d\"; fi; }\n"
 )
 CHECK_SCRIPT_TIMEOUT = 60
+CHECK_SCRIPT_TIMEOUT_MAX = 900  # tope del campo `timeout` de un bloque de corrector
 CHECK_EMPTY_LABEL = "El corrector no devolvió resultados"
 CHECK_NO_CWD_LABEL = "Falta el directorio de trabajo"
 
@@ -179,16 +185,38 @@ def _manual_prep_cmd(cname: str, nets: list[str], runtime: str | None = None) ->
     return [runtime or RUNTIME, "exec", "--user", "root", cname, "sh", "-c", script]
 
 
+def _device_args(devices: list[str], runtime: str | None = None, skip: list[str] | None = None) -> list[str]:
+    """Argumentos `--device` para los dispositivos del nodo que existen en el anfitrión (el resto se omite con aviso)."""
+    out: list[str] = []
+    usados: list[str] = []
+    for dev in devices:
+        if dev in (skip or []) or dev in usados:
+            continue
+        if not os.path.exists(dev):
+            logger.warning("Dispositivo %s no existe en el anfitrión: se omite (el nodo arranca sin él)", dev)
+            continue
+        usados.append(dev)
+        out.extend(["--device", dev])
+    if "/dev/kvm" in usados and (runtime or RUNTIME) == "podman":
+        out.extend(["--group-add", "keep-groups"])
+    return out
+
+
 def _build_run_cmd(n: dict[str, Any], cname: str, image: str, nets: list[str]) -> list[str]:
     """Comando `run` de un nodo: arranca en su primera red; las demás se conectan después.
 
     `sysctl_rw: true` en el nodo → `--security-opt systempaths=unconfined` (deja /proc/sys escribible: `sysctl -w
     net.ipv4.ip_forward=1` en un router). Quita una protección del contenedor: solo para nodos que lo necesiten.
     `tun: true` → `--device /dev/net/tun` (OpenVPN/WireGuard en espacio de usuario); solo ese dispositivo.
+    `devices: [rutas]` → un `--device` por cada dispositivo que exista en el anfitrión; el que falte (p. ej. /dev/kvm
+    en una máquina sin KVM) se omite con un aviso en el log y el nodo arranca igual (QEMU tira de TCG, más lento).
+    En Podman, si /dev/kvm entra, se añade `--group-add keep-groups` (rootless: conserva el grupo `kvm` del usuario);
+    Docker no lo admite ni lo necesita aquí.
+    `memory: "768m"` sustituye al límite por defecto (384m): QEMU necesita más.
     """
     role = n["role"]
     cmd = [RUNTIME, "run", "-d", "--rm", "--user", "root", "--name", cname,
-           "--hostname", role, "--memory", "384m"]
+           "--hostname", role, "--memory", str(n.get("memory") or "384m")]
     if nets:
         cmd.extend(["--network", nets[0], "--network-alias", role])
     for cap in n.get("caps", []):
@@ -199,6 +227,7 @@ def _build_run_cmd(n: dict[str, Any], cname: str, image: str, nets: list[str]) -
         cmd.extend(["--security-opt", "systempaths=unconfined"])
     if n.get("tun"):
         cmd.extend(["--device", "/dev/net/tun"])
+    cmd.extend(_device_args(n.get("devices") or [], skip=["/dev/net/tun"] if n.get("tun") else []))
     cmd.extend([image, "sh", "-c", "trap : TERM INT; while true; do sleep 30; done"])
     return cmd
 
@@ -263,6 +292,15 @@ def _build_check_script(cs: dict[str, Any]) -> str:
     parts.append(cs.get("script", ""))
     parts.append("\n} </dev/null\n")
     return "".join(parts)
+
+
+def _check_timeout(blk: dict[str, Any]) -> int:
+    """Tiempo máximo (s) de un bloque de corrector: su campo `timeout` (entre 1 y CHECK_SCRIPT_TIMEOUT_MAX) o el de
+    serie (60 s). Lo necesitan los retos que arrancan QEMU varias veces dentro del corrector."""
+    t = blk.get("timeout")
+    if isinstance(t, int) and not isinstance(t, bool) and t > 0:
+        return min(t, CHECK_SCRIPT_TIMEOUT_MAX)
+    return CHECK_SCRIPT_TIMEOUT
 
 
 def _check_blocks(cs: dict[str, Any] | list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -955,7 +993,7 @@ class ChaosEngine:
                 continue
             _rc, out = _run_cmd(
                 [RUNTIME, "exec", "-i", "--user", "root", nr["container"], "bash", "-s"],
-                timeout=CHECK_SCRIPT_TIMEOUT,
+                timeout=_check_timeout(blk),
                 input_text=_build_check_script(blk),
             )
             if multi and not re.search(r"\b(comprueba|ok|mal)\b", blk.get("script", "")):

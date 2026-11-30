@@ -17,7 +17,10 @@ Redes «manuales» (pack `redes.json`, estilo containerlab): el objeto añade `r
 rutas, las pone el `preparar` de cada nodo). Cada nodo declara `redes` (sus redes; la i-ésima es siempre `eth{i}`),
 `ips` ({red: ip} «de diseño», para el esquema y /etc/chaos_nodes.env; nunca una avería) y opcionalmente `sysctl_rw: true`
 (`--security-opt systempaths=unconfined`, para `sysctl -w net.ipv4.ip_forward=1`). En `caps` van NET_ADMIN y NET_RAW.
-`tun: true` añade `--device /dev/net/tun` (para OpenVPN).
+`tun: true` añade `--device /dev/net/tun` (para OpenVPN). `devices: ["/dev/kvm", …]` añade un `--device` por cada
+dispositivo que exista en el anfitrión (el que falte se omite con aviso; /dev/kvm en Podman añade además
+`--group-add keep-groups`); `memory: "768m"` cambia el límite de memoria del nodo (por defecto 384m).
+Cada bloque de `comprobar` admite `timeout` (segundos, por defecto 60, máximo 900) para correctores lentos (QEMU).
 
 Campos de cada objeto: id, reto (id original, es el nombre del directorio), title, briefing, hints (3),
 solution_summary, difficulty, points, estimated_min, tipo, certs, tags, objetivos_lpi, category, blind_alert,
@@ -115,6 +118,10 @@ def _builder_multi(item: dict[str, Any]) -> Callable[[random.Random], dict[str, 
                 node["sysctl_rw"] = True
             if nd.get("tun"):
                 node["tun"] = True
+            if nd.get("devices"):
+                node["devices"] = list(nd["devices"])
+            if nd.get("memory"):
+                node["memory"] = nd["memory"]
             nodes.append(node)
             topo_nodes[nd["role"]] = {"runs": nd.get("runs", ""), "look": list(nd.get("look", []))}
         blocks = []
@@ -124,6 +131,8 @@ def _builder_multi(item: dict[str, Any]) -> Callable[[random.Random], dict[str, 
                 b["cwd"] = blk["cwd"]
             if blk.get("marca"):
                 b["marca"] = blk["marca"]
+            if blk.get("timeout"):
+                b["timeout"] = blk["timeout"]
             blocks.append(b)
         extra: dict[str, Any] = {}
         if item.get("redes"):
