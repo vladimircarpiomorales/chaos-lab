@@ -1,0 +1,36 @@
+#!/bin/bash
+# vm-iniciar [--limpio] — enciende la VM Debian 13 (QEMU/KVM) del nodo, en segundo plano. Idempotente.
+#   Capa qcow2 nueva sobre el disco base (/opt/vm/base.qcow2, que nunca se toca) en /var/lib/vm/disco.qcow2.
+#   QEMU corre dentro de un bucle: si la VM se apaga (poweroff) se vuelve a encender sola con el mismo disco, y un
+#   `reboot` del invitado es un reinicio interno de QEMU (no sale). Así el terminal del alumno (consola) nunca se queda sin VM.
+#   --limpio  para la VM, tira las capas (disco y datos) y empieza de cero (disco como recién construido).
+# Variables: VM_MEM=768 (MiB del invitado), VM_CPUS=2, VM_SSH_PORT=2222 (reenvío a localhost del nodo).
+# Ficheros: /run/vm/serial.sock (consola serie, la usa `consola`), /run/vm/serial.log, /run/vm/mon.sock (monitor QEMU).
+RUN=/run/vm; DISCO=/var/lib/vm/disco.qcow2; DATOS=/var/lib/vm/datos.qcow2
+mkdir -p "$RUN" /var/lib/vm
+if [ "${1:-}" = "--limpio" ]; then
+    [ -f "$RUN/bucle.pid" ] && kill "$(cat "$RUN/bucle.pid")" 2>/dev/null
+    pkill -f 'qemu-system-x86_64.*[s]erial.sock' 2>/dev/null
+    # Espera acotada (5 s) a que QEMU muera de verdad (suelta discos y el puerto SSH); si no, SIGKILL
+    for _ in $(seq 1 20); do pgrep -f 'qemu-system-x86_64.*[s]erial.sock' >/dev/null || break; sleep 0.25; done
+    pkill -9 -f 'qemu-system-x86_64.*[s]erial.sock' 2>/dev/null
+    sleep 0.3; rm -f "$DISCO" "$DATOS" "$RUN/serial.log" "$RUN/bucle.pid"
+fi
+if [ -f "$RUN/bucle.pid" ] && kill -0 "$(cat "$RUN/bucle.pid")" 2>/dev/null; then exit 0; fi
+[ -f "$DISCO" ] || qemu-img create -q -f qcow2 -F qcow2 -b /opt/vm/base.qcow2 "$DISCO"
+[ -f "$DATOS" ] || qemu-img create -q -f qcow2 "$DATOS" 1G   # segundo disco vacío: /dev/vdb = /dev/disk/by-id/virtio-datos
+export VM_MEM="${VM_MEM:-768}" VM_CPUS="${VM_CPUS:-2}" VM_SSH_PORT="${VM_SSH_PORT:-2222}"
+setsid nohup bash -c '
+    ACEL=(); [ -w /dev/kvm ] && ACEL=(-enable-kvm -cpu host)
+    while :; do
+        rm -f /run/vm/serial.sock /run/vm/mon.sock
+        qemu-system-x86_64 "${ACEL[@]}" -m "$VM_MEM" -smp "$VM_CPUS" -display none -no-user-config \
+            -monitor unix:/run/vm/mon.sock,server=on,wait=off \
+            -chardev socket,id=ser0,path=/run/vm/serial.sock,server=on,wait=off,logfile=/run/vm/serial.log,logappend=on \
+            -serial chardev:ser0 \
+            -nic user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:${VM_SSH_PORT}-:22 \
+            -drive file=/var/lib/vm/disco.qcow2,if=none,id=sistema,format=qcow2 -device virtio-blk-pci,drive=sistema,bootindex=1 \
+            -drive file=/var/lib/vm/datos.qcow2,if=none,id=datos,format=qcow2 -device virtio-blk-pci,drive=datos,serial=datos -device virtio-rng-pci
+        sleep 1
+    done' >/run/vm/qemu.log 2>&1 </dev/null &
+echo $! > "$RUN/bucle.pid"

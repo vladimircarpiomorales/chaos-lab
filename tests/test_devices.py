@@ -9,8 +9,10 @@ def _pares(cmd, flag):
     return [cmd[i + 1] for i, c in enumerate(cmd) if c == flag]
 
 
-def _existen(monkeypatch, *rutas):
+def _existen(monkeypatch, *rutas, escribibles=None):
     monkeypatch.setattr(os.path, "exists", lambda p: p in rutas)
+    ok = rutas if escribibles is None else escribibles
+    monkeypatch.setattr(os, "access", lambda p, m: p in ok)
 
 
 def test_sin_devices_no_hay_device_ni_keep_groups():
@@ -76,3 +78,12 @@ def test_pack_pasa_devices_memory_y_timeout():
     b = _builder_multi(item)(random.Random(1))
     assert b["nodes"][0]["devices"] == ["/dev/kvm"] and b["nodes"][0]["memory"] == "768m"
     assert b["check_script"][0]["timeout"] == 120
+
+
+def test_dispositivo_sin_permiso_de_escritura_se_omite(monkeypatch, caplog):
+    _existen(monkeypatch, "/dev/kvm", "/dev/net/tun", escribibles=("/dev/net/tun",))
+    monkeypatch.setattr(engine, "RUNTIME", "podman")
+    with caplog.at_level("WARNING"):
+        cmd = _build_run_cmd({"role": "a", "devices": ["/dev/kvm", "/dev/net/tun"]}, "c", "img", [])
+    assert _pares(cmd, "--device") == ["/dev/net/tun"] and "--group-add" not in cmd
+    assert "sin permiso" in caplog.text

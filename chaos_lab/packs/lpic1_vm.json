@@ -1,0 +1,378 @@
+[
+ {
+  "id": "lpic1-vm-objetivo-roto",
+  "reto": "vm-objetivo-roto",
+  "title": "La máquina nunca llega a arrancar del todo",
+  "tipo": "averia",
+  "requiere_kvm": true,
+  "certs": [
+   "LPIC-1"
+  ],
+  "objetivos_lpi": [
+   "101.3"
+  ],
+  "difficulty": "Intermedio",
+  "points": 220,
+  "estimated_min": 15,
+  "tags": [
+   "systemd",
+   "default.target",
+   "rescue.target",
+   "systemctl",
+   "unmask",
+   "enable"
+  ],
+  "category": "LPIC-1 · 101-500",
+  "blind_alert": "ALERTA [VM] · Tras cada reinicio, el servidor Debian se queda en una shell de mantenimiento y la agenda interna no responde.",
+  "briefing": "Una máquina virtual Debian 13 (la tienes entera: tu terminal es su **consola serie**, usuario `root`, contraseña `root`) se reinicia sin problemas, pero nunca acaba de arrancar: siempre te deja en una shell de mantenimiento que pide la contraseña de root, y la web interna de la agenda del equipo (servicio `agenda-lab`, en `127.0.0.1:8080`) no responde. Debe arrancar sola en modo multiusuario (sin entorno gráfico), con `agenda-lab` en marcha, y seguir así **tras reiniciar**: lo que dejes hecho solo hasta el próximo reinicio no cuenta. Nota: el corrector entra por SSH, así que solo ve la máquina cuando ha llegado a su arranque normal. Para reiniciar, `reboot` dentro de la VM; GRUB se ve unos segundos en la consola.",
+  "hints": [
+   "En una shell de mantenimiento no se ha llegado al modo normal de trabajo, y el servicio no arranca solo. Son dos cosas distintas que systemd decide: en qué modo arranca por defecto la máquina, y qué servicios se arrancan en ese modo. Mira cuál es el modo por defecto y en qué estado está el servicio.",
+   "El objetivo de arranque por defecto (`default.target`) apunta a un modo que no es el normal, y el servicio no solo está deshabilitado: está enmascarado, así que ni `enable` ni `start` funcionan hasta que se quite esa marca. Lo del objetivo se guarda con un enlace en `/etc/systemd/system`; hay una orden para cambiarlo sin tocar el enlace a mano.",
+   "`systemctl get-default` (devuelve `rescue.target`); `systemctl set-default multi-user.target`; `systemctl unmask agenda-lab.service`; `systemctl enable --now agenda-lab.service` (o `enable` y luego `start`). Después `systemctl default` (o `exit` en la shell de mantenimiento) o `reboot` para probarlo, y comprueba con `systemctl status agenda-lab` que sigue arrancando solo."
+  ],
+  "solution_summary": "systemd arranca el objetivo al que apunta `default.target` (un enlace simbólico en `/etc/systemd/system`; `systemctl set-default` lo gestiona): estaba apuntando a `rescue.target`, que monta lo mínimo y abre `sulogin`, de ahí la shell de mantenimiento. Y `agenda-lab.service` estaba **enmascarado** (`mask` lo enlaza a `/dev/null` en `/etc/systemd/system`): un servicio enmascarado no se puede iniciar ni habilitar, ni siquiera a mano, hasta hacer `systemctl unmask`. Tras `unmask`, `enable` crea el enlace en `multi-user.target.wants` para que arranque con el modo multiusuario, y `start` lo levanta ya. Lo persistente son esos enlaces: por eso el arreglo sobrevive al reinicio.",
+  "nodos": [
+   {
+    "role": "vm",
+    "distro": "vm",
+    "default_user": "root",
+    "shell": "/bin/bash",
+    "terminal": "consola",
+    "devices": [
+     "/dev/kvm"
+    ],
+    "memory": "1280m",
+    "setup_timeout": 420,
+    "preparar": "# Nodo VM: enciende la Debian 13, le aplica la avería por SSH y la reinicia dejándola en la shell de mantenimiento\nvm-iniciar --limpio\nvm-esperar 300 || { echo \"La VM no llegó a arrancar (¿sin KVM va muy lenta?)\"; exit 1; }\nvm-ssh 'bash -s' <<'AVERIA'\nset -e\nmkdir -p /srv/agenda /usr/local/lib/systemd/system\necho \"agenda del laboratorio: OK\" > /srv/agenda/estado\ncat > /usr/local/lib/systemd/system/agenda-lab.service <<'UNIT'\n[Unit]\nDescription=Agenda del laboratorio (web local)\nAfter=network.target\n\n[Service]\nExecStart=/usr/bin/python3 -m http.server 8080 --bind 127.0.0.1 --directory /srv/agenda\nRestart=on-failure\n\n[Install]\nWantedBy=multi-user.target\nUNIT\nsystemctl daemon-reload\nsystemctl mask agenda-lab.service\nln -sf /lib/systemd/system/rescue.target /etc/systemd/system/default.target\nsync\nAVERIA\nvm-reiniciar\n# Espera a que la VM caiga y a que su consola enseñe la shell de mantenimiento (así el alumno la encuentra lista)\nfor i in $(seq 1 90); do VM_SSH_TIMEOUT=5 vm-ssh true 2>/dev/null || break; sleep 1; done\nfor i in $(seq 1 240); do grep -qE 'root password for (system )?maintenance' /run/vm/serial.log 2>/dev/null && exit 0; sleep 1; done\necho \"La VM no llegó al modo de mantenimiento\"; tail -n 20 /run/vm/serial.log; exit 1\n",
+    "runs": "Debian 13 completa (QEMU/KVM): tu terminal es su consola serie",
+    "look": [
+     "el estado de arranque de systemd",
+     "los servicios y su estado"
+    ]
+   }
+  ],
+  "enlaces": [],
+  "comprobar": [
+   {
+    "node": "vm",
+    "marca": "node:vm",
+    "timeout": 120,
+    "script": "# Corrector del nodo VM: entra por SSH (si la VM no responde en 25 s, todo ✘ con etiqueta clara; nunca se cuelga).\n# No reinicia la VM: eso cerraría la consola del alumno. Si el arreglo no llegó a persistir, el reinicio del alumno lo delata.\nvm_ok=0\nvm-esperar 25 && vm_ok=1\nv() { [ \"$vm_ok\" = 1 ] && VM_SSH_TIMEOUT=20 vm-ssh \"$@\"; }\ncomprueba \"La VM ha arrancado en modo multiusuario y responde por SSH\" test \"$vm_ok\" = 1\ncomprueba \"El objetivo de arranque por defecto es el modo multiusuario\" v '[ \"$(systemctl get-default)\" = multi-user.target ]'\ncomprueba \"La VM no está en modo de mantenimiento\" v 'systemctl is-active --quiet multi-user.target && ! systemctl is-active --quiet rescue.target'\ncomprueba \"El servicio agenda-lab está en marcha\" v 'systemctl is-active --quiet agenda-lab.service'\ncomprueba \"El servicio agenda-lab arranca solo en cada arranque\" v '[ \"$(systemctl is-enabled agenda-lab.service)\" = enabled ] && ls /etc/systemd/system/multi-user.target.wants/ | grep -q \"^agenda-lab.service$\"'\ncomprueba \"La agenda responde en 127.0.0.1:8080\" v 'python3 -c \"import urllib.request,sys; sys.exit(0 if b\\\"OK\\\" in urllib.request.urlopen(\\\"http://127.0.0.1:8080/estado\\\", timeout=5).read() else 1)\"'\n"
+   }
+  ]
+ },
+ {
+  "id": "lpic1-vm-arranque-kernel",
+  "reto": "arranque-kernel",
+  "title": "La máquina se queda en una consola mínima al arrancar",
+  "tipo": "averia",
+  "requiere_kvm": true,
+  "certs": [
+   "LPIC-1"
+  ],
+  "objetivos_lpi": [
+   "101.2"
+  ],
+  "difficulty": "Avanzado",
+  "points": 300,
+  "estimated_min": 25,
+  "tags": [
+   "grub",
+   "kernel",
+   "initramfs",
+   "root=",
+   "journalctl",
+   "systemd",
+   "chmod"
+  ],
+  "category": "LPIC-1 · 101-500",
+  "blind_alert": "INCIDENCIA [Arranque] · La VM Debian no completa el arranque (acaba en una consola mínima) y su servicio de registro tampoco funciona.",
+  "briefing": "La VM Debian 13 (tu terminal es su **consola serie**, usuario `root`, contraseña `root`) no completa el arranque: tras GRUB y los mensajes del núcleo se queda esperando y acaba en una consola mínima de arranque (un intérprete reducido que no es el sistema). Debes conseguir arrancarla y dejarla arrancando sola en modo multiusuario. Además, el servicio del laboratorio `arranque-lab` (anota la hora de cada arranque en `/var/lib/arranque/estado`) tampoco hace su trabajo cuando la máquina consigue arrancar. El corrector entra por SSH, así que solo ve la máquina cuando ha arrancado. Lo que cambies solo en GRUB para arrancar una vez no se guarda. GRUB se ve 5 segundos cada vez que la máquina se reinicia.",
+  "hints": [
+   "La consola mínima no es el sistema: dice qué dispositivo no encuentra, y `cat /proc/cmdline` enseña con qué parámetros arrancó el núcleo. Para probar otra línea de órdenes sin tocar el disco hay que reiniciar desde esa consola (`reboot -f`) y, mientras GRUB está en pantalla, editar la entrada: la tecla `e` edita sus órdenes, Ctrl+x (o F10) arranca. Ya dentro, mira el estado del servicio y su journal (`journalctl -u arranque-lab -b`).",
+   "Hay un parámetro `root=` de más, con un dispositivo inexistente, que viene de un fichero de `/etc/default/grub.d/`; la configuración que lee GRUB al arrancar solo se regenera ejecutando `update-grub`. El servicio está habilitado, pero systemd no consigue ejecutar su script (el journal dice por qué).",
+   "En el menú pulsa `e`, ve a la línea que empieza por `linux`, borra el último `root=/dev/vdz` y arranca con Ctrl+x (o F10). Ya dentro: `rm /etc/default/grub.d/99-root-roto.cfg && update-grub`; `chmod +x /usr/local/bin/arranque-lab && systemctl start arranque-lab`; comprueba con `systemctl status arranque-lab` y haz `reboot` para probar que arranca solo."
+  ],
+  "solution_summary": "Un fichero de `/etc/default/grub.d/` añadía `root=/dev/vdz` al final de la línea del núcleo; como vale el último `root=`, el initramfs no encuentra su raíz, se rinde tras esperar («Gave up waiting for root file system device») y deja un shell mínimo `(initramfs)`. Con `reboot -f` se vuelve a GRUB y se edita la entrada (`e`, borrar el parámetro, Ctrl+x) para arrancar una vez, pero eso no se guarda: lo persistente es borrar el fichero de `/etc/default/grub.d/` y regenerar `/boot/grub/grub.cfg` con `update-grub`. El servicio `arranque-lab` estaba habilitado, pero su script no tenía permiso de ejecución (`Permission denied` en el journal): con `chmod +x` funciona y, como está habilitado, también tras reiniciar.",
+  "nodos": [
+   {
+    "role": "vm",
+    "distro": "vm",
+    "default_user": "root",
+    "shell": "/bin/bash",
+    "terminal": "consola",
+    "devices": [
+     "/dev/kvm"
+    ],
+    "memory": "1280m",
+    "setup_timeout": 420,
+    "preparar": "vm-iniciar --limpio\nvm-esperar 300 || { echo \"La VM no llegó a arrancar (¿sin KVM va muy lenta?)\"; exit 1; }\nvm-ssh 'bash -s' <<'AVERIA'\nset -e\n# 1) parámetro del núcleo roto: root= apunta a un dispositivo que no existe (el último root= de la línea es el que vale)\ncat > /etc/default/grub.d/99-root-roto.cfg <<'EOF'\nGRUB_CMDLINE_LINUX_DEFAULT=\"$GRUB_CMDLINE_LINUX_DEFAULT root=/dev/vdz\"\nEOF\nupdate-grub\n# 2) servicio habilitado cuyo script no tiene permiso de ejecución\ncat > /usr/local/bin/arranque-lab <<'EOF'\n#!/bin/bash\nmkdir -p /var/lib/arranque\ndate '+%F %T %z' > /var/lib/arranque/estado\nEOF\nchmod 644 /usr/local/bin/arranque-lab\ncat > /etc/systemd/system/arranque-lab.service <<'EOF'\n[Unit]\nDescription=Registro de arranque del laboratorio\nAfter=local-fs.target\n\n[Service]\nType=oneshot\nRemainAfterExit=yes\nExecStart=/usr/local/bin/arranque-lab\n\n[Install]\nWantedBy=multi-user.target\nEOF\nsystemctl daemon-reload\nsystemctl enable arranque-lab.service\nsync\nAVERIA\nvm-reiniciar\nfor i in $(seq 1 90); do VM_SSH_TIMEOUT=5 vm-ssh true 2>/dev/null || break; sleep 1; done\nfor i in $(seq 1 240); do grep -qE '\\(initramfs\\)' /run/vm/serial.log 2>/dev/null && exit 0; sleep 1; done\necho \"La VM no llegó a la consola mínima del arranque\"; tail -n 30 /run/vm/serial.log; exit 1\n",
+    "runs": "Debian 13 completa (QEMU/KVM): tu terminal es su consola serie",
+    "look": [
+     "los parámetros con los que arrancó el núcleo y de dónde salen",
+     "el estado y el journal del servicio del laboratorio"
+    ]
+   }
+  ],
+  "enlaces": [],
+  "comprobar": [
+   {
+    "node": "vm",
+    "marca": "node:vm",
+    "timeout": 120,
+    "script": "vm_ok=0\nvm-esperar 25 && vm_ok=1\nv() { [ \"$vm_ok\" = 1 ] && VM_SSH_TIMEOUT=20 vm-ssh \"$@\"; }\n# root= de una línea de órdenes: el último valor debe resolver a un dispositivo que exista\nraiz_ok='raiz() { case $1 in /dev/*) [ -b \"$1\" ];; *) findfs \"$1\" >/dev/null 2>&1;; esac; }'\ncomprueba \"La VM ha arrancado sola y responde por SSH\" test \"$vm_ok\" = 1\ncomprueba \"La configuración de GRUB en disco genera entradas de arranque válidas\" v \"$raiz_ok\"'; n=0; while read -r l; do n=$((n+1)); r=\"\"; for w in $l; do case $w in root=*) r=${w#root=};; esac; done; raiz \"$r\" || exit 1; done < <(grep -E \"^[[:space:]]*linux[[:space:]]\" /boot/grub/grub.cfg); [ \"$n\" -ge 1 ]'\ncomprueba \"La configuración persistente de GRUB no vuelve a romper el arranque\" v \"$raiz_ok\"'; ( . /etc/default/grub; for f in /etc/default/grub.d/*.cfg; do [ -f \"$f\" ] && . \"$f\"; done; r=\"\"; for w in $GRUB_CMDLINE_LINUX $GRUB_CMDLINE_LINUX_DEFAULT; do case $w in root=*) r=${w#root=};; esac; done; [ -z \"$r\" ] || raiz \"$r\" )'\ncomprueba \"El servicio arranque-lab ha hecho su trabajo en este arranque\" v 'systemctl is-active --quiet arranque-lab.service && test -s /var/lib/arranque/estado'\ncomprueba \"El servicio arranque-lab arrancará solo en los próximos arranques\" v '[ \"$(systemctl is-enabled arranque-lab.service)\" = enabled ]'\ncomprueba \"La VM está en modo multiusuario, no en mantenimiento\" v 'systemctl is-active --quiet multi-user.target && ! systemctl is-active --quiet rescue.target'\n"
+   }
+  ]
+ },
+ {
+  "id": "lpic1-vm-grub",
+  "reto": "grub",
+  "title": "GRUB se queda a medias y no enseña su menú",
+  "tipo": "averia",
+  "requiere_kvm": true,
+  "certs": [
+   "LPIC-1"
+  ],
+  "objetivos_lpi": [
+   "102.2"
+  ],
+  "difficulty": "Avanzado",
+  "points": 300,
+  "estimated_min": 25,
+  "tags": [
+   "grub",
+   "grub-rescue",
+   "grub-install",
+   "update-grub",
+   "prefix",
+   "i386-pc"
+  ],
+  "category": "LPIC-1 · 101-500",
+  "blind_alert": "INCIDENCIA [Arranque] · La VM Debian no arranca: se queda en la consola de rescate de GRUB con un error.",
+  "briefing": "La VM Debian 13 (tu terminal es su **consola serie**, usuario `root`, contraseña `root`) no llega a arrancar: tras la BIOS se queda en la consola de rescate de GRUB (`grub rescue>`) con un error y sin menú. Tienes que arrancarla desde esa consola y dejar el arranque arreglado de forma permanente. Cuando lo esté, el menú de GRUB debe verse **5 segundos** por la consola y arrancar Debian por defecto, con su consola serie. Ten en cuenta que la máquina arranca por BIOS, con el disco en GPT.",
+  "hints": [
+   "En `grub rescue>` empieza por `ls`: enseña los discos y particiones que ve GRUB (con tabla GPT se llaman `(hd0,gpt1)`…; `ls (hd0,gpt1)/boot` enseña su contenido). El error dice qué ruta busca y no encuentra: compárala con lo que hay de verdad en el disco. Para arrancar una vez hay que decirle a GRUB dónde está su directorio (`prefix`) y su partición (`root`), y cargar su módulo `normal`.",
+   "El GRUB instalado en el disco busca su directorio en una ruta equivocada (`/boot/grub2`), y por eso se queda en el rescate. Una vez dentro del sistema, se arregla reinstalando GRUB en el disco entero con `grub-install`. Aparte, un fichero de `/etc/default/grub.d/` deja el menú oculto y sin espera; hay que cambiarlo y regenerar `/boot/grub/grub.cfg`.",
+   "En `grub rescue>`: `set root=(hd0,gpt1)`, `set prefix=(hd0,gpt1)/boot/grub`, `insmod normal`, `normal` (arranca el menú y el sistema). Ya dentro: `grub-install /dev/vda`; en `/etc/default/grub.d/99-chaos.cfg` pon `GRUB_TIMEOUT=5` y `GRUB_TIMEOUT_STYLE=menu`; `update-grub`; `reboot` para probarlo."
+  ],
+  "solution_summary": "El código de GRUB que la BIOS carga desde el disco (`core.img`, en la partición de arranque BIOS) lleva incrustado el `prefix`, el directorio donde buscar sus módulos y `grub.cfg`; aquí apuntaba a `/boot/grub2`, que no existe, así que no podía cargar `normal.mod` y se quedaba en `grub rescue>`. Desde el rescate se arranca una vez con `set root`, `set prefix`, `insmod normal` y `normal`. Lo persistente es `grub-install /dev/vda`, que reescribe `core.img` con el `prefix` correcto. El menú no se veía porque `GRUB_TIMEOUT=0` y `GRUB_TIMEOUT_STYLE=hidden` estaban en un fichero de `/etc/default/grub.d/`: se cambian por `5` y `menu` y se regenera la configuración con `update-grub`.",
+  "nodos": [
+   {
+    "role": "vm",
+    "distro": "vm",
+    "default_user": "root",
+    "shell": "/bin/bash",
+    "terminal": "consola",
+    "devices": [
+     "/dev/kvm"
+    ],
+    "memory": "1280m",
+    "setup_timeout": 420,
+    "preparar": "vm-iniciar --limpio\nvm-esperar 300 || { echo \"La VM no llegó a arrancar (¿sin KVM va muy lenta?)\"; exit 1; }\nvm-ssh 'bash -s' <<'AVERIA'\nset -e\n# El código de GRUB del disco busca sus módulos en un directorio que no existe; en el rescate habla por la consola serie\ncat > /tmp/early.cfg <<'EOF'\nserial --speed=115200 --unit=0 --word=8 --parity=no --stop=1\nterminal_input serial console\nterminal_output serial console\nEOF\ngrub-mkimage -d /usr/lib/grub/i386-pc -O i386-pc -o /boot/grub/i386-pc/core.img -p '(hd0,gpt1)/boot/grub2' \\\n    -c /tmp/early.cfg biosdisk part_gpt ext2 serial terminal\n/usr/lib/grub/i386-pc/grub-bios-setup -d /boot/grub/i386-pc /dev/vda\nmkdir -p /var/lib/chaos; chmod 700 /var/lib/chaos\ndd if=/dev/vda14 bs=64k count=1 2>/dev/null | sha256sum | cut -d\" \" -f1 > /var/lib/chaos/grub-roto.sha\n# Menú oculto y sin espera\ncat > /etc/default/grub.d/99-chaos.cfg <<'EOF'\nGRUB_TIMEOUT=0\nGRUB_TIMEOUT_STYLE=hidden\nGRUB_TERMINAL=\"console serial\"\nGRUB_SERIAL_COMMAND=\"serial --speed=115200 --unit=0 --word=8 --parity=no --stop=1\"\nGRUB_CMDLINE_LINUX_DEFAULT=\"console=tty0 console=ttyS0,115200n8\"\nEOF\nupdate-grub\nsync\nAVERIA\nvm-reiniciar\nfor i in $(seq 1 90); do VM_SSH_TIMEOUT=5 vm-ssh true 2>/dev/null || break; sleep 1; done\nfor i in $(seq 1 240); do grep -qE 'grub rescue>' /run/vm/serial.log 2>/dev/null && exit 0; sleep 1; done\necho \"La VM no llegó a la consola de rescate de GRUB\"; tail -n 30 /run/vm/serial.log; exit 1\n",
+    "runs": "Debian 13 completa (QEMU/KVM): tu terminal es su consola serie",
+    "look": [
+     "lo que ve GRUB del disco y la ruta que busca",
+     "la configuración de GRUB en /etc"
+    ]
+   }
+  ],
+  "enlaces": [],
+  "comprobar": [
+   {
+    "node": "vm",
+    "marca": "node:vm",
+    "timeout": 120,
+    "script": "vm_ok=0\nvm-esperar 25 && vm_ok=1\nv() { [ \"$vm_ok\" = 1 ] && VM_SSH_TIMEOUT=20 vm-ssh \"$@\"; }\ncomprueba \"La VM ha arrancado sola y responde por SSH\" test \"$vm_ok\" = 1\n# El directorio de módulos que tiene incrustado el GRUB instalado en el disco (partición de arranque BIOS) debe existir\ncomprueba \"El GRUB del disco encuentra su directorio y sus módulos al arrancar\" v 'b=$(cat /var/lib/chaos/grub-roto.sha); n=$(dd if=/dev/vda14 bs=64k count=1 2>/dev/null | sha256sum | cut -d\" \" -f1); [ \"$b\" != \"$n\" ] || test -s /boot/grub2/i386-pc/normal.mod'\ncomprueba \"El menú de GRUB se mostrará durante 5 segundos\" v 'grep -qE \"^[[:space:]]*set timeout_style=menu\" /boot/grub/grub.cfg && grep -qE \"^[[:space:]]*set timeout=5$\" /boot/grub/grub.cfg && ! grep -qE \"^[[:space:]]*set timeout_style=hidden\" /boot/grub/grub.cfg'\ncomprueba \"La configuración de GRUB en /etc ya no oculta el menú\" v '( . /etc/default/grub; for f in /etc/default/grub.d/*.cfg; do [ -f \"$f\" ] && . \"$f\"; done; [ \"$GRUB_TIMEOUT\" = 5 ] && [ \"${GRUB_TIMEOUT_STYLE:-menu}\" = menu ] )'\ncomprueba \"La entrada de Debian sigue arrancando con la consola serie\" v 'grep -qE \"^[[:space:]]*linux[[:space:]].*console=ttyS0\" /boot/grub/grub.cfg && grep -qE \"^[[:space:]]*set default=\\\"0\\\"\" /boot/grub/grub.cfg && grep -qE \"^[[:space:]]*terminal_output[[:space:]].*serial\" /boot/grub/grub.cfg'\n"
+   }
+  ]
+ },
+ {
+  "id": "lpic1-vm-clon",
+  "reto": "clon",
+  "title": "Dos máquinas que dicen ser la misma",
+  "tipo": "averia",
+  "requiere_kvm": true,
+  "certs": [
+   "LPIC-1"
+  ],
+  "objetivos_lpi": [
+   "102.6"
+  ],
+  "difficulty": "Intermedio",
+  "points": 220,
+  "estimated_min": 15,
+  "tags": [
+   "machine-id",
+   "ssh",
+   "hostname",
+   "ssh-keygen",
+   "hostnamectl",
+   "systemd-machine-id-setup"
+  ],
+  "category": "LPIC-1 · 101-500",
+  "blind_alert": "INCIDENCIA [Sistema] · Una VM clonada de una plantilla se hace pasar por la original: el DHCP y los clientes SSH se quejan de identidades repetidas.",
+  "briefing": "Esta VM Debian 13 (tu terminal es su **consola serie**, usuario `root`, contraseña `root`) es un clon hecho copiando el disco de una plantilla, y se hace pasar por ella: el servidor DHCP la confunde con la original y los clientes SSH avisan de que la clave de host es la misma. Debe quedar como una máquina única: con su propio identificador de máquina (el de systemd), sus propias claves de host SSH ya en uso por el servidor, y de nombre `aula-pc07`, que sobreviva a un reinicio y que la máquina resuelva localmente. Los datos de la plantilla (identificador y huellas de sus claves) están en `/var/lib/chaos/plantilla/` para que el corrector compare. No hace falta reiniciar para comprobarlo, pero lo que hagas debe valer tras reiniciar.",
+  "hints": [
+   "Una máquina clonada comparte con la original tres cosas que deben ser únicas: el identificador de máquina de `/etc/machine-id` (el de D-Bus es un enlace a él), las claves de host de `/etc/ssh/` y su nombre. Compara lo que hay con los datos de `/var/lib/chaos/plantilla/`. El nombre tiene que cambiar en el sistema en marcha, en el fichero que lo guarda para el próximo arranque y donde la máquina se busca a sí misma.",
+   "El identificador se regenera borrando `/etc/machine-id` y generando uno nuevo con `systemd-machine-id-setup`. Las claves de host se borran y se vuelven a generar con `ssh-keygen -A`, y el servidor SSH las carga al reiniciarlo. Para el nombre: `hostnamectl set-hostname` actualiza el nombre y `/etc/hostname`, pero no `/etc/hosts`.",
+   "`rm -f /etc/machine-id && systemd-machine-id-setup`; `rm -f /etc/ssh/ssh_host_* && ssh-keygen -A && systemctl restart ssh`; `hostnamectl set-hostname aula-pc07`; en `/etc/hosts` cambia `plantilla-lab` por `aula-pc07` en la línea de `127.0.1.1`. Comprueba con `cat /etc/machine-id`, `ssh-keyscan localhost` y `getent hosts aula-pc07`."
+  ],
+  "solution_summary": "Un clon de disco hereda los datos que identifican a la máquina y deben ser únicos. El identificador de systemd (`/etc/machine-id`, usado por DHCP, journald…) se regenera con `systemd-machine-id-setup` tras borrarlo. Las claves de host SSH (`/etc/ssh/ssh_host_*`) se regeneran con `ssh-keygen -A` y hay que reiniciar `ssh`: mientras no se reinicie, el servidor sigue ofreciendo las claves viejas que tiene en memoria. El nombre vive en tres sitios: el del núcleo en marcha, `/etc/hostname` (persistente) y `/etc/hosts` (resolución local); `hostnamectl set-hostname` cubre los dos primeros y el tercero se edita a mano.",
+  "nodos": [
+   {
+    "role": "vm",
+    "distro": "vm",
+    "default_user": "root",
+    "shell": "/bin/bash",
+    "terminal": "consola",
+    "devices": [
+     "/dev/kvm"
+    ],
+    "memory": "1280m",
+    "setup_timeout": 420,
+    "preparar": "vm-iniciar --limpio\nvm-esperar 300 || { echo \"La VM no llegó a arrancar (¿sin KVM va muy lenta?)\"; exit 1; }\nvm-ssh 'bash -s' <<'AVERIA'\nset -e\nmkdir -p /var/lib/chaos/plantilla\n# Identidad de la «plantilla» de la que viene este clon\nprintf '0123456789abcdef0123456789abcdef\\n' > /etc/machine-id\ncp /etc/machine-id /var/lib/chaos/plantilla/machine-id\nfor f in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -lf \"$f\"; done | awk '{print $2}' > /var/lib/chaos/plantilla/huellas\necho plantilla-lab > /etc/hostname\nhostname plantilla-lab\nsed -i 's/debian-lab/plantilla-lab/g' /etc/hosts\nchmod -R go-rwx /var/lib/chaos\nsync\nAVERIA\n",
+    "runs": "Debian 13 completa (QEMU/KVM): tu terminal es su consola serie",
+    "look": [
+     "los identificadores de la máquina y sus claves de host",
+     "dónde se guarda el nombre de la máquina"
+    ]
+   }
+  ],
+  "enlaces": [],
+  "comprobar": [
+   {
+    "node": "vm",
+    "marca": "node:vm",
+    "timeout": 120,
+    "script": "vm_ok=0\nvm-esperar 25 && vm_ok=1\nv() { [ \"$vm_ok\" = 1 ] && VM_SSH_TIMEOUT=20 vm-ssh \"$@\"; }\ncomprueba \"La VM responde por SSH tras los cambios\" test \"$vm_ok\" = 1\ncomprueba \"El identificador de máquina es propio y válido (no el de la plantilla)\" v '! cmp -s /etc/machine-id /var/lib/chaos/plantilla/machine-id && grep -qE \"^[0-9a-f]{32}$\" /etc/machine-id && { [ ! -e /var/lib/dbus/machine-id ] || cmp -s /etc/machine-id /var/lib/dbus/machine-id; }'\ncomprueba \"Las claves de host SSH son propias, no las de la plantilla, y están todas\" v 'n=0; for f in /etc/ssh/ssh_host_*_key.pub; do n=$((n+1)); fp=$(ssh-keygen -lf \"$f\" | awk \"{print \\$2}\"); grep -qxF \"$fp\" /var/lib/chaos/plantilla/huellas && exit 1; done; [ \"$n\" -ge 3 ]'\ncomprueba \"El servidor SSH ofrece las claves nuevas (no las que cargó antes)\" v 'a=$(ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub | awk \"{print \\$2}\"); b=$(ssh-keyscan -T 5 -t ed25519 127.0.0.1 2>/dev/null | ssh-keygen -lf - | awk \"{print \\$2}\"); [ -n \"$b\" ] && [ \"$a\" = \"$b\" ]'\ncomprueba \"El nombre de la máquina es aula-pc07 ahora y tras reiniciar\" v '[ \"$(hostname)\" = aula-pc07 ] && [ \"$(hostnamectl --static)\" = aula-pc07 ] && [ \"$(cat /etc/hostname)\" = aula-pc07 ]'\ncomprueba \"La máquina se resuelve localmente por su nombre\" v 'grep -qE \"^127\\.[0-9.]+[[:space:]]+.*\\baula-pc07\\b\" /etc/hosts'\n"
+   }
+  ]
+ },
+ {
+  "id": "lpic1-vm-fstab",
+  "reto": "fstab",
+  "title": "El disco de datos deja la máquina en modo de emergencia",
+  "tipo": "averia",
+  "requiere_kvm": true,
+  "certs": [
+   "LPIC-1"
+  ],
+  "objetivos_lpi": [
+   "104.3"
+  ],
+  "difficulty": "Intermedio",
+  "points": 220,
+  "estimated_min": 15,
+  "tags": [
+   "fstab",
+   "UUID",
+   "label",
+   "emergency.target",
+   "findmnt",
+   "noexec",
+   "mount"
+  ],
+  "category": "LPIC-1 · 101-500",
+  "blind_alert": "INCIDENCIA [Arranque] · Tras el último reinicio, la VM Debian se queda en una consola de emergencia y el informe del disco de datos no puede ejecutarse.",
+  "briefing": "La VM Debian 13 (tu terminal es su **consola serie**, usuario `root`, contraseña `root`) tiene un segundo disco virtual (`/dev/vdb`, con sistema de ficheros de etiqueta `DATOS`) que debe estar montado en `/srv/datos` en cada arranque. Tras el último cambio la máquina no completa el arranque: se queda en una consola de emergencia que pide la contraseña de root. Además, `alumno` tampoco logra ejecutar el script `/srv/datos/informe.sh` que está en ese disco. Deja la VM arrancando sola, con el disco montado en `/srv/datos`, el script ejecutable por `alumno` y los datos del disco intactos (no formatees ni copies nada a otro sitio).",
+  "hints": [
+   "En la consola de emergencia entra con la contraseña de root. Los montajes del arranque salen de `/etc/fstab`, y `systemctl --failed` o `journalctl -b` dicen qué montaje ha fallado. Ojo: en emergencia el sistema de ficheros raíz está montado solo en lectura. Con el disco montado a mano puedes ver si el script se ejecuta o no, y por qué.",
+   "La línea de `/srv/datos` identifica el disco por un UUID que no existe, así que el montaje falla y arrastra el arranque. Y además lleva una opción de montaje que impide ejecutar programas del disco. `blkid` o `lsblk -f` te dan el UUID y la etiqueta reales.",
+   "`mount -o remount,rw /`; en `/etc/fstab` cambia el UUID por `LABEL=DATOS` y quita `noexec` de las opciones (por ejemplo `LABEL=DATOS /srv/datos ext4 defaults 0 2`); `systemctl daemon-reload` (sin él, systemd sigue usando el fstab viejo); `mount /srv/datos`; luego `systemctl default` (o `reboot`). Comprueba con `findmnt /srv/datos` y `su alumno -c /srv/datos/informe.sh`."
+  ],
+  "solution_summary": "systemd monta todo lo de `/etc/fstab` antes de dar el arranque por completo: un montaje sin `nofail` cuyo dispositivo no existe deja el sistema en `emergency.target`. La línea apuntaba a un UUID inexistente (se arregla con `LABEL=DATOS` o con el UUID real que da `blkid`) y llevaba `noexec`, opción que impide ejecutar ficheros del disco montado aunque tengan permisos de ejecución. Poner `nofail` solo habría hecho arrancar la máquina sin el disco, que no es lo pedido. En emergencia `/` está en solo lectura, de ahí el `mount -o remount,rw /` antes de editar `/etc/fstab`.",
+  "nodos": [
+   {
+    "role": "vm",
+    "distro": "vm",
+    "default_user": "root",
+    "shell": "/bin/bash",
+    "terminal": "consola",
+    "devices": [
+     "/dev/kvm"
+    ],
+    "memory": "1280m",
+    "setup_timeout": 420,
+    "preparar": "vm-iniciar --limpio\nvm-esperar 300 || { echo \"La VM no llegó a arrancar (¿sin KVM va muy lenta?)\"; exit 1; }\nvm-ssh 'bash -s' <<'AVERIA'\nset -e\n# Segundo disco: ext4 con etiqueta DATOS, un sello y un script de informe a nombre de alumno\nmkfs.ext4 -q -L DATOS /dev/vdb\nmkdir -p /srv/datos /tmp/montaje\nmount /dev/vdb /tmp/montaje\necho 'sello-datos-ok' > /tmp/montaje/sello.txt\ncat > /tmp/montaje/informe.sh <<'EOF'\n#!/bin/bash\ntest -f /srv/datos/sello.txt && echo informe-DATOS-OK\nEOF\nchmod 755 /tmp/montaje/informe.sh\nchown -R alumno:alumno /tmp/montaje\numount /tmp/montaje\n# Línea de fstab con un UUID que no existe y con noexec (el device-timeout corto evita esperar 90 s al arrancar)\necho 'UUID=aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee /srv/datos ext4 defaults,noexec,x-systemd.device-timeout=10s 0 2' >> /etc/fstab\nsync\nAVERIA\nvm-reiniciar\nfor i in $(seq 1 90); do VM_SSH_TIMEOUT=5 vm-ssh true 2>/dev/null || break; sleep 1; done\nfor i in $(seq 1 240); do grep -qE 'root password for (system )?maintenance' /run/vm/serial.log 2>/dev/null && exit 0; sleep 1; done\necho \"La VM no llegó al modo de emergencia\"; tail -n 30 /run/vm/serial.log; exit 1\n",
+    "runs": "Debian 13 completa (QEMU/KVM): tu terminal es su consola serie",
+    "look": [
+     "el fichero de montajes del arranque",
+     "las unidades de systemd que han fallado"
+    ]
+   }
+  ],
+  "enlaces": [],
+  "comprobar": [
+   {
+    "node": "vm",
+    "marca": "node:vm",
+    "timeout": 120,
+    "script": "vm_ok=0\nvm-esperar 25 && vm_ok=1\nv() { [ \"$vm_ok\" = 1 ] && VM_SSH_TIMEOUT=20 vm-ssh \"$@\"; }\ncomprueba \"La VM ha arrancado sola y responde por SSH\" test \"$vm_ok\" = 1\ncomprueba \"Ningún montaje del arranque ha fallado\" v '! systemctl --failed --no-legend | grep -q \"\\.mount\" && [ \"$(systemctl is-active local-fs.target)\" = active ]'\ncomprueba \"El disco de datos (etiqueta DATOS) está montado en /srv/datos\" v '[ \"$(blkid -s LABEL -o value \"$(findmnt -n -o SOURCE /srv/datos)\")\" = DATOS ]'\ncomprueba \"El disco de datos se montará solo en el próximo arranque\" v 'l=$(awk '\"'\"'$1!~/^#/ && $2==\"/srv/datos\" {n++; out=$1\" \"$4} END{if(n==1) print out}'\"'\"' /etc/fstab); d=${l% *}; o=${l#* }; [ -n \"$l\" ] && ! grep -qE \",(noauto|noexec),\" <<<\",$o,\" && { if [ -b \"$d\" ]; then dev=$d; else dev=$(findfs \"$d\" 2>/dev/null); fi; [ \"$(blkid -s LABEL -o value \"$dev\")\" = DATOS ]; }'\ncomprueba \"alumno puede ejecutar el informe del disco\" v 'su alumno -c /srv/datos/informe.sh | grep -qx informe-DATOS-OK'\ncomprueba \"Los datos originales del disco siguen intactos\" v 'grep -qx sello-datos-ok /srv/datos/sello.txt && [ \"$(stat -c %U /srv/datos/informe.sh)\" = alumno ]'\n"
+   }
+  ]
+ },
+ {
+  "id": "lpic2-vm-nfs",
+  "reto": "nfs",
+  "title": "El NFS interno no deja guardar proyectos",
+  "tipo": "averia",
+  "requiere_kvm": true,
+  "certs": [
+   "LPIC-2"
+  ],
+  "objetivos_lpi": [
+   "209.2"
+  ],
+  "difficulty": "Avanzado",
+  "points": 300,
+  "estimated_min": 25,
+  "tags": [
+   "nfs",
+   "exportfs",
+   "exports",
+   "fstab",
+   "_netdev",
+   "root_squash",
+   "systemctl",
+   "setgid"
+  ],
+  "category": "LPIC-2 · 202-450",
+  "blind_alert": "INCIDENCIA [NFS] · En la VM Debian no se puede montar ni escribir en la carpeta de proyectos compartida por NFS.",
+  "briefing": "La VM Debian 13 (tu terminal es su **consola serie**, usuario `root`, contraseña `root`) debe ofrecer por NFS el directorio `/srv/nfs/proyectos` a sí misma (`127.0.0.1`) y montarlo en `/mnt/proyectos` en cada arranque (con la opción `_netdev` en `/etc/fstab`). Ahora no se puede montar ni guardar nada. Requisitos: el servidor NFS debe arrancar solo con la máquina; el export solo es para esta máquina (nunca `*`), de lectura y escritura y con `root_squash` (`root` no debe conservar privilegios por NFS; no uses `no_root_squash`); y `alumno`, que es miembro del grupo `proyectos`, debe poder crear ficheros en `/mnt/proyectos` y que le pertenezcan. No cambies los usuarios ni los grupos existentes.",
+  "hints": [
+   "Hay que mirar los tres lados: el servidor (¿está en marcha y arrancará solo?), lo que exporta (`exportfs -v`, `showmount -e 127.0.0.1` y `/etc/exports`) y el cliente (`findmnt`, `/etc/fstab`, el error de `mount /mnt/proyectos`). Y después los permisos del directorio exportado: con NFS y `root_squash`, quien manda es el UID/GID de quien escribe.",
+   "El servidor está parado y deshabilitado. El export apunta a una red que no es esta máquina y es de solo lectura. El directorio es de `root:root` con 755, así que el grupo `proyectos` no puede escribir; para que los ficheros nuevos queden del grupo conviene el bit setgid. La línea de `/etc/fstab` tiene `noauto` y le falta la opción de red.",
+   "`systemctl enable --now nfs-server`; `/etc/exports`: `/srv/nfs/proyectos 127.0.0.1(rw,sync,no_subtree_check,root_squash)` y `exportfs -ra`; `chown root:proyectos /srv/nfs/proyectos && chmod 2770 /srv/nfs/proyectos`; `/etc/fstab`: `127.0.0.1:/srv/nfs/proyectos /mnt/proyectos nfs defaults,_netdev 0 0`; `mount /mnt/proyectos`. Prueba con `su alumno -c 'touch /mnt/proyectos/prueba'`."
+  ],
+  "solution_summary": "Un montaje NFS necesita tres cosas a la vez. En el servidor: `nfs-server` habilitado y activo, y un export correcto en `/etc/exports` (aquí apuntaba a una red equivocada y en solo lectura; se corrige a `127.0.0.1(rw,sync,no_subtree_check,root_squash)` y se aplica con `exportfs -ra`; `root_squash` convierte a `root` en el usuario anónimo, y `no_root_squash` sería una chapuza insegura). En el sistema de ficheros: NFS no cambia los permisos, solo mapea los UID, así que el directorio debe dejar escribir al grupo `proyectos` (`chown root:proyectos` y `chmod 2770`, con setgid para que lo nuevo herede el grupo). En el cliente: una línea de `/etc/fstab` sin `noauto` y con `_netdev` (montaje de red: espera a que haya red) para que se monte en cada arranque.",
+  "nodos": [
+   {
+    "role": "vm",
+    "distro": "vm",
+    "default_user": "root",
+    "shell": "/bin/bash",
+    "terminal": "consola",
+    "devices": [
+     "/dev/kvm"
+    ],
+    "memory": "1280m",
+    "setup_timeout": 420,
+    "preparar": "vm-iniciar --limpio\nvm-esperar 300 || { echo \"La VM no llegó a arrancar (¿sin KVM va muy lenta?)\"; exit 1; }\nvm-ssh 'bash -s' <<'AVERIA'\nset -e\ngroupadd -f proyectos\nusermod -aG proyectos alumno\nmkdir -p /srv/nfs/proyectos /mnt/proyectos\nchown root:root /srv/nfs/proyectos\nchmod 0755 /srv/nfs/proyectos\n# Export a una red que no es la de esta máquina y de solo lectura\necho '/srv/nfs/proyectos 192.168.99.0/24(ro,sync,no_subtree_check,root_squash)' > /etc/exports\n# Montaje del cliente: sin _netdev y marcado para no montarse en el arranque\necho '127.0.0.1:/srv/nfs/proyectos /mnt/proyectos nfs defaults,noauto 0 0' >> /etc/fstab\nsystemctl daemon-reload\nsystemctl disable --now nfs-server.service\nsync\nAVERIA\n",
+    "runs": "Debian 13 completa (QEMU/KVM): tu terminal es su consola serie",
+    "look": [
+     "el servidor NFS, sus exports y el montaje del cliente",
+     "los permisos del directorio exportado"
+    ]
+   }
+  ],
+  "enlaces": [],
+  "comprobar": [
+   {
+    "node": "vm",
+    "marca": "node:vm",
+    "timeout": 120,
+    "script": "vm_ok=0\nvm-esperar 25 && vm_ok=1\nv() { [ \"$vm_ok\" = 1 ] && VM_SSH_TIMEOUT=20 vm-ssh \"$@\"; }\ncomprueba \"La VM responde por SSH\" test \"$vm_ok\" = 1\ncomprueba \"El servidor NFS está activo y arrancará solo en cada arranque\" v 'systemctl is-active --quiet nfs-server.service && [ \"$(systemctl is-enabled nfs-server.service)\" = enabled ]'\ncomprueba \"/srv/nfs/proyectos está exportado a esta máquina, con escritura y sin abrirlo a todo el mundo\" v 'bien() { grep -qE \"(127\\.0\\.0\\.1|127\\.0\\.0\\.0/8|localhost)[^ ]*[(,]rw[,)]\" <<<\"$1\" && ! grep -qE \"\\*|no_root_squash\" <<<\"$1\"; }; l=$(exportfs -s | grep \"^/srv/nfs/proyectos[[:space:]]\"); e=$(cat /etc/exports /etc/exports.d/*.exports 2>/dev/null | grep -E \"^[[:space:]]*/srv/nfs/proyectos[[:space:]]\"); bien \"$l\" && bien \"$e\"'\ncomprueba \"/mnt/proyectos tiene montado el recurso por NFS\" v 'findmnt -n -t nfs,nfs4 /mnt/proyectos | grep -q \"127.0.0.1:/srv/nfs/proyectos\"'\ncomprueba \"alumno puede crear ficheros en /mnt/proyectos y le pertenecen\" v 'rm -f /mnt/proyectos/prueba-alumno; su alumno -c \"touch /mnt/proyectos/prueba-alumno\" && [ \"$(stat -c %U /srv/nfs/proyectos/prueba-alumno)\" = alumno ]; r=$?; rm -f /srv/nfs/proyectos/prueba-alumno; exit $r'\ncomprueba \"root, a través de NFS, no conserva sus privilegios\" v 'findmnt -n -t nfs,nfs4 /mnt/proyectos >/dev/null || exit 1; rm -f /srv/nfs/proyectos/prueba-root; touch /mnt/proyectos/prueba-root 2>/dev/null; u=$(stat -c %u /srv/nfs/proyectos/prueba-root 2>/dev/null); rm -f /srv/nfs/proyectos/prueba-root; [ \"$u\" != 0 ]'\ncomprueba \"El montaje está en /etc/fstab para hacerse en cada arranque, con la opción de red\" v 'awk '\"'\"'$1!~/^#/ && $2==\"/mnt/proyectos\" && $3 ~ /^nfs/ {ok=($4 ~ /_netdev/ && $4 !~ /noauto/)} END{exit !ok}'\"'\"' /etc/fstab'\n"
+   }
+  ]
+ }
+]

@@ -749,3 +749,10 @@ html, body {
 .cov-next .cov-id { font-family: var(--font-mono); color: var(--text-2); }
 .cov-next .cov-meta { color: var(--text-dim); font-size: 12px; }
 .cov-next .btn-ghost-sm, .cov-detail .btn-ghost-sm { white-space: normal; text-align: left; }
+
+/* Nodo VM (QEMU): aviso de KVM */
+.badge-kvm { background: var(--accent-soft); color: var(--accent); }
+.badge-kvm.kvm-falta { background: var(--red-soft); color: var(--red); }
+.kvm-note { margin: 10px 0; padding: 8px 10px; border-radius: 8px; font-size: 0.86em; line-height: 1.4; }
+.kvm-note.kvm-ok { background: var(--accent-soft); color: var(--accent); }
+.kvm-note.kvm-warn { background: var(--red-soft); color: var(--red); }

@@ -2076,6 +2076,7 @@ SCENARIO_CATALOG += load_pack("lpic2_ldap")
 SCENARIO_CATALOG += load_pack("redes")
 SCENARIO_CATALOG += load_pack("dnslab")
 SCENARIO_CATALOG += load_pack("arranque")
+SCENARIO_CATALOG += load_pack("lpic1_vm")
 
 SCENARIOS_BY_ID: dict[str, dict[str, Any]] = {s["id"]: s for s in SCENARIO_CATALOG}
 
@@ -2098,6 +2099,7 @@ def instantiate_scenario(scenario_id: str, seed: int | None = None) -> dict[str,
         "blind_alert": meta["blind_alert"],
         "briefing": meta["briefing"],
         "tipo": meta.get("tipo", "averia"),
+        "requiere_kvm": bool(meta.get("requiere_kvm")),
         "i18n": meta.get("i18n") or {},
         "seed": actual_seed,
         **built,

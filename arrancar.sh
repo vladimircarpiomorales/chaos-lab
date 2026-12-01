@@ -141,7 +141,7 @@ if ! vivo; then
     # construir: se descargan o se construyen siempre las dos juntas, nunca una de cada origen.
     GHCR="${CHAOS_GHCR:-ghcr.io/vladimircarpiomorales}"
     ver_img() { cat "${RAIZ}/images/$1/VERSION" 2>/dev/null || echo 1; }
-    for grupo in debian rocky nginx redis lpic-debian lpic-fedora "ldap-srv ldap-cli" redes "dnslab-deb dnslab-rocky" arranque; do
+    for grupo in debian rocky nginx redis lpic-debian lpic-fedora "ldap-srv ldap-cli" redes "dnslab-deb dnslab-rocky" arranque vm; do
         falta=0
         for img in $grupo; do
             "$RT" image inspect "localhost/chaos-${img}:$(ver_img "$img")" >/dev/null 2>&1 || falta=1

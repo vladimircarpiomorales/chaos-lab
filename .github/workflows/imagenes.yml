@@ -23,12 +23,12 @@ jobs:
     timeout-minutes: 90
     env:
       CHAOS_RUNTIME: podman
-      IMAGENES: debian rocky nginx redis lpic-debian lpic-fedora ldap-srv ldap-cli redes dnslab-deb dnslab-rocky arranque
+      IMAGENES: debian rocky nginx redis lpic-debian lpic-fedora ldap-srv ldap-cli redes dnslab-deb dnslab-rocky arranque vm
     steps:
       - uses: actions/checkout@v7
 
       - name: Construir todas las imágenes
-        run: ./images/construir.sh debian rocky nginx redis lpic-debian lpic-fedora ldap redes dnslab arranque
+        run: ./images/construir.sh debian rocky nginx redis lpic-debian lpic-fedora ldap redes dnslab arranque vm
 
       - name: Entrar en GHCR
         run: echo "${{ secrets.GITHUB_TOKEN }}" | podman login ghcr.io -u "${{ github.actor }}" --password-stdin

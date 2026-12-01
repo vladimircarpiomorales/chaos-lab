@@ -41,7 +41,7 @@ construir_dnslab() {
 }
 LDAP_HECHO=0
 DNSLAB_HECHO=0
-for nombre in "${@:-debian lpic-debian lpic-fedora rocky nginx redis ldap-srv redes dnslab-deb dnslab-rocky arranque}"; do
+for nombre in "${@:-debian lpic-debian lpic-fedora rocky nginx redis ldap-srv redes dnslab-deb dnslab-rocky arranque vm}"; do
     for n in $nombre; do
         case "$n" in
             ldap-srv|ldap-cli|ldap)

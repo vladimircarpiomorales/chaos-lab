@@ -1,0 +1,8 @@
+#!/bin/bash
+# vm-teclear [-d segundos] línea… — escribe líneas (con Enter) en la CONSOLA SERIE de la VM, como si las tecleara el alumno.
+# Sirve para las soluciones e2e de averías que dejan la VM sin SSH (rescue, emergency, GRUB): no hay forma de leer la respuesta,
+# así que se teclea a ciegas con pausa entre líneas (-d, 2 s por defecto) y se comprueba el resultado después (vm-esperar, vm-ssh).
+# Si hay una `consola` abierta, se desconecta (solo cabe un cliente en el puerto serie): úsalo en pruebas, no con el alumno delante.
+d=2; [ "${1:-}" = -d ] && { d=$2; shift 2; }
+pkill -f 'socat.*UNIX-CONNECT:/run/vm/[s]erial.sock' 2>/dev/null
+{ sleep "$d"; for l in "$@"; do printf '%s\r' "$l"; sleep "$d"; done; sleep 1; } | socat - UNIX-CONNECT:/run/vm/serial.sock >/dev/null

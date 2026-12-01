@@ -1,0 +1,26 @@
+# Imagen del «nodo VM» de Chaos Lab: un contenedor que ejecuta una VM Debian 13 completa con QEMU/KVM, para practicar lo que
+# exige reiniciar una máquina real (arranque, targets de systemd, GRUB, fstab…). La VM es root/root y alumno/alumno;
+# el corrector entra por SSH (clave generada al construir, solo dentro de la imagen); el terminal del alumno es la consola serie.
+# Etapa 1 (disco): descarga la imagen oficial genericcloud, comprueba el SHA512, la prepara con un primer arranque
+# cloud-init NoCloud (user-data.in) y la prueba. Sin libguestfs ni privilegios; sin KVM tarda unos minutos (TCG).
+FROM docker.io/library/debian:trixie AS disco
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      qemu-system-x86 qemu-utils xorriso openssh-client curl ca-certificates iproute2 \
+ && rm -rf /var/lib/apt/lists/*
+COPY user-data.in construir-disco.sh /build-ctx/
+RUN /build-ctx/construir-disco.sh
+
+# Etapa 2 (final): solo QEMU, las herramientas y el disco base ya preparado (/opt/vm/base.qcow2, de solo lectura)
+FROM docker.io/library/debian:trixie
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      qemu-system-x86 qemu-utils socat openssh-client procps iproute2 less nano vim-tiny ca-certificates bash-completion \
+ && rm -rf /var/lib/apt/lists/* /usr/share/doc/* /usr/share/man/*
+COPY --chmod=444 --from=disco /out/base.qcow2 /opt/vm/base.qcow2
+COPY --chmod=600 --from=disco /out/chaos_vm /root/.ssh/chaos_vm
+COPY vm-iniciar vm-ssh vm-esperar vm-reiniciar vm-teclear consola /usr/local/bin/
+WORKDIR /root
+CMD ["bash"]
+LABEL org.opencontainers.image.title="chaos-vm" \
+      org.opencontainers.image.description="debian:trixie con QEMU/KVM y un disco base Debian 13 (cloud-init desactivado, consola serie, SSH por clave) para los nodos VM de Chaos Lab"

@@ -20,6 +20,8 @@ rutas, las pone el `preparar` de cada nodo). Cada nodo declara `redes` (sus rede
 `tun: true` añade `--device /dev/net/tun` (para OpenVPN). `devices: ["/dev/kvm", …]` añade un `--device` por cada
 dispositivo que exista en el anfitrión (el que falte se omite con aviso; /dev/kvm en Podman añade además
 `--group-add keep-groups`); `memory: "768m"` cambia el límite de memoria del nodo (por defecto 384m).
+`terminal: "consola"` (nodo VM, imagen `vm`) cambia el comando que abre el terminal del jugador (en vez de la shell del nodo:
+aquí la consola serie de la VM). El objeto puede llevar `requiere_kvm: true`: la UI avisa si el anfitrión no tiene /dev/kvm.
 Cada bloque de `comprobar` admite `timeout` (segundos, por defecto 60, máximo 900) para correctores lentos (QEMU).
 
 Campos de cada objeto: id, reto (id original, es el nombre del directorio), title, briefing, hints (3),
@@ -122,6 +124,8 @@ def _builder_multi(item: dict[str, Any]) -> Callable[[random.Random], dict[str, 
                 node["devices"] = list(nd["devices"])
             if nd.get("memory"):
                 node["memory"] = nd["memory"]
+            if nd.get("terminal"):
+                node["terminal"] = nd["terminal"]
             nodes.append(node)
             topo_nodes[nd["role"]] = {"runs": nd.get("runs", ""), "look": list(nd.get("look", []))}
         blocks = []
@@ -183,6 +187,7 @@ def load_pack(name: str) -> list[dict[str, Any]]:
                 "blind_alert": it["blind_alert"],
                 "briefing": it["briefing"],
                 **({"i18n": it["i18n"]} if it.get("i18n") else {}),
+                **({"requiere_kvm": True} if it.get("requiere_kvm") else {}),
                 "builder": _builder_multi(it) if "nodos" in it else _builder(it),
             }
         )

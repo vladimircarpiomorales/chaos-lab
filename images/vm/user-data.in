@@ -1,0 +1,55 @@
+#cloud-config
+# Preparación ÚNICA del disco base de chaos-vm (se aplica al construir la imagen, ver images/vm/Containerfile).
+# Después cloud-init queda desactivado (/etc/cloud/cloud-init.disabled): en cada arranque del alumno no se hace nada de esto.
+preserve_hostname: false
+hostname: debian-lab
+manage_etc_hosts: true
+disable_root: false
+ssh_pwauth: true
+package_update: true
+packages:
+  - nfs-kernel-server
+  - nfs-common
+users:
+  - name: alumno
+    gecos: Alumno
+    shell: /bin/bash
+    groups: [sudo]
+    sudo: ALL=(ALL) ALL
+    lock_passwd: false
+chpasswd:
+  expire: false
+  users:
+    - {name: alumno, password: alumno, type: text}
+    # root con contraseña: rescue.target/emergency.target piden la clave de root (sulogin) y con root bloqueado no dejan entrar
+    - {name: root, password: root, type: text}
+write_files:
+  # GRUB visible 5 s y por la consola serie además de la pantalla; sin «quiet», para ver los mensajes del arranque
+  - path: /etc/default/grub.d/99-chaos.cfg
+    content: |
+      GRUB_TIMEOUT=5
+      GRUB_TIMEOUT_STYLE=menu
+      GRUB_TERMINAL="console serial"
+      GRUB_SERIAL_COMMAND="serial --speed=115200 --unit=0 --word=8 --parity=no --stop=1"
+      GRUB_CMDLINE_LINUX_DEFAULT="console=tty0 console=ttyS0,115200n8"
+  # El corrector entra como root por clave; la contraseña sigue valiendo para alumno
+  - path: /etc/ssh/sshd_config.d/99-chaos.conf
+    content: |
+      PermitRootLogin prohibit-password
+      PasswordAuthentication yes
+runcmd:
+  - mkdir -p /root/.ssh
+  - echo "@PUBKEY@" > /root/.ssh/authorized_keys
+  - chmod 700 /root/.ssh
+  - chmod 600 /root/.ssh/authorized_keys
+  # NFS instalado pero parado y deshabilitado: los escenarios lo montan y lo habilitan
+  - systemctl disable --now nfs-server.service || true
+  - update-grub
+  - systemctl enable serial-getty@ttyS0.service
+  - touch /etc/cloud/cloud-init.disabled
+  - sync
+power_state:
+  mode: poweroff
+  message: disco base preparado
+  timeout: 30
+  condition: true
