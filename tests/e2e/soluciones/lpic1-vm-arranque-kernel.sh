@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Solución e2e de lpic1-vm-arranque-kernel (nodo VM): la VM está en el shell `(initramfs)` (root=/dev/vdz inexistente).
+# `reboot -f` vuelve a GRUB; se espera a un menú NUEVO y se pulsa `c` (línea de órdenes de GRUB) para arrancar a mano con la
+# raíz buena (el camino `e` + Ctrl+x es el del alumno; a ciegas no hay forma fiable de navegar por la entrada). Luego, por SSH,
+# la solución persistente y un reinicio. SOL=chapuza: solo arranque a mano + chmod en vivo, sin tocar GRUB en disco ni reiniciar.
+KV="6.12.118+deb13-cloud-amd64"   # versión del núcleo del disco base (images/vm/construir-disco.sh); súbela si se actualiza
+contar() { "$RT" exec "$C_VM" sh -c 'grep -c "GNU GRUB" /run/vm/serial.log'; }
+n0=$(contar)
+"$RT" exec "$C_VM" vm-teclear -d 2 'reboot -f'
+for _ in $(seq 1 120); do [ "$(contar)" -gt "$n0" ] && break; sleep 1; done
+"$RT" exec "$C_VM" vm-teclear -d 1 'c' \
+    'set root=(hd0,gpt1)' \
+    "linux /boot/vmlinuz-$KV root=/dev/vda1 ro console=tty0 console=ttyS0,115200n8" \
+    "initrd /boot/initrd.img-$KV" \
+    'boot'
+"$RT" exec "$C_VM" vm-esperar 180
+if [ "${SOL:-}" = chapuza ]; then
+    "$RT" exec "$C_VM" vm-ssh 'chmod +x /usr/local/bin/arranque-lab; systemctl start arranque-lab'
+    exit 0
+fi
+"$RT" exec "$C_VM" vm-ssh 'set -e; journalctl -u arranque-lab -b | grep -i "permission denied" >/dev/null; rm /etc/default/grub.d/99-root-roto.cfg; update-grub; chmod +x /usr/local/bin/arranque-lab; systemctl start arranque-lab; sync; systemctl reboot'
+"$RT" exec -e VM_ESPERA_CAIDA=1 "$C_VM" vm-esperar 240
+sleep 3
