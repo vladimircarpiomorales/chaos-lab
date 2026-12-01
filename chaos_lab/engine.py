@@ -199,6 +199,10 @@ def _device_args(devices: list[str], runtime: str | None = None, skip: list[str]
         if not os.path.exists(dev):
             logger.warning("Dispositivo %s no existe en el anfitrión: se omite (el nodo arranca sin él)", dev)
             continue
+        if not os.access(dev, os.W_OK):
+            # Existe pero este usuario no puede abrirlo (p. ej. fuera del grupo `kvm`): `--device` haría fallar el arranque del nodo
+            logger.warning("Dispositivo %s sin permiso de escritura para este usuario: se omite (el nodo arranca sin él)", dev)
+            continue
         usados.append(dev)
         out.extend(["--device", dev])
     if "/dev/kvm" in usados and (runtime or RUNTIME) == "podman":

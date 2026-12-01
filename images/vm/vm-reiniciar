@@ -2,4 +2,4 @@
 # vm-reiniciar [--duro] — reinicia la VM. Por defecto, limpio (`reboot` por SSH; si SSH no responde, reinicio duro por el monitor
 # de QEMU). --duro: reinicio duro directo (como el botón reset; no sincroniza discos). No espera: usa después `vm-esperar`.
 if [ "${1:-}" != "--duro" ] && VM_SSH_TIMEOUT=10 vm-ssh 'sync; systemctl reboot' 2>/dev/null; then exit 0; fi
-echo system_reset | socat - UNIX-CONNECT:/run/vm/mon.sock >/dev/null 2>&1
+echo system_reset | timeout 5 socat -T 2 - UNIX-CONNECT:/run/vm/mon.sock >/dev/null 2>&1

@@ -11,7 +11,10 @@ mkdir -p "$RUN" /var/lib/vm
 if [ "${1:-}" = "--limpio" ]; then
     [ -f "$RUN/bucle.pid" ] && kill "$(cat "$RUN/bucle.pid")" 2>/dev/null
     pkill -f 'qemu-system-x86_64.*[s]erial.sock' 2>/dev/null
-    sleep 1; rm -f "$DISCO" "$DATOS" "$RUN/serial.log" "$RUN/bucle.pid"
+    # Espera acotada (5 s) a que QEMU muera de verdad (suelta discos y el puerto SSH); si no, SIGKILL
+    for _ in $(seq 1 20); do pgrep -f 'qemu-system-x86_64.*[s]erial.sock' >/dev/null || break; sleep 0.25; done
+    pkill -9 -f 'qemu-system-x86_64.*[s]erial.sock' 2>/dev/null
+    sleep 0.3; rm -f "$DISCO" "$DATOS" "$RUN/serial.log" "$RUN/bucle.pid"
 fi
 if [ -f "$RUN/bucle.pid" ] && kill -0 "$(cat "$RUN/bucle.pid")" 2>/dev/null; then exit 0; fi
 [ -f "$DISCO" ] || qemu-img create -q -f qcow2 -F qcow2 -b /opt/vm/base.qcow2 "$DISCO"

@@ -12,8 +12,8 @@
    "101.3"
   ],
   "difficulty": "Intermedio",
-  "points": 240,
-  "estimated_min": 20,
+  "points": 220,
+  "estimated_min": 15,
   "tags": [
    "systemd",
    "default.target",
@@ -74,7 +74,7 @@
    "101.2"
   ],
   "difficulty": "Avanzado",
-  "points": 280,
+  "points": 300,
   "estimated_min": 25,
   "tags": [
    "grub",
@@ -120,7 +120,7 @@
     "node": "vm",
     "marca": "node:vm",
     "timeout": 120,
-    "script": "vm_ok=0\nvm-esperar 25 && vm_ok=1\nv() { [ \"$vm_ok\" = 1 ] && VM_SSH_TIMEOUT=20 vm-ssh \"$@\"; }\n# root= de una línea de órdenes: el último valor debe resolver a un dispositivo que exista\nraiz_ok='raiz() { case $1 in /dev/*) [ -b \"$1\" ];; *) findfs \"$1\" >/dev/null 2>&1;; esac; }'\ncomprueba \"La VM ha arrancado sola y responde por SSH\" test \"$vm_ok\" = 1\ncomprueba \"La configuración de GRUB en disco genera entradas de arranque que encuentran su raíz\" v \"$raiz_ok\"'; n=0; while read -r l; do n=$((n+1)); r=\"\"; for w in $l; do case $w in root=*) r=${w#root=};; esac; done; raiz \"$r\" || exit 1; done < <(grep -E \"^[[:space:]]*linux[[:space:]]\" /boot/grub/grub.cfg); [ \"$n\" -ge 1 ]'\ncomprueba \"La configuración de origen de GRUB en /etc no vuelve a romper el arranque\" v \"$raiz_ok\"'; for w in $(cat /etc/default/grub /etc/default/grub.d/*.cfg 2>/dev/null | tr \"\\\"\" \" \"); do case $w in root=*) raiz \"${w#root=}\" || exit 1;; esac; done'\ncomprueba \"El servicio arranque-lab ha hecho su trabajo en este arranque\" v 'systemctl is-active --quiet arranque-lab.service && test -s /var/lib/arranque/estado'\ncomprueba \"El servicio arranque-lab arrancará solo en los próximos arranques\" v '[ \"$(systemctl is-enabled arranque-lab.service)\" = enabled ]'\ncomprueba \"La VM está en modo multiusuario, no en mantenimiento\" v 'systemctl is-active --quiet multi-user.target && ! systemctl is-active --quiet rescue.target'\n"
+    "script": "vm_ok=0\nvm-esperar 25 && vm_ok=1\nv() { [ \"$vm_ok\" = 1 ] && VM_SSH_TIMEOUT=20 vm-ssh \"$@\"; }\n# root= de una línea de órdenes: el último valor debe resolver a un dispositivo que exista\nraiz_ok='raiz() { case $1 in /dev/*) [ -b \"$1\" ];; *) findfs \"$1\" >/dev/null 2>&1;; esac; }'\ncomprueba \"La VM ha arrancado sola y responde por SSH\" test \"$vm_ok\" = 1\ncomprueba \"La configuración de GRUB en disco genera entradas de arranque válidas\" v \"$raiz_ok\"'; n=0; while read -r l; do n=$((n+1)); r=\"\"; for w in $l; do case $w in root=*) r=${w#root=};; esac; done; raiz \"$r\" || exit 1; done < <(grep -E \"^[[:space:]]*linux[[:space:]]\" /boot/grub/grub.cfg); [ \"$n\" -ge 1 ]'\ncomprueba \"La configuración persistente de GRUB no vuelve a romper el arranque\" v \"$raiz_ok\"'; ( . /etc/default/grub; for f in /etc/default/grub.d/*.cfg; do [ -f \"$f\" ] && . \"$f\"; done; r=\"\"; for w in $GRUB_CMDLINE_LINUX $GRUB_CMDLINE_LINUX_DEFAULT; do case $w in root=*) r=${w#root=};; esac; done; [ -z \"$r\" ] || raiz \"$r\" )'\ncomprueba \"El servicio arranque-lab ha hecho su trabajo en este arranque\" v 'systemctl is-active --quiet arranque-lab.service && test -s /var/lib/arranque/estado'\ncomprueba \"El servicio arranque-lab arrancará solo en los próximos arranques\" v '[ \"$(systemctl is-enabled arranque-lab.service)\" = enabled ]'\ncomprueba \"La VM está en modo multiusuario, no en mantenimiento\" v 'systemctl is-active --quiet multi-user.target && ! systemctl is-active --quiet rescue.target'\n"
    }
   ]
  },
@@ -182,7 +182,7 @@
     "node": "vm",
     "marca": "node:vm",
     "timeout": 120,
-    "script": "vm_ok=0\nvm-esperar 25 && vm_ok=1\nv() { [ \"$vm_ok\" = 1 ] && VM_SSH_TIMEOUT=20 vm-ssh \"$@\"; }\ncomprueba \"La VM ha arrancado sola y responde por SSH\" test \"$vm_ok\" = 1\n# El directorio de módulos que tiene incrustado el GRUB instalado en el disco (partición de arranque BIOS) debe existir\ncomprueba \"El GRUB del disco encuentra su directorio y sus módulos al arrancar\" v 'b=$(cat /var/lib/chaos/grub-roto.sha); n=$(dd if=/dev/vda14 bs=64k count=1 2>/dev/null | sha256sum | cut -d\" \" -f1); [ \"$b\" != \"$n\" ] || test -s /boot/grub2/i386-pc/normal.mod'\ncomprueba \"El menú de GRUB se mostrará durante 5 segundos\" v 'grep -qE \"^[[:space:]]*set timeout_style=menu\" /boot/grub/grub.cfg && grep -qE \"^[[:space:]]*set timeout=5$\" /boot/grub/grub.cfg && ! grep -qE \"^[[:space:]]*set timeout_style=hidden\" /boot/grub/grub.cfg'\ncomprueba \"La configuración de GRUB en /etc ya no oculta el menú\" v '( . /etc/default/grub; for f in /etc/default/grub.d/*.cfg; do . \"$f\"; done; [ \"$GRUB_TIMEOUT\" = 5 ] && [ \"$GRUB_TIMEOUT_STYLE\" = menu ] )'\ncomprueba \"La entrada de Debian sigue arrancando con la consola serie\" v 'grep -qE \"^[[:space:]]*linux[[:space:]].*console=ttyS0\" /boot/grub/grub.cfg && grep -qE \"^[[:space:]]*set default=\\\"0\\\"\" /boot/grub/grub.cfg'\n"
+    "script": "vm_ok=0\nvm-esperar 25 && vm_ok=1\nv() { [ \"$vm_ok\" = 1 ] && VM_SSH_TIMEOUT=20 vm-ssh \"$@\"; }\ncomprueba \"La VM ha arrancado sola y responde por SSH\" test \"$vm_ok\" = 1\n# El directorio de módulos que tiene incrustado el GRUB instalado en el disco (partición de arranque BIOS) debe existir\ncomprueba \"El GRUB del disco encuentra su directorio y sus módulos al arrancar\" v 'b=$(cat /var/lib/chaos/grub-roto.sha); n=$(dd if=/dev/vda14 bs=64k count=1 2>/dev/null | sha256sum | cut -d\" \" -f1); [ \"$b\" != \"$n\" ] || test -s /boot/grub2/i386-pc/normal.mod'\ncomprueba \"El menú de GRUB se mostrará durante 5 segundos\" v 'grep -qE \"^[[:space:]]*set timeout_style=menu\" /boot/grub/grub.cfg && grep -qE \"^[[:space:]]*set timeout=5$\" /boot/grub/grub.cfg && ! grep -qE \"^[[:space:]]*set timeout_style=hidden\" /boot/grub/grub.cfg'\ncomprueba \"La configuración de GRUB en /etc ya no oculta el menú\" v '( . /etc/default/grub; for f in /etc/default/grub.d/*.cfg; do [ -f \"$f\" ] && . \"$f\"; done; [ \"$GRUB_TIMEOUT\" = 5 ] && [ \"${GRUB_TIMEOUT_STYLE:-menu}\" = menu ] )'\ncomprueba \"La entrada de Debian sigue arrancando con la consola serie\" v 'grep -qE \"^[[:space:]]*linux[[:space:]].*console=ttyS0\" /boot/grub/grub.cfg && grep -qE \"^[[:space:]]*set default=\\\"0\\\"\" /boot/grub/grub.cfg && grep -qE \"^[[:space:]]*terminal_output[[:space:]].*serial\" /boot/grub/grub.cfg'\n"
    }
   ]
  },
@@ -261,7 +261,7 @@
    "104.3"
   ],
   "difficulty": "Intermedio",
-  "points": 240,
+  "points": 220,
   "estimated_min": 15,
   "tags": [
    "fstab",
@@ -278,7 +278,7 @@
   "hints": [
    "En la consola de emergencia entra con la contraseña de root. Los montajes del arranque salen de `/etc/fstab`, y `systemctl --failed` o `journalctl -b` dicen qué montaje ha fallado. Ojo: en emergencia el sistema de ficheros raíz está montado solo en lectura. Con el disco montado a mano puedes ver si el script se ejecuta o no, y por qué.",
    "La línea de `/srv/datos` identifica el disco por un UUID que no existe, así que el montaje falla y arrastra el arranque. Y además lleva una opción de montaje que impide ejecutar programas del disco. `blkid` o `lsblk -f` te dan el UUID y la etiqueta reales.",
-   "`mount -o remount,rw /`; en `/etc/fstab` cambia el UUID por `LABEL=DATOS` y quita `noexec` de las opciones (por ejemplo `LABEL=DATOS /srv/datos ext4 defaults 0 2`); `mount /srv/datos` (o `systemctl default`/`reboot`). Comprueba con `findmnt /srv/datos` y `su alumno -c /srv/datos/informe.sh`."
+   "`mount -o remount,rw /`; en `/etc/fstab` cambia el UUID por `LABEL=DATOS` y quita `noexec` de las opciones (por ejemplo `LABEL=DATOS /srv/datos ext4 defaults 0 2`); `systemctl daemon-reload` (sin él, systemd sigue usando el fstab viejo); `mount /srv/datos`; luego `systemctl default` (o `reboot`). Comprueba con `findmnt /srv/datos` y `su alumno -c /srv/datos/informe.sh`."
   ],
   "solution_summary": "systemd monta todo lo de `/etc/fstab` antes de dar el arranque por completo: un montaje sin `nofail` cuyo dispositivo no existe deja el sistema en `emergency.target`. La línea apuntaba a un UUID inexistente (se arregla con `LABEL=DATOS` o con el UUID real que da `blkid`) y llevaba `noexec`, opción que impide ejecutar ficheros del disco montado aunque tengan permisos de ejecución. Poner `nofail` solo habría hecho arrancar la máquina sin el disco, que no es lo pedido. En emergencia `/` está en solo lectura, de ahí el `mount -o remount,rw /` antes de editar `/etc/fstab`.",
   "nodos": [
@@ -307,7 +307,7 @@
     "node": "vm",
     "marca": "node:vm",
     "timeout": 120,
-    "script": "vm_ok=0\nvm-esperar 25 && vm_ok=1\nv() { [ \"$vm_ok\" = 1 ] && VM_SSH_TIMEOUT=20 vm-ssh \"$@\"; }\ncomprueba \"La VM ha arrancado sola y responde por SSH\" test \"$vm_ok\" = 1\ncomprueba \"Ningún montaje del arranque ha fallado\" v '! systemctl --failed --no-legend | grep -q \"\\.mount\" && [ \"$(systemctl is-active local-fs.target)\" = active ]'\ncomprueba \"El disco de datos (etiqueta DATOS) está montado en /srv/datos\" v '[ \"$(blkid -s LABEL -o value \"$(findmnt -n -o SOURCE /srv/datos)\")\" = DATOS ]'\ncomprueba \"El disco de datos se montará solo en el próximo arranque\" v 'l=$(awk '\"'\"'$1!~/^#/ && $2==\"/srv/datos\" {print $1, $4}'\"'\"' /etc/fstab); d=${l% *}; o=${l#* }; [ -n \"$d\" ] && ! echo \",$o,\" | grep -q \",noauto,\" && { [ -b \"$d\" ] || findfs \"$d\" >/dev/null; }'\ncomprueba \"alumno puede ejecutar el informe del disco\" v 'su alumno -c /srv/datos/informe.sh | grep -qx informe-DATOS-OK'\ncomprueba \"Los datos originales del disco siguen intactos\" v 'grep -qx sello-datos-ok /srv/datos/sello.txt && [ \"$(stat -c %U /srv/datos/informe.sh)\" = alumno ]'\n"
+    "script": "vm_ok=0\nvm-esperar 25 && vm_ok=1\nv() { [ \"$vm_ok\" = 1 ] && VM_SSH_TIMEOUT=20 vm-ssh \"$@\"; }\ncomprueba \"La VM ha arrancado sola y responde por SSH\" test \"$vm_ok\" = 1\ncomprueba \"Ningún montaje del arranque ha fallado\" v '! systemctl --failed --no-legend | grep -q \"\\.mount\" && [ \"$(systemctl is-active local-fs.target)\" = active ]'\ncomprueba \"El disco de datos (etiqueta DATOS) está montado en /srv/datos\" v '[ \"$(blkid -s LABEL -o value \"$(findmnt -n -o SOURCE /srv/datos)\")\" = DATOS ]'\ncomprueba \"El disco de datos se montará solo en el próximo arranque\" v 'l=$(awk '\"'\"'$1!~/^#/ && $2==\"/srv/datos\" {n++; out=$1\" \"$4} END{if(n==1) print out}'\"'\"' /etc/fstab); d=${l% *}; o=${l#* }; [ -n \"$l\" ] && ! grep -qE \",(noauto|noexec),\" <<<\",$o,\" && { if [ -b \"$d\" ]; then dev=$d; else dev=$(findfs \"$d\" 2>/dev/null); fi; [ \"$(blkid -s LABEL -o value \"$dev\")\" = DATOS ]; }'\ncomprueba \"alumno puede ejecutar el informe del disco\" v 'su alumno -c /srv/datos/informe.sh | grep -qx informe-DATOS-OK'\ncomprueba \"Los datos originales del disco siguen intactos\" v 'grep -qx sello-datos-ok /srv/datos/sello.txt && [ \"$(stat -c %U /srv/datos/informe.sh)\" = alumno ]'\n"
    }
   ]
  },
@@ -371,7 +371,7 @@
     "node": "vm",
     "marca": "node:vm",
     "timeout": 120,
-    "script": "vm_ok=0\nvm-esperar 25 && vm_ok=1\nv() { [ \"$vm_ok\" = 1 ] && VM_SSH_TIMEOUT=20 vm-ssh \"$@\"; }\ncomprueba \"La VM responde por SSH\" test \"$vm_ok\" = 1\ncomprueba \"El servidor NFS está activo y arrancará solo en cada arranque\" v 'systemctl is-active --quiet nfs-server.service && [ \"$(systemctl is-enabled nfs-server.service)\" = enabled ]'\ncomprueba \"/srv/nfs/proyectos está exportado a esta máquina, con escritura y sin abrirlo a todo el mundo\" v 'l=$(exportfs -s | grep \"^/srv/nfs/proyectos[[:space:]]\"); echo \"$l\" | grep -qE \"(127\\.0\\.0\\.1|127\\.0\\.0\\.0/8|localhost)[^ ]*\\(.*,rw,\" && ! echo \"$l\" | grep -qE \"\\*|no_root_squash\"'\ncomprueba \"/mnt/proyectos tiene montado el recurso por NFS\" v 'findmnt -n -t nfs,nfs4 /mnt/proyectos | grep -q \"127.0.0.1:/srv/nfs/proyectos\"'\ncomprueba \"alumno puede crear ficheros en /mnt/proyectos y le pertenecen\" v 'rm -f /mnt/proyectos/prueba-alumno; su alumno -c \"touch /mnt/proyectos/prueba-alumno\" && [ \"$(stat -c %U /srv/nfs/proyectos/prueba-alumno)\" = alumno ]; r=$?; rm -f /srv/nfs/proyectos/prueba-alumno; exit $r'\ncomprueba \"root, a través de NFS, no conserva sus privilegios\" v 'findmnt -n -t nfs,nfs4 /mnt/proyectos >/dev/null && rm -f /mnt/proyectos/prueba-root 2>/dev/null; touch /mnt/proyectos/prueba-root 2>/dev/null; u=$(stat -c %u /srv/nfs/proyectos/prueba-root 2>/dev/null); rm -f /srv/nfs/proyectos/prueba-root; [ \"$u\" != 0 ]'\ncomprueba \"El montaje está en /etc/fstab para hacerse en cada arranque, con la opción de red\" v 'awk '\"'\"'$1!~/^#/ && $2==\"/mnt/proyectos\" && $3 ~ /^nfs/ {ok=($4 ~ /_netdev/ && $4 !~ /noauto/)} END{exit !ok}'\"'\"' /etc/fstab'\n"
+    "script": "vm_ok=0\nvm-esperar 25 && vm_ok=1\nv() { [ \"$vm_ok\" = 1 ] && VM_SSH_TIMEOUT=20 vm-ssh \"$@\"; }\ncomprueba \"La VM responde por SSH\" test \"$vm_ok\" = 1\ncomprueba \"El servidor NFS está activo y arrancará solo en cada arranque\" v 'systemctl is-active --quiet nfs-server.service && [ \"$(systemctl is-enabled nfs-server.service)\" = enabled ]'\ncomprueba \"/srv/nfs/proyectos está exportado a esta máquina, con escritura y sin abrirlo a todo el mundo\" v 'bien() { grep -qE \"(127\\.0\\.0\\.1|127\\.0\\.0\\.0/8|localhost)[^ ]*[(,]rw[,)]\" <<<\"$1\" && ! grep -qE \"\\*|no_root_squash\" <<<\"$1\"; }; l=$(exportfs -s | grep \"^/srv/nfs/proyectos[[:space:]]\"); e=$(cat /etc/exports /etc/exports.d/*.exports 2>/dev/null | grep -E \"^[[:space:]]*/srv/nfs/proyectos[[:space:]]\"); bien \"$l\" && bien \"$e\"'\ncomprueba \"/mnt/proyectos tiene montado el recurso por NFS\" v 'findmnt -n -t nfs,nfs4 /mnt/proyectos | grep -q \"127.0.0.1:/srv/nfs/proyectos\"'\ncomprueba \"alumno puede crear ficheros en /mnt/proyectos y le pertenecen\" v 'rm -f /mnt/proyectos/prueba-alumno; su alumno -c \"touch /mnt/proyectos/prueba-alumno\" && [ \"$(stat -c %U /srv/nfs/proyectos/prueba-alumno)\" = alumno ]; r=$?; rm -f /srv/nfs/proyectos/prueba-alumno; exit $r'\ncomprueba \"root, a través de NFS, no conserva sus privilegios\" v 'findmnt -n -t nfs,nfs4 /mnt/proyectos >/dev/null || exit 1; rm -f /srv/nfs/proyectos/prueba-root; touch /mnt/proyectos/prueba-root 2>/dev/null; u=$(stat -c %u /srv/nfs/proyectos/prueba-root 2>/dev/null); rm -f /srv/nfs/proyectos/prueba-root; [ \"$u\" != 0 ]'\ncomprueba \"El montaje está en /etc/fstab para hacerse en cada arranque, con la opción de red\" v 'awk '\"'\"'$1!~/^#/ && $2==\"/mnt/proyectos\" && $3 ~ /^nfs/ {ok=($4 ~ /_netdev/ && $4 !~ /noauto/)} END{exit !ok}'\"'\"' /etc/fstab'\n"
    }
   ]
  }

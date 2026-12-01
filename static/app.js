@@ -191,6 +191,13 @@ function escapeHtml(str) {
     .replace(/"/g, "&quot;");
 }
 
+/* Texto de un briefing: se escapa PRIMERO y después se convierten `código` y **negrita** (así nada del texto llega como HTML) */
+function richText(str) {
+  return escapeHtml(str)
+    .replace(/`([^`\n]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
+}
+
 /* -------------------- Catálogo Lateral -------------------- */
 
 function fillFilterSelects() {
@@ -291,7 +298,7 @@ function kvmNotice(x) {
 
 /* Vista previa de un escenario dentro de su tarjeta (sin desplegar nada) */
 function scenarioPreview(sc) {
-  const code = (x) => escapeHtml(x || "").replace(/`([^`\n]+)`/g, "<code>$1</code>");
+  const code = (x) => richText(x || "");
   const hasDraw = (sc.machines || []).length > 1 || Object.keys(sc.networks || {}).length > 0;
   const en = enOf(sc);
   const runsOf = (m) => pickEn(((en.nodes || {})[m.role] || {}).runs, m.runs);
@@ -441,7 +448,7 @@ function syncActiveView(active) {
   $("active-seed-badge").textContent = `Seed #${active.seed}`;
   $("active-title").textContent = active.blind_masked ? t("blind.title") : L(active, "title");
   // `algo` → <code>algo</code>; los saltos de línea se respetan (listas numeradas del encargo)
-  $("active-desc").innerHTML = escapeHtml(L(active, "description") || "").replace(/`([^`\n]+)`/g, "<code>$1</code>");
+  $("active-desc").innerHTML = richText(L(active, "description") || "");
   $("active-desc").style.whiteSpace = "pre-line";
   $("active-desc").insertAdjacentHTML("beforeend", kvmNotice(active));
   const esTarea = active.tipo === "tarea";

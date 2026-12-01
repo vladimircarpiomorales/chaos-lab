@@ -3,6 +3,7 @@
 # `reboot -f` vuelve a GRUB; se espera a un menú NUEVO y se pulsa `c` (línea de órdenes de GRUB) para arrancar a mano con la
 # raíz buena (el camino `e` + Ctrl+x es el del alumno; a ciegas no hay forma fiable de navegar por la entrada). Luego, por SSH,
 # la solución persistente y un reinicio. SOL=chapuza: solo arranque a mano + chmod en vivo, sin tocar GRUB en disco ni reiniciar.
+# SOL=comentar: en vez de borrar el fichero de grub.d, comenta su línea (arreglo válido: debe aprobar).
 KV="6.12.118+deb13-cloud-amd64"   # versión del núcleo del disco base (images/vm/construir-disco.sh); súbela si se actualiza
 contar() { "$RT" exec "$C_VM" sh -c 'grep -c "GNU GRUB" /run/vm/serial.log'; }
 n0=$(contar)
@@ -18,6 +19,6 @@ if [ "${SOL:-}" = chapuza ]; then
     "$RT" exec "$C_VM" vm-ssh 'chmod +x /usr/local/bin/arranque-lab; systemctl start arranque-lab'
     exit 0
 fi
-"$RT" exec "$C_VM" vm-ssh 'set -e; journalctl -u arranque-lab -b | grep -i "permission denied" >/dev/null; rm /etc/default/grub.d/99-root-roto.cfg; update-grub; chmod +x /usr/local/bin/arranque-lab; systemctl start arranque-lab; sync; systemctl reboot'
+"$RT" exec "$C_VM" vm-ssh 'set -e; journalctl -u arranque-lab -b | grep -i "permission denied" >/dev/null; if [ "${SOL:-}" = comentar ]; then sed -i "s/^/#/" /etc/default/grub.d/99-root-roto.cfg; else rm /etc/default/grub.d/99-root-roto.cfg; fi; update-grub; chmod +x /usr/local/bin/arranque-lab; systemctl start arranque-lab; sync; systemctl reboot'
 "$RT" exec -e VM_ESPERA_CAIDA=1 "$C_VM" vm-esperar 240
 sleep 3
