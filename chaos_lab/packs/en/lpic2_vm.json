@@ -94,7 +94,7 @@
  },
  "lpic2-vm-rescate": {
   "title": "There is no way to log in as root",
-  "briefing": "On the Debian 13 VM (your terminal is its **serial console**) the `root` account is locked and user `alumno` (password `alumno`) can no longer use `sudo`. Recover access by booting the machine into a recovery shell from GRUB (the root password is unknown), set the `root` password to `Recuperar2025!`, restore `sudo` privileges to `alumno`, and leave the VM running normally with systemd as usual. The checker connects over SSH, so it only sees the VM once it has returned to normal boot. GRUB is visible for a few seconds on boot: if you restart with `reboot`, watch the console right away.",
+  "briefing": "On the Debian 13 VM (your terminal is its **serial console**) the `root` account is locked and user `alumno` (password `alumno`) can no longer use `sudo`. Recover access by booting the machine into a recovery shell from GRUB (the root password is unknown), set the `root` password to `Recuperar2025!`, restore `sudo` privileges to `alumno`, and leave the VM running normally with systemd as usual. The checker connects over SSH, so it only sees the VM once it has returned to normal boot. GRUB is visible for a few seconds on boot: if you restart with `systemctl reboot`, watch the console right away.",
   "blind_alert": "INCIDENT [System] · Nobody can log in as root on the Debian VM and user alumno has lost administrative privileges.",
   "hints": [
    "systemd's rescue mode (`systemd.unit=rescue.target`) asks for the root password, which is locked. You have to bypass the init system: at the GRUB menu, `e` edits the entry (and `c` opens a command line). Look at which kernel parameter decides the first program to run.",

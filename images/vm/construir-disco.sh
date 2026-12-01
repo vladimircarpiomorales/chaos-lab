@@ -29,7 +29,7 @@ SSH=(ssh -i /out/chaos_vm -p 2299 -o StrictHostKeyChecking=no -o UserKnownHostsF
 ok=0
 for _ in $(seq 1 120); do timeout 15 "${SSH[@]}" true 2>/dev/null && { ok=1; break; }; sleep 3; done
 [ $ok = 1 ] || { tail -n 60 prueba.log; kill $QP; exit 1; }
-"${SSH[@]}" 'set -e; test -f /etc/cloud/cloud-init.disabled; grep -q "console=ttyS0" /boot/grub/grub.cfg; grep -q "serial --speed" /boot/grub/grub.cfg; id alumno; command -v sudo; hostname; systemctl is-system-running || true; ip -4 -br a'
+"${SSH[@]}" 'set -e; test -f /etc/cloud/cloud-init.disabled; grep -q "console=ttyS0" /boot/grub/grub.cfg; grep -q "systemd.tty.rows.ttyS0=28" /boot/grub/grub.cfg; grep -q "serial --speed" /boot/grub/grub.cfg; test -f /etc/polkit-1/rules.d/50-serial-reboot.rules; id alumno; command -v sudo; hostname; systemctl is-system-running || true; ip -4 -br a'
 "${SSH[@]}" 'sync; poweroff' || true
 wait $QP || true
 # Se guarda solo el disco base (sin la capa de prueba), recomprimido: se quitan los bloques sueltos

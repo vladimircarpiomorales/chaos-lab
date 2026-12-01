@@ -11,8 +11,16 @@ trap salir HUP TERM INT
 pkill -f 'socat.*UNIX-CONNECT:/run/vm/[s]erial.sock' 2>/dev/null
 sleep 0.2
 echo $$ > "$PID"
-printf '\033[1;36m[consola serie de la VM — se vuelve a conectar sola si se reinicia; la VM tiene root/root y alumno/alumno]\033[0m\r\n'
-[ -s "$LOG" ] && tail -c 3000 "$LOG"
+printf '\033[1;36m[consola serie de la VM — se vuelve a conectar sola si se reinicia]\033[0m\r\n'
+# Al reproducir el final del registro, filtramos consultas del terminal (DSR ESC[6n, DA ESC[c, OSC ?, etc.) y el
+# salto 32766;32766H que systemd/agetty mandan al arrancar: si llegaran al xterm.js del navegador, contestaría con
+# ESC[fila;colR y esas respuestas entrarían a la VM como teclas en el prompt de login. Colores y formato se conservan.
+[ -s "$LOG" ] && tail -c 3000 "$LOG" | perl -0777 -pe '
+    s/\e\[(?:\??[0-9;]*n|[?>=]?[0-9;]*c|>[0-9;]*q|\??[0-9;]*\$p|(?:1[134689]|2[01])(?:;[0-9]*)?t|\?u|[01]?x|32766;32766H)//g;
+    s/\e\][0-9;]+;\?(?:\a|\e\\)//g;
+    s/\eP(?:\$q|\+q)[^\e\a]*(?:\e\\|\a)//g;
+    s/\eZ//g;
+'
 while :; do
     [ "$(cat "$PID" 2>/dev/null)" = "$$" ] || exit 0   # otra consola ha tomado el relevo
     if [ -S "$SOCK" ]; then
