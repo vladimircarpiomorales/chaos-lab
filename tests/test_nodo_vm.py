@@ -29,7 +29,33 @@ def test_el_pack_pasa_terminal_y_requiere_kvm():
 
 
 def test_la_imagen_vm_esta_registrada():
-    assert engine.IMAGE_CANDIDATES["vm"] == ["localhost/chaos-vm:2"]
+    assert engine.IMAGE_CANDIDATES["vm"] == ["localhost/chaos-vm:3"]
+
+
+def test_consola_sin_credenciales_y_filtra_consultas():
+    import pathlib, re, subprocess
+
+    consola = pathlib.Path(__file__).resolve().parents[1] / "images" / "vm" / "consola"
+    src = consola.read_text(encoding="utf-8")
+    assert "root/root" not in src and "alumno/alumno" not in src
+
+    m = re.search(r"perl -0777 -pe '([^']+)'", src)
+    assert m, "consola debe filtrar consultas del terminal al reproducir el registro"
+    muestra = (
+        b"[\x1b[0;32m  OK  \x1b[0m] Started \x1b[0;1;39mserial-getty@ttyS0\x1b[0m.\r\n"
+        b"\x1b[!p\x1b]104\x07\x1b[?7h\x1b[6n\x1b[32766;32766H\x1b[6n"
+        b"\x1b[c\x1b[>0c\x1b[>q\x1b[?2004$p\x1b[18t\x1b[?u\x1b]10;?\x07\x1b]11;?\x1b\\\x1bP$qm\x1b\\\x1bZ"
+        b"\r\nDebian GNU/Linux 13 debian-lab ttyS0\r\ndebian-lab login: "
+    )
+    out = subprocess.check_output(["perl", "-0777", "-pe", m.group(1)], input=muestra)
+    # Colores y texto intactos
+    assert b"\x1b[0;32m  OK  \x1b[0m" in out
+    assert b"\x1b[0;1;39mserial-getty@ttyS0\x1b[0m" in out
+    assert b"debian-lab login: " in out
+    # Todas las consultas del terminal y el salto 32766;32766H eliminados
+    for q in (b"\x1b[6n", b"\x1b[32766;32766H", b"\x1b[c", b"\x1b[>0c", b"\x1b[>q",
+              b"\x1b[?2004$p", b"\x1b[18t", b"\x1b[?u", b"\x1b]10;?", b"\x1b]11;?", b"\x1bP$qm", b"\x1bZ"):
+        assert q not in out
 
 
 def test_catalogo_avisa_de_kvm(monkeypatch):

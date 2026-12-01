@@ -34,7 +34,18 @@ write_files:
       GRUB_TIMEOUT_STYLE=menu
       GRUB_TERMINAL="console serial"
       GRUB_SERIAL_COMMAND="serial --speed=115200 --unit=0 --word=8 --parity=no --stop=1"
-      GRUB_CMDLINE_LINUX_DEFAULT="console=tty0 console=ttyS0,115200n8"
+      GRUB_CMDLINE_LINUX_DEFAULT="console=tty0 console=ttyS0,115200n8 systemd.tty.rows.ttyS0=28 systemd.tty.columns.ttyS0=110"
+  # La consola serie (ttyS0) no tiene asiento en logind, así que polkit no le aplica implicit active=yes como en tty1.
+  # Permitimos a alumno reiniciar desde la VM (equivalente al acceso físico en tty1) sin darle sudo ni privilegios de root.
+  - path: /etc/polkit-1/rules.d/50-serial-reboot.rules
+    content: |
+      polkit.addRule(function(action, subject) {
+          if ((action.id == "org.freedesktop.login1.reboot" ||
+               action.id == "org.freedesktop.login1.reboot-multiple-sessions") &&
+              subject.user == "alumno") {
+              return polkit.Result.YES;
+          }
+      });
   # El corrector entra como root por clave; la contraseña sigue valiendo para alumno
   - path: /etc/ssh/sshd_config.d/99-chaos.conf
     content: |

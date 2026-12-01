@@ -11,7 +11,7 @@ RT="${CHAOS_RUNTIME:-}"; [ -z "$RT" ] && { command -v podman >/dev/null 2>&1 && 
 if [ "${1:-}" = "--medir" ]; then
     KVM=(); [ -w /dev/kvm ] && KVM=(--device /dev/kvm); [ "$RT" = podman ] && [ -w /dev/kvm ] && KVM+=(--group-add keep-groups)
     "$RT" rm -f vmseco-medida >/dev/null 2>&1
-    "$RT" run -d --rm --name vmseco-medida --memory 1280m "${KVM[@]}" localhost/chaos-vm:2 sleep 600 >/dev/null || exit 2
+    "$RT" run -d --rm --name vmseco-medida --memory 1280m "${KVM[@]}" localhost/chaos-vm:3 sleep 600 >/dev/null || exit 2
     t0=$(date +%s.%N)
     "$RT" exec vmseco-medida vm-iniciar
     "$RT" exec vmseco-medida vm-esperar 300; rc=$?

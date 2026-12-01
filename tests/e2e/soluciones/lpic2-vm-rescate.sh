@@ -10,10 +10,12 @@ fi
 KV="6.12.118+deb13-cloud-amd64"
 contar() { "$RT" exec "$C_VM" sh -c 'grep -c "GNU GRUB" /run/vm/serial.log'; }
 n0=$(contar)
-"$RT" exec "$C_VM" vm-reiniciar
-for _ in $(seq 1 90); do
+# Como hace el alumno: entra por la consola serie como alumno (sin sudo) y reinicia con systemctl reboot
+"$RT" exec "$C_VM" vm-teclear -d 2 '' 'alumno' 'alumno'
+"$RT" exec "$C_VM" vm-teclear -d 1 'systemctl reboot'
+for _ in $(seq 1 180); do
     [ "$(contar)" -gt "$n0" ] && break
-    sleep 1
+    sleep 0.5
 done
 "$RT" exec "$C_VM" vm-teclear -d 1 'c' \
     'set root=(hd0,gpt1)' \

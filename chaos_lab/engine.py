@@ -75,7 +75,7 @@ IMAGE_CANDIDATES: dict[str, list[str]] = {
     ],
     # Nodo VM (images/vm): QEMU/KVM + disco base Debian 13. Sin imagen de respaldo.
     "vm": [
-        "localhost/chaos-vm:2",
+        "localhost/chaos-vm:3",
     ],
     "rocky": [
         "localhost/chaos-rocky:1",
