@@ -321,12 +321,12 @@
   },
   "lpic1-suid": {
     "title": "SUID file audit",
-    "briefing": "An auditor asks you for two things:\n1. Save to `suid.txt` the list of SUID files inside `/usr/bin` (paths only, one per line, sorted).\n2. In the `sospechoso/` directory there is a program called `copia-de-bash` with SUID that shouldn't have it. Remove the SUID without changing the rest of its permissions.\nYour terminal opens in the challenge directory (`/home/alumno/retos/r102-suid`); files requested without a path go there.",
+    "briefing": "An auditor asks you for two things:\n1. Save to `suid.txt` the list of SUID files inside `/usr/bin` (paths only, one per line, sorted).\n2. In the `sospechoso/` directory there is a program called `copia-de-bash` with SUID that shouldn't have it. Remove the SUID without changing the rest of its permissions (it belongs to `root`: use `sudo`).\nYour terminal opens in the challenge directory (`/home/alumno/retos/r102-suid`); files requested without a path go there.",
     "blind_alert": "AUDIT [PERMISSIONS] · A program copied from the system keeps the SUID bit and shouldn't.",
     "hints": [
       "The SUID bit makes a program run with its owner's privileges. `find` knows how to search by permissions.",
       "`find /usr/bin -perm -MODO -type f` with the SUID mode, and `sort` to sort. To remove only that bit, `chmod` with `u-s`.",
-      "`find /usr/bin -perm -4000 -type f | sort > suid.txt` and `chmod u-s sospechoso/copia-de-bash`. If you use a numeric mode, be careful to leave `755`."
+      "`find /usr/bin -perm -4000 -type f | sort > suid.txt` and `sudo chmod u-s sospechoso/copia-de-bash`. If you use a numeric mode, be careful to leave `755`."
     ],
     "solution_summary": "`find /usr/bin -perm -4000 -type f | sort > suid.txt` lists the files with SUID (`-4000` requires that bit, regardless of the rest). `chmod u-s` removes only that bit and leaves the `755` mode intact.",
     "checks": {
