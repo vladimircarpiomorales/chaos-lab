@@ -29,7 +29,7 @@ def test_el_pack_pasa_terminal_y_requiere_kvm():
 
 
 def test_la_imagen_vm_esta_registrada():
-    assert engine.IMAGE_CANDIDATES["vm"] == ["localhost/chaos-vm:1"]
+    assert engine.IMAGE_CANDIDATES["vm"] == ["localhost/chaos-vm:2"]
 
 
 def test_catalogo_avisa_de_kvm(monkeypatch):

@@ -10,6 +10,9 @@ package_update: true
 packages:
   - nfs-kernel-server
   - nfs-common
+  - mdadm
+  - lvm2
+  - xfsprogs
 users:
   - name: alumno
     gecos: Alumno
@@ -44,6 +47,8 @@ runcmd:
   - chmod 600 /root/.ssh/authorized_keys
   # NFS instalado pero parado y deshabilitado: los escenarios lo montan y lo habilitan
   - systemctl disable --now nfs-server.service || true
+  # mdadm: nada de monitor ni comprobaciones periódicas (los escenarios de RAID lo montan a mano)
+  - systemctl disable --now mdmonitor.service mdcheck_start.timer mdcheck_continue.timer mdmonitor-oneshot.timer || true
   - update-grub
   - systemctl enable serial-getty@ttyS0.service
   - touch /etc/cloud/cloud-init.disabled

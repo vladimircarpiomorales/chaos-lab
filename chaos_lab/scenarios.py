@@ -2077,6 +2077,7 @@ SCENARIO_CATALOG += load_pack("redes")
 SCENARIO_CATALOG += load_pack("dnslab")
 SCENARIO_CATALOG += load_pack("arranque")
 SCENARIO_CATALOG += load_pack("lpic1_vm")
+SCENARIO_CATALOG += load_pack("lpic2_vm")
 
 SCENARIOS_BY_ID: dict[str, dict[str, Any]] = {s["id"]: s for s in SCENARIO_CATALOG}
 
