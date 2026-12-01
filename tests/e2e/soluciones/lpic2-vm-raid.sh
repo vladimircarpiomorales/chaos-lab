@@ -15,7 +15,8 @@ printf 'HOMEHOST <system>\nMAILADDR root\n' > /etc/mdadm/mdadm.conf
 cat /tmp/arrays.conf >> /etc/mdadm/mdadm.conf
 mdadm --assemble --scan --run
 mdadm --detail --scan
-M=$(readlink -f /dev/md/debian-lab:0)
+M=$(awk '/^md/{print "/dev/"$1; exit}' /proc/mdstat)
+test -n "$M"
 mdadm "$M" --add /dev/vdb2
 mdadm --wait "$M" || true
 grep -q '\[UU\]' /proc/mdstat

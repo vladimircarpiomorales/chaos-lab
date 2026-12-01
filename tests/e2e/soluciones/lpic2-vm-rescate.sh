@@ -7,26 +7,29 @@ if [ "${SOL:-}" = chapuza ]; then
     "$RT" exec "$C_VM" vm-ssh 'echo "root:Recuperar2025!" | chpasswd; echo "alumno ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/alumno; sync'
     exit 0
 fi
-GRUBS="$("$RT" exec "$C_VM" grep -c 'GNU  GRUB' /run/vm/serial.log)"
+KV="6.12.118+deb13-cloud-amd64"
+contar() { "$RT" exec "$C_VM" sh -c 'grep -c "GNU GRUB" /run/vm/serial.log'; }
+n0=$(contar)
 "$RT" exec "$C_VM" vm-reiniciar
 for _ in $(seq 1 90); do
-    [ "$("$RT" exec "$C_VM" grep -c 'GNU  GRUB' /run/vm/serial.log)" -gt "$GRUBS" ] && break
+    [ "$(contar)" -gt "$n0" ] && break
+    sleep 1
+done
+"$RT" exec "$C_VM" vm-teclear -d 1 'c' \
+    'set root=(hd0,gpt1)' \
+    "linux /boot/vmlinuz-$KV root=/dev/vda1 ro console=tty0 console=ttyS0,115200n8 init=/bin/bash" \
+    "initrd /boot/initrd.img-$KV" \
+    'boot'
+for _ in $(seq 1 60); do
+    "$RT" exec "$C_VM" grep -qE 'bash-[0-9.]+#|root@\(none\):/#|:/#' /run/vm/serial.log 2>/dev/null && break
     sleep 1
 done
 sleep 2
-"$RT" exec "$C_VM" bash -c 'printf c | socat - UNIX-CONNECT:/run/vm/serial.sock'
-sleep 2
-K="$("$RT" exec "$C_VM" vm-ssh 'ls /boot/vmlinuz-*' 2>/dev/null)"   # (ya no hay SSH: se sabe por la versión del núcleo de la VM)
 "$RT" exec "$C_VM" vm-teclear -d 2 \
-    'set root=(hd0,gpt1)' \
-    'linux /boot/vmlinuz-6.12.118+deb13-cloud-amd64 root=/dev/vda1 rw console=tty0 console=ttyS0,115200n8 init=/bin/bash' \
-    'boot'
-sleep 20
-"$RT" exec "$C_VM" vm-teclear -d 3 \
     'mount -o remount,rw /' \
     'echo "root:Recuperar2025!" | chpasswd' \
     'usermod -aG sudo alumno' \
     'sync' \
     'exec /sbin/init'
 "$RT" exec "$C_VM" vm-esperar 240
-sleep 5
+sleep 3

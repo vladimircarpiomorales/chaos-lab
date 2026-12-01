@@ -8,13 +8,12 @@ if [ "${SOL:-}" = chapuza ]; then
     exit 0
 fi
 if [ "${SOL:-}" = parcial ]; then
-    "$RT" exec "$C_VM" vm-ssh 'set -e; rm -f /etc/sysctl.d/99-herencia.conf; echo "net.ipv4.ip_forward = 1" >> /etc/sysctl.d/90-aula.conf; sysctl --system >/dev/null'
+    "$RT" exec "$C_VM" vm-ssh 'set -e; rm -f /etc/sysctl.d/95-herencia.conf; echo "net.ipv4.ip_forward = 1" >> /etc/sysctl.d/90-aula.conf; sysctl --system >/dev/null'
     exit 0
 fi
 "$RT" exec -i "$C_VM" vm-ssh 'bash -s' <<'FIX'
 set -e
-rm -f /etc/sysctl.d/99-herencia.conf
-sed -i '/^kernel.panic/d' /etc/sysctl.conf
+rm -f /etc/sysctl.d/95-herencia.conf /etc/sysctl.d/99-local.conf
 echo 'net.ipv4.ip_forward = 1' >> /etc/sysctl.d/90-aula.conf
 sysctl --system >/dev/null
 sync
