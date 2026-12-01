@@ -40,5 +40,26 @@
       "los ficheros de /importante conservan su contenido exacto": "the files in /importante keep their exact content",
       "logs.img supera e2fsck -fn sin errores": "logs.img passes e2fsck -fn without errors"
     }
+  },
+  "lpic2-fuentes-compilar": {
+    "title": "Installing a tool from source with a shared library",
+    "briefing": "The classroom needs the `contador` 1.2 tool installed from source in `/opt/contador`: there is no distribution package. In `/home/alumno/src/` you have the tarball `contador-1.2.tar.bz2` and a vendor patch `contador-1.2-fix.patch` that fixes a build error.\n\nA previous attempt left an older version installed that appears earlier in `PATH` and produces the wrong result; remove it and leave a `/usr/local/bin/contador` symlink pointing to the new version in its place.\n\nThe program uses the shared library `libcuenta.so.1`. After installing in `/opt/contador`, the library must be registered in the system dynamic linker cache (without using `LD_LIBRARY_PATH` or copying it into system library directories); the manual page must be installed and discoverable.",
+    "blind_alert": "REQUEST [BUILD] · Install contador 1.2 from source, remove the old version, and leave its shared library resolved.",
+    "hints": [
+      "Look in `/home/alumno/src/`. Extract the tarball and read `./configure --help`; check what `contador --version` and `contador suma 2 3` return in a normal shell before touching anything. The tarball includes a simple `configure` script and the C sources.",
+      "The patch must be applied with `patch -p1` inside the extracted directory before compiling; without it, `make` fails with a real `gcc` error. The old 1.1 version has its own directory and a `make uninstall` target that removes what was installed. After `./configure --prefix=/opt/contador` and installing, the binary will not find `libcuenta.so.1` until you register its directory with the dynamic linker.",
+      "`cd /home/alumno/src`, extract with `tar -xjf contador-1.2.tar.bz2`, `cd contador-1.2`, `patch -p1 < ../contador-1.2-fix.patch`, `./configure --prefix=/opt/contador`, `make`, `sudo make install`. Then `sudo make -C ../contador-1.1 uninstall`, `sudo ln -sf /opt/contador/bin/contador /usr/local/bin/contador`, create `/etc/ld.so.conf.d/contador.conf` containing `/opt/contador/lib`, and run `sudo ldconfig`."
+    ],
+    "solution_summary": "1. The `contador-1.2-fix.patch` patch fixed `prinft` to `printf` and the version string in `contador.c`; without it `make` fails. It was applied with `patch -p1` and built with `./configure --prefix=/opt/contador && make && sudo make install`.\n2. Version 1.1 in `/home/alumno/src/contador-1.1` was removed with `sudo make uninstall`; the symlink `/usr/local/bin/contador -> /opt/contador/bin/contador` was created.\n3. `/etc/ld.so.conf.d/contador.conf` was created with `/opt/contador/lib` and `ldconfig` was run so `ldd` and `ldconfig -p` resolve `libcuenta.so.1` without `LD_LIBRARY_PATH` or copies in `/usr/lib`.",
+    "checks": {
+      "contador responde con la versión 1.2 en un shell de login limpio": "contador responds with version 1.2 in a clean login shell",
+      "contador suma correctamente dos enteros": "contador adds two integers correctly",
+      "el binario de /opt/contador resuelve libcuenta.so.1 desde su instalación": "the binary in /opt/contador resolves libcuenta.so.1 from its own installation",
+      "la caché del enlazador dinámico incluye libcuenta.so.1 desde /opt/contador": "the dynamic linker cache includes libcuenta.so.1 from /opt/contador",
+      "la página de manual de contador está instalada y localizable": "the contador man page is installed and discoverable",
+      "solo queda el enlace /usr/local/bin/contador sin restos de la versión antigua": "only the /usr/local/bin/contador symlink remains with no leftovers from the old version",
+      "no se usa LD_LIBRARY_PATH en el entorno ni en ficheros de perfil": "LD_LIBRARY_PATH is not set in the environment or profile files",
+      "libcuenta.so.1 no se ha copiado en los directorios de bibliotecas del sistema": "libcuenta.so.1 has not been copied into system library directories"
+    }
   }
 }
