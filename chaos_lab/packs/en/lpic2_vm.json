@@ -1,0 +1,341 @@
+{
+ "lpic2-vm-modulos": {
+  "title": "Lab ISO image mounts are failing",
+  "briefing": "The Debian 13 VM (your terminal is its **serial console**, user `root`, password `root`) serves lab disk images mounted with loop devices. Right now `mount -o loop` fails. Get loop devices working again so they stay available after a reboot, with partition support (at least 4 per device). Also write the exact running kernel version (the output of `uname -r`) to `/root/kernel.txt`. The checker connects over SSH and verifies what you configured; it does not reboot the VM.",
+  "blind_alert": "INCIDENT [Kernel] · On the Debian VM, mounting disk images fails with a loop device error.",
+  "hints": [
+   "Start from the symptom: what do `mount` or `losetup -f` report? Is the kernel module that provides loop devices loaded (`lsmod`, `modinfo loop`)? Try loading it with `modprobe -v` and see what happens.",
+   "Module configuration lives in `/etc/modprobe.d/` and `modprobe -c` shows what is actually applied. One file handles that module in a way that prevents even loading it manually. Module options are set with `options`, and loading on every boot is configured with a file in `/etc/modules-load.d/`.",
+   "`modprobe -c | grep loop` to see what blocks it; delete that file from `/etc/modprobe.d/`; create `/etc/modprobe.d/loop.conf` with `options loop max_part=4` (the kernel rounds up to 7) and `/etc/modules-load.d/loop.conf` with `loop`; `modprobe loop`; check `cat /sys/module/loop/parameters/max_part`; `uname -r > /root/kernel.txt`."
+  ],
+  "solution_summary": "`modprobe -c` shows what modprobe actually applies: a file in `/etc/modprobe.d/` put `loop` on the blacklist (`blacklist`, which only prevents automatic loading) and also overrode it with `install loop /bin/false`, so not even `modprobe loop` manually can load it. Delete that file, add `options loop max_part=4` (so loop devices support partitions; the kernel rounds `max_part` up to 2^n−1, so 4 becomes 7) and a file in `/etc/modules-load.d/` containing `loop`, so systemd-modules-load loads it on every boot. `modprobe loop` loads it right away, and `uname -r` gives the required version. Shortcuts rejected by the checker: loading the module with `insmod` and the parameter (only lasts until reboot) or removing the block without setting the option or boot-time loading.",
+  "checks": {
+   "La VM responde por SSH": "The VM answers over SSH",
+   "El módulo loop está cargado": "The loop module is loaded",
+   "Los dispositivos loop admiten particiones (al menos 4 por dispositivo)": "Loop devices support partitions (at least 4 per device)",
+   "Montar una imagen por loop funciona": "Mounting an image via loop works",
+   "Ninguna regla de módulos bloquea la carga de loop": "No module rule blocks loading loop",
+   "La opción de particiones queda configurada de forma persistente": "The partition option is persistently configured",
+   "El módulo loop se carga en cada arranque": "The loop module is loaded on every boot",
+   "/root/kernel.txt contiene la versión exacta del kernel en ejecución": "/root/kernel.txt contains the exact running kernel version"
+  },
+  "nodes": {
+   "vm": {
+    "runs": "Full Debian 13 (QEMU/KVM): your terminal is its serial console",
+    "look": [
+     "loaded modules and kernel module configuration",
+     "kernel messages and modprobe files"
+    ]
+   }
+  },
+  "links": []
+ },
+ "lpic2-vm-sysctl": {
+  "title": "Kernel parameters do not survive a reboot",
+  "briefing": "The Debian 13 VM (your terminal is its **serial console**, user `root`, password `root`) must keep these kernel values both live and across every reboot: `net.ipv4.ip_forward=1`, `vm.swappiness=10` and `kernel.panic=10`. Right now that is not the case: one value is only set live and the others are overwritten by conflicting persistent configuration files. Leave all three values correct now and persistently configured, without leaving any file that contradicts them. Do not change anything else. The checker connects over SSH and does not reboot the VM.",
+  "blind_alert": "INCIDENT [Kernel] · The server's network and memory settings do not persist across reboots.",
+  "hints": [
+   "Compare the live value (`sysctl -n clave`) with what a boot would apply: which files does the system read at boot? Check `/etc/sysctl.d/` and `/usr/lib/sysctl.d/`; `systemd-analyze cat-config sysctl.d` displays them in the order they are read.",
+   "If a key appears in multiple files, the last value read wins. There are contradictions in more than one file in `/etc/sysctl.d/`, and one value is only correct live: nothing sets it persistently.",
+   "`systemd-analyze cat-config sysctl.d | grep -E 'ip_forward|swappiness|panic'`; fix or remove the conflicting lines in `/etc/sysctl.d/` and leave the three correct values; apply with `sysctl --system` and verify with `sysctl -n`."
+  ],
+  "solution_summary": "`sysctl -w` only changes the live value; what survives a reboot is what `systemd-sysctl` reads at boot: `/usr/lib/sysctl.d/*.conf` and `/etc/sysctl.d/*.conf` in alphabetical order, where the last entry for a key wins. Here one file (`95-herencia.conf`) overrode `vm.swappiness` and set `net.ipv4.ip_forward` to 0 (which was only set to 1 live), and a later file (`99-local.conf`) reset `kernel.panic` to 0. Remove or fix those lines, add `net.ipv4.ip_forward = 1` in `/etc/sysctl.d/`, and apply with `sysctl --system`. `systemd-analyze cat-config sysctl.d` shows the effective read order. Shortcuts rejected by the checker: using `sysctl -w` without updating files, or fixing only some of the conflicting files.",
+  "checks": {
+   "La VM responde por SSH": "The VM answers over SSH",
+   "net.ipv4.ip_forward vale 1 en caliente": "net.ipv4.ip_forward is 1 live",
+   "vm.swappiness vale 10 en caliente": "vm.swappiness is 10 live",
+   "kernel.panic vale 10 en caliente": "kernel.panic is 10 live",
+   "La configuración persistente deja net.ipv4.ip_forward en 1": "Persistent configuration sets net.ipv4.ip_forward to 1",
+   "La configuración persistente deja vm.swappiness en 10": "Persistent configuration sets vm.swappiness to 10",
+   "La configuración persistente deja kernel.panic en 10": "Persistent configuration sets kernel.panic to 10",
+   "Ningún fichero de configuración contradice esos valores": "No configuration file contradicts those values"
+  },
+  "nodes": {
+   "vm": {
+    "runs": "Full Debian 13 (QEMU/KVM): your terminal is its serial console",
+    "look": [
+     "current parameters with sysctl",
+     "persistent configuration files in /etc/sysctl.d/"
+    ]
+   }
+  },
+  "links": []
+ },
+ "lpic2-vm-target": {
+  "title": "The lab boot marker does not appear",
+  "briefing": "The Debian 13 VM (your terminal is its **serial console**, user `root`, password `root`) must boot by default into **multi-user** mode (no graphical environment) and run `aula-inicio.service` (a unit in `/etc/systemd/system/`) on every boot, writing `aula-inicio-ok` to `/var/lib/aula/inicio`. The unit must run **after the network is online** and pull that network target in. Right now it does not create its marker. Your fix must persist across reboots; the checker connects over SSH and does not reboot the VM.",
+  "blind_alert": "INCIDENT [Boot] · The lab server does not leave its boot marker and starts in a mode other than the working target.",
+  "hints": [
+   "Several separate systemd settings are involved: which mode it boots into by default, which target the unit attaches to (its `[Install]` section), and what it actually executes. `systemctl cat aula-inicio.service` shows the unit together with all overrides.",
+   "The unit is enabled, but under a different target from the one you need; also, a drop-in file in `/etc/systemd/system/aula-inicio.service.d/` changes what it runs. Waiting for the network is not just ordering with `After=`: the unit must also pull it in with `Wants=`.",
+   "`systemctl get-default` and `systemctl set-default multi-user.target`; remove the drop-in; in the unit set `After=network-online.target`, `Wants=network-online.target` and `WantedBy=multi-user.target`; `systemctl daemon-reload`; `systemctl disable aula-inicio.service` and `systemctl enable --now aula-inicio.service`; verify with `systemctl list-dependencies multi-user.target`."
+  ],
+  "solution_summary": "`default.target` points to the mode the machine boots into (here graphical.target, changed with `systemctl set-default multi-user.target`). The unit was enabled under graphical.target (`WantedBy=`), so it never ran in multi-user mode: disable it, set `WantedBy=multi-user.target` and enable it again. A drop-in also cleared `ExecStart=` and replaced it with `/bin/false`: delete it. And to run after the network is up, `After=network-online.target` only sets order without starting it; you also need `Wants=network-online.target`. `systemctl enable --now` writes the marker now and on every boot. Shortcut rejected by the checker: running the script manually (the marker exists, but the unit remains broken).",
+  "checks": {
+   "La VM responde por SSH": "The VM answers over SSH",
+   "La VM arranca por defecto en modo multiusuario (sin gráfico)": "The VM boots by default into multi-user mode (no graphical target)",
+   "aula-inicio.service cuelga del modo multiusuario (se arranca con él)": "aula-inicio.service is pulled in by multi-user mode",
+   "La unidad ejecuta el script del aula (nada la sobrescribe)": "The unit runs the lab script (nothing overrides it)",
+   "La unidad se ordena después de que la red esté operativa": "The unit is ordered after the network is online",
+   "La unidad pide que la red esté operativa (no solo se ordena)": "The unit pulls in the network-online target (not just ordering)",
+   "La unidad ha dejado su marca en /var/lib/aula/inicio": "The unit has written its marker to /var/lib/aula/inicio",
+   "systemd-analyze verify no encuentra problemas en la unidad": "systemd-analyze verify finds no issues in the unit"
+  },
+  "nodes": {
+   "vm": {
+    "runs": "Full Debian 13 (QEMU/KVM): your terminal is its serial console",
+    "look": [
+     "what the default boot target points to",
+     "the lab unit, its dependencies and its drop-ins"
+    ]
+   }
+  },
+  "links": []
+ },
+ "lpic2-vm-rescate": {
+  "title": "There is no way to log in as root",
+  "briefing": "On the Debian 13 VM (your terminal is its **serial console**) the `root` account is locked and user `alumno` (password `alumno`) can no longer use `sudo`. Recover access by booting the machine into a recovery shell from GRUB (the root password is unknown), set the `root` password to `Recuperar2025!`, restore `sudo` privileges to `alumno`, and leave the VM running normally with systemd as usual. The checker connects over SSH, so it only sees the VM once it has returned to normal boot. GRUB is visible for a few seconds on boot: if you restart with `reboot`, watch the console right away.",
+  "blind_alert": "INCIDENT [System] · Nobody can log in as root on the Debian VM and user alumno has lost administrative privileges.",
+  "hints": [
+   "systemd's rescue mode (`systemd.unit=rescue.target`) asks for the root password, which is locked. You have to bypass the init system: at the GRUB menu, `e` edits the entry (and `c` opens a command line). Look at which kernel parameter decides the first program to run.",
+   "Boot with `init=/bin/bash` on the `linux` line. That shell starts with the root filesystem mounted read-only: you must remount it read-write before changing anything. When done, hand boot back over to systemd.",
+   "In GRUB, press `e`, append ` init=/bin/bash` to the end of the `linux` line and boot with Ctrl+X; once inside: `mount -o remount,rw /`, `passwd root`, `usermod -aG sudo alumno`, `sync` and `exec /sbin/init` (or `reboot -f`). Then check with `id alumno`."
+  ],
+  "solution_summary": "With the root password locked, not even systemd rescue mode helps. Edit the GRUB entry (`e`) and append `init=/bin/bash` to the `linux` line: the kernel starts a root shell as PID 1, without systemd or passwords. The root filesystem is mounted read-only, so run `mount -o remount,rw /`; then `passwd root` (or `chpasswd`) and `usermod -aG sudo alumno` restore access, `sync` and `exec /sbin/init` resumes normal boot (or `reboot -f`). The GRUB edit is temporary: it only applies to that boot. Shortcut rejected by the checker: giving alumno a file in `/etc/sudoers.d` instead of adding it back to the `sudo` group.",
+  "checks": {
+   "La VM responde por SSH": "The VM answers over SSH",
+   "root tiene la contraseña Recuperar2025!": "root has password Recuperar2025!",
+   "alumno conserva su contraseña (no se ha roto nada más)": "alumno keeps its password (nothing else was broken)",
+   "alumno vuelve a pertenecer al grupo sudo": "alumno belongs to the sudo group again",
+   "alumno puede ejecutar órdenes con sudo": "alumno can run commands with sudo",
+   "La VM ha vuelto al arranque normal con systemd como proceso 1": "The VM is back to normal boot with systemd as PID 1"
+  },
+  "nodes": {
+   "vm": {
+    "runs": "Full Debian 13 (QEMU/KVM): your terminal is its serial console",
+    "look": [
+     "how to boot a recovery shell with GRUB",
+     "the state of the root and alumno accounts"
+    ]
+   }
+  },
+  "links": []
+ },
+ "lpic2-vm-avisos": {
+  "title": "Maintenance notices for users",
+  "briefing": "Configure the Debian 13 VM (your terminal is its **serial console**, user `root`, password `root`) to notify users of scheduled maintenance. The exact notice text (without quotes) is: `Aviso de mantenimiento del aula: sábado 02:00-04:00 UTC`. It must be shown before logging in on the console, before authenticating over SSH (the SSH server must display it as a network banner), and after logging in. Also schedule a system reboot for 30 minutes from now with the message \"Aula en mantenimiento: se reiniciará en 30 minutos\", notifying logged-in users. The checker only verifies what is configured and scheduled, and does not cancel it: when you finish, cancel the reboot if you do not want the VM to restart on its own.",
+  "blind_alert": "PLANNING [System] · The Debian VM must warn incoming users about maintenance and have its reboot scheduled.",
+  "hints": [
+   "Each message has its own file: what appears before console login, before network authentication, and after login. The SSH server also has a directive to display a file as a banner: check the effective configuration (`sshd -T`), not just the main file.",
+   "In the SSH server configuration, the first value read for each directive wins, and the main config includes `/etc/ssh/sshd_config.d/` first. Check if anything there overrides your banner. Reload the service to apply changes. Scheduling a reboot uses the same command that shuts down the system, with a delay and message.",
+   "Write the text to `/etc/issue`, `/etc/issue.net` and `/etc/motd`; set `Banner /etc/issue.net` where it actually takes effect (a file in `/etc/ssh/sshd_config.d/` read before the inherited one, or edit that file); `sshd -T | grep banner`; `systemctl reload ssh`; `shutdown -r +30 \"Aula en mantenimiento: se reiniciará en 30 minutos\"`; `shutdown --show`; `shutdown -c` cancels it."
+  ],
+  "solution_summary": "`/etc/issue` is shown before console login, `/etc/issue.net` is the banner the SSH server shows before authentication (`Banner` directive) and `/etc/motd` is shown after login. All three carry the notice. In SSH configuration the first value of each directive wins, and because `sshd_config` includes `sshd_config.d/*.conf` at the top, an inherited `Banner none` there overrides a `Banner` appended to the end of `sshd_config`: fix it where it lives, check with `sshd -T` and reload the service. The reboot with notice is scheduled with `shutdown -r +30 \"mensaje\"` (notifying logged-in users) and `shutdown -c` cancels it. Shortcuts rejected by the checker: appending `Banner` to the end of `sshd_config` (has no effect) or not reloading SSH.",
+  "checks": {
+   "La VM responde por SSH": "The VM answers over SSH",
+   "El aviso se muestra antes de entrar por la consola": "The notice is shown before console login",
+   "El aviso se muestra antes de entrar por red": "The notice is shown before network login",
+   "El aviso se muestra después de iniciar sesión": "The notice is shown after login",
+   "La configuración del servidor SSH activa el banner de red": "The SSH server configuration enables the network banner",
+   "El servidor SSH en marcha ya enseña el aviso antes de autenticar": "The running SSH server displays the notice before authentication",
+   "Hay un reinicio programado (no un apagado)": "A reboot is scheduled (not a poweroff)",
+   "El reinicio programado lleva el mensaje pedido": "The scheduled reboot carries the requested message",
+   "El reinicio programado es para dentro de unos 30 minutos": "The scheduled reboot is set for about 30 minutes from now"
+  },
+  "nodes": {
+   "vm": {
+    "runs": "Full Debian 13 (QEMU/KVM): your terminal is its serial console",
+    "look": [
+     "login notice files",
+     "SSH server configuration and scheduled shutdowns"
+    ]
+   }
+  },
+  "links": []
+ },
+ "lpic2-vm-montajes": {
+  "title": "The archive disk does not mount and swap fails to start",
+  "briefing": "The Debian 13 VM (your terminal is its **serial console**, user `root`, password `root`) boots, but the lab archive disk (label `ARCHIVO`) is not mounted at `/srv/archivo` and the swap file (`/swapfile`) is not active. There is an enabled lab `.mount` unit for that disk and a swap entry in `/etc/fstab`. Leave the disk mounted at `/srv/archivo` **by its systemd unit** and swap active with safe permissions for a swap file, so both survive a reboot. Do not lose the data on the disk. The checker connects over SSH and does not reboot the VM.",
+  "blind_alert": "INCIDENT [Filesystem] · On the Debian VM, the archive disk is not mounted after boot and swap is not activated.",
+  "hints": [
+   "Check which unit manages `/srv/archivo` (`systemctl cat srv-archivo.mount`), why it fails (`systemctl status srv-archivo.mount`, `journalctl -u srv-archivo.mount`), and what `swapon` reports when activating swap (`swapon -a`).",
+   "The unit points to a nonexistent partition; the real disk has a label. As for swap, `/swapfile` is just a newly allocated file: does it have the header `swapon` expects? Also check its permissions (`ls -l /swapfile`): other users must not be able to read it.",
+   "Change `What=` to `/dev/disk/by-label/ARCHIVO` in `/etc/systemd/system/srv-archivo.mount`, `systemctl daemon-reload` and `systemctl restart srv-archivo.mount`. Swap: `chmod 600 /swapfile`, `mkswap /swapfile`, `swapon -a`. Verify with `findmnt /srv/archivo`, `swapon --show` and `systemctl is-enabled srv-archivo.mount`."
+  ],
+  "solution_summary": "The `srv-archivo.mount` unit was enabled but had `What=/dev/vdb2`, a nonexistent partition: systemd tried and failed. Fix `What=/dev/disk/by-label/ARCHIVO` (the label does not depend on disk ordering), reload systemd (`daemon-reload`) and restart the unit. `/swapfile` was allocated without a swap signature (missing `mkswap`) and had mode 644: run `chmod 600`, `mkswap /swapfile` and `swapon -a`; the `/etc/fstab` line keeps it active on every boot. Shortcuts rejected by the checker: mounting the partition manually with `mount` on `/srv/archivo` without fixing the unit, or leaving swap with unsafe permissions.",
+  "checks": {
+   "La VM responde por SSH": "The VM answers over SSH",
+   "La unidad srv-archivo.mount está activa y el disco montado": "The srv-archivo.mount unit is active and the disk is mounted",
+   "La unidad apunta a la partición con etiqueta ARCHIVO": "The unit points to the partition labeled ARCHIVO",
+   "Lo montado en /srv/archivo es ese disco, con sus datos intactos": "What is mounted on /srv/archivo is that disk, with its data intact",
+   "La unidad srv-archivo.mount está habilitada para los próximos arranques": "The srv-archivo.mount unit is enabled for future boots",
+   "La swap en fichero está activa": "The swap file is active",
+   "El fichero de swap solo es accesible por root": "The swap file is only accessible by root",
+   "La swap sigue en /etc/fstab para los próximos arranques (sin noauto)": "Swap remains in /etc/fstab for future boots (without noauto)"
+  },
+  "nodes": {
+   "vm": {
+    "runs": "Full Debian 13 (QEMU/KVM): your terminal is its serial console",
+    "look": [
+     "the state of systemd units",
+     "swap and its permissions"
+    ]
+   }
+  },
+  "links": []
+ },
+ "lpic2-vm-fsck": {
+  "title": "The data disk is not recognized when mounting",
+  "briefing": "The Debian 13 VM (your terminal is its **serial console**, user `root`, password `root`) has a second disk with a data partition (`/dev/vdb1`, label `DATOS`) that should mount on `/srv/datos`, but mounting fails because its filesystem is not recognized. Repair it **without formatting** (it contains a unique marker, `sello.txt`, which must remain intact), mount it at `/srv/datos`, and configure it with 10% reserved blocks and no forced check by mount count or time interval. The mount must persist across reboots (`/etc/fstab`). The checker connects over SSH and does not reboot the VM.",
+  "blind_alert": "INCIDENT [Filesystem] · On the Debian VM, the data disk fails to mount: its filesystem is not recognized.",
+  "hints": [
+   "The first sector is not the only place where ext2/3/4 stores filesystem metadata: there are backup superblocks in other block groups. `dumpe2fs` no longer works (the primary superblock is damaged), but a dry-run option of `mke2fs` shows where those backups would be placed without writing anything.",
+   "`mke2fs -n /dev/vdb1` (with `-n` it creates nothing) lists the backup locations; `e2fsck -b <bloque>` repairs from one of them. Then tune the parameters with `tune2fs` (`-m` for reserved percentage, `-c` for mount count, `-i` for time interval).",
+   "`mke2fs -n /dev/vdb1` (the first backup is usually at block 32768); `e2fsck -b 32768 -y /dev/vdb1`; `tune2fs -m 10 -c 0 -i 0 /dev/vdb1`; `mkdir -p /srv/datos`; add an entry in `/etc/fstab` and `mount /srv/datos`."
+  ],
+  "solution_summary": "The primary superblock (and group descriptor table) were zeroed out, so the kernel did not recognize the filesystem, but ext4 keeps backup copies in other block groups. `mke2fs -n /dev/vdb1` (simulation: writes nothing) calculates where they live, and `e2fsck -b 32768 -y /dev/vdb1` restores the primary from the first backup without touching the data (`sello.txt` stays intact). `tune2fs -m 10` sets 10% reserved blocks, and `-c 0 -i 0` disables forced checks by mount count and time interval. Mount it on `/srv/datos` and persist it in `/etc/fstab`. Shortcut rejected by the checker: reformatting with `mkfs.ext4`, which makes the disk mountable but destroys the marker.",
+  "checks": {
+   "La VM responde por SSH": "The VM answers over SSH",
+   "El disco de datos está montado en /srv/datos": "The data disk is mounted on /srv/datos",
+   "La marca original sigue en el disco (no se ha formateado)": "The original marker is still on the disk (it was not formatted)",
+   "El sistema de ficheros de datos es válido y figura limpio": "The data filesystem is valid and marked clean",
+   "Los bloques reservados son el 10 %": "Reserved blocks are set to 10%",
+   "Sin revisión forzada por número de montajes": "No forced check by mount count",
+   "Sin revisión forzada por tiempo": "No forced check by time interval",
+   "El montaje de /srv/datos está en /etc/fstab (sin noauto)": "The /srv/datos mount is in /etc/fstab (without noauto)"
+  },
+  "nodes": {
+   "vm": {
+    "runs": "Full Debian 13 (QEMU/KVM): your terminal is its serial console",
+    "look": [
+     "the state and structure of the data disk",
+     "filesystem parameters"
+    ]
+   }
+  },
+  "links": []
+ },
+ "lpic2-vm-opciones-fs": {
+  "title": "Create an XFS filesystem with secure mount options",
+  "briefing": "The Debian 13 VM (your terminal is its **serial console**, user `root`, password `root`) has an unused second disk, `/dev/vdb`. Create an **XFS** filesystem on it with label `PROYECTOS` and a block size of 2048 bytes, mount it on `/srv/proyectos` with options `noatime`, `nodev` and `nosuid`, and add the mount to `/etc/fstab` (without `noauto`) so it mounts on every boot. The mount point already exists. The checker connects over SSH and does not reboot the VM.",
+  "blind_alert": "TASK [Filesystem] · The Debian VM has an unused second disk: prepare it as a filesystem for projects.",
+  "hints": [
+   "XFS is created with `mkfs.xfs`; check its manual page for setting the label and block size. Inspect the result with `xfs_info` on the mount point and `blkid` on the device.",
+   "Mount options go in the fourth field of `/etc/fstab`, added alongside `defaults`. `findmnt` shows active options and `findmnt --verify` validates the file.",
+   "`mkfs.xfs -L PROYECTOS -b size=2048 /dev/vdb`; add `/dev/vdb /srv/proyectos xfs defaults,noatime,nodev,nosuid 0 2` to `/etc/fstab`; `systemctl daemon-reload`; `mount /srv/proyectos`; `xfs_info /srv/proyectos | grep bsize`."
+  ],
+  "solution_summary": "`mkfs.xfs -L PROYECTOS -b size=2048 /dev/vdb` creates the filesystem with the label and 2048-byte blocks (the XFS default is 4096, and `xfs_info` confirms it with `bsize`). The persistent mount is an `/etc/fstab` line with `defaults,noatime,nodev,nosuid`: `noatime` skips updating access times, `nodev` ignores device files and `nosuid` ignores setuid bits. `mount /srv/proyectos` mounts it now and `findmnt` shows the active options. Shortcuts rejected by the checker: mounting manually with the options without updating fstab, leaving `noauto`, or creating XFS with the default block size.",
+  "checks": {
+   "La VM responde por SSH": "The VM answers over SSH",
+   "El segundo disco tiene un sistema de ficheros XFS": "The second disk has an XFS filesystem",
+   "La etiqueta del sistema de ficheros es PROYECTOS": "The filesystem label is PROYECTOS",
+   "El tamaño de bloque del XFS es de 2048 bytes": "The XFS block size is 2048 bytes",
+   "El disco está montado en /srv/proyectos": "The disk is mounted on /srv/proyectos",
+   "Montado con noatime, nodev y nosuid": "Mounted with noatime, nodev and nosuid",
+   "El montaje está en /etc/fstab con esas opciones y sin noauto": "The mount is in /etc/fstab with those options and without noauto",
+   "La entrada de /etc/fstab es válida": "The /etc/fstab entry is valid"
+  },
+  "nodes": {
+   "vm": {
+    "runs": "Full Debian 13 (QEMU/KVM): your terminal is its serial console",
+    "look": [
+     "the empty disk /dev/vdb",
+     "mount options in /etc/fstab"
+    ]
+   }
+  },
+  "links": []
+ },
+ "lpic2-vm-raid": {
+  "title": "The data RAID1 is unavailable after boot",
+  "briefing": "The Debian 13 VM (your terminal is its **serial console**, user `root`, password `root`) had a data RAID1 built from two partitions on the second disk (`/dev/vdb1` and `/dev/vdb2`), with a marker, `sello.txt`, on its filesystem. Right now it is neither assembled nor mounted, and its configuration cannot be trusted. Leave it assembled with **both** disks active and synchronized, mounted on `/srv/datos` (with its entry in `/etc/fstab`), and with `mdadm.conf` and the initramfs up to date so the array assembles automatically on every boot. Do not recreate the array: the marker must stay intact. The checker connects over SSH and does not reboot the VM.",
+  "blind_alert": "INCIDENT [RAID] · On the Debian VM, the data RAID1 is unavailable and missing a disk.",
+  "hints": [
+   "The disks store the array UUID and name in their md superblock even if `/etc/mdadm/mdadm.conf` disagrees: `mdadm --examine` shows it, and `--scan` prints ready-to-use `ARRAY` lines for the config file.",
+   "With `mdadm --assemble --scan` and the right config file it assembles; the missing disk is re-added with `mdadm --add`, and `/proc/mdstat` tracks synchronization. To have boot assemble it automatically, update the config file and regenerate the initramfs, which embeds a copy.",
+   "`mdadm --examine --scan` and put those `ARRAY` lines into `/etc/mdadm/mdadm.conf` (removing the old one); `mdadm --assemble --scan --run`; `mdadm /dev/md127 --add /dev/vdb2` (use the real name from `/proc/mdstat`); wait for `[UU]`; `update-initramfs -u`; add `LABEL=DATOS /srv/datos ext4 defaults 0 2` to `/etc/fstab`; `mount /srv/datos`."
+  ],
+  "solution_summary": "The array was stopped and `/etc/mdadm/mdadm.conf` (along with the copy inside the initramfs) referenced a UUID that did not match the disks. `mdadm --examine --scan` reads the real UUID from the superblocks and produces the right `ARRAY` line; with it in `mdadm.conf`, `mdadm --assemble --scan --run` starts the array (degraded: only vdb1 is active) and `mdadm --add` re-adds vdb2, syncing until `/proc/mdstat` shows `[UU]`. For automatic assembly at boot, keep `mdadm.conf` updated and regenerate the initramfs with `update-initramfs -u`, then mount via `/etc/fstab` (using label or UUID since the /dev/mdX name can change). Shortcut rejected by the checker: assembling, re-adding and mounting manually without updating mdadm.conf, initramfs or fstab (lost on reboot).",
+  "checks": {
+   "La VM responde por SSH": "The VM answers over SSH",
+   "/srv/datos está montado desde un RAID1 con sus dos discos activos y sincronizados": "/srv/datos is mounted from a RAID1 with both disks active and synchronized",
+   "El array conserva los datos (marca sello.txt)": "The array preserves its data (sello.txt marker)",
+   "El montaje está en /etc/fstab (sin noauto)": "The mount is in /etc/fstab (without noauto)",
+   "mdadm.conf describe el array real y ya no el antiguo": "mdadm.conf describes the real array and no longer the old one",
+   "El initramfs lleva la configuración actual del array": "The initramfs contains the current array configuration"
+  },
+  "nodes": {
+   "vm": {
+    "runs": "Full Debian 13 (QEMU/KVM): your terminal is its serial console",
+    "look": [
+     "RAID status with mdadm",
+     "the /etc/mdadm/mdadm.conf configuration"
+    ]
+   }
+  },
+  "links": []
+ },
+ "lpic2-vm-lvm": {
+  "title": "The data volume is full and refuses the free partition",
+  "briefing": "The Debian 13 VM (your terminal is its **serial console**, user `root`, password `root`) has a logical volume `aula/datos` mounted on `/srv/datos` that is **full**. On the second disk there is a free partition, `/dev/vdb2`, which LVM refuses to accept. Add it to the `aula` volume group, extend `datos` to 600 MiB while also growing its filesystem **without unmounting it**, and create an 80 MiB snapshot named `datos-snap`. The `sello.txt` marker must stay intact; do not delete or replace `/etc/lvm/lvm.conf`. The checker connects over SSH and does not reboot the VM.",
+  "blind_alert": "INCIDENT [LVM] · On the Debian VM, the data volume is full and the free disk space cannot be initialized.",
+  "hints": [
+   "Start with `pvs`, `vgs` and `lvs`, and try initializing the free partition with `pvcreate`: what does it say? Why is an existing device reported as excluded?",
+   "LVM only scans devices allowed by its configuration (`devices` section of `/etc/lvm/lvm.conf`; `lvmconfig` shows the active settings): there is an inherited filter. Fix it by editing only that line. To grow a mounted filesystem at the same time, `lvextend` has an option that runs the resize tool.",
+   "Remove the `filter` line from `/etc/lvm/lvm.conf`; `pvcreate /dev/vdb2`; `vgextend aula /dev/vdb2`; `lvextend -r -L 600M aula/datos`; `lvcreate -s -L 80M -n datos-snap aula/datos`; check with `lvs` and `df -h /srv/datos`."
+  ],
+  "solution_summary": "`pvcreate /dev/vdb2` failed as excluded by a filter: the `devices` section of `/etc/lvm/lvm.conf` contained a `filter` that only accepted `/dev/vda` and `/dev/vdb1` and rejected everything else. Remove that line (leaving the rest of the file untouched), initialize the PV with `pvcreate`, add it with `vgextend aula /dev/vdb2`, and run `lvextend -r -L 600M aula/datos` to grow the LV and invoke `resize2fs` online. Create the snapshot with `lvcreate -s -L 80M -n datos-snap aula/datos` (80 MiB for changes, not a full copy). Shortcut rejected by the checker: bypassing the filter with `--config` on each command while leaving the broken filter in place.",
+  "checks": {
+   "La VM responde por SSH": "The VM answers over SSH",
+   "El volumen datos sigue montado en /srv/datos con sus datos intactos": "The datos volume remains mounted on /srv/datos with its data intact",
+   "LVM ve ya la segunda partición del disco (sin ocultarla)": "LVM now sees the second disk partition (not hidden)",
+   "La segunda partición pertenece al grupo de volúmenes aula": "The second partition belongs to the aula volume group",
+   "El volumen lógico datos mide 600 MiB": "The datos logical volume is 600 MiB",
+   "El sistema de ficheros ocupa ya todo el volumen (ampliado en caliente)": "The filesystem now fills the entire volume (resized online)",
+   "Hay espacio libre en /srv/datos": "There is free space on /srv/datos",
+   "Existe la instantánea datos-snap de 80 MiB, de datos": "The 80 MiB datos-snap snapshot of datos exists",
+   "No se ha sustituido lvm.conf (sigue la configuración completa)": "lvm.conf was not replaced (full configuration remains intact)"
+  },
+  "nodes": {
+   "vm": {
+    "runs": "Full Debian 13 (QEMU/KVM): your terminal is its serial console",
+    "look": [
+     "LVM volumes (PV, VG, LV)",
+     "device configuration in /etc/lvm/lvm.conf"
+    ]
+   }
+  },
+  "links": []
+ },
+ "lpic2-vm-copias": {
+  "title": "Backups of the data disk and its partition tables",
+  "briefing": "The Debian 13 VM (your terminal is its **serial console**, user `root`, password `root`) stores lab data in `/srv/datos` (partition `/dev/vdb1` on the second disk, using an MBR partition table) and has an empty directory `/srv/backups`. Perform these tasks: 1) a full `tar` backup of `/srv/datos` at `/srv/backups/datos.tar`, preserving subdirectories and ownership; 2) dump the partition table of `/dev/vdb` with `sfdisk` to `/srv/backups/vdb.sfdisk`; 3) copy the first sector of `/dev/vdb` (512 bytes) with `dd` to `/srv/backups/vdb.mbr`; 4) set the readahead of `/dev/vdb` to 1024 KiB, both now and on every boot, using a `udev` rule. The backup contents must match the originals. The checker connects over SSH and does not reboot the VM.",
+  "blind_alert": "TASK [Backups] · The Debian VM needs a backup of the lab data, dumps of its disk partition table, and a readahead tuning.",
+  "hints": [
+   "Each backup uses its own tool: `tar` (`-c`, `-p`, `-C` options), `sfdisk -d` to dump the partition table, and `dd` with `bs` and `count` for a slice of the disk. Current readahead is in `/sys/block/vdb/queue/read_ahead_kb` (and `blockdev --getra` reports it in 512-byte sectors).",
+   "`blockdev --setra` only changes the value until the next reboot. The persistent approach is a udev rule in `/etc/udev/rules.d/` setting `ATTR{queue/read_ahead_kb}` on the disk, followed by reloading and re-triggering rules (`udevadm control --reload`, `udevadm trigger`).",
+   "`tar -C /srv -cpf /srv/backups/datos.tar datos`; `sfdisk -d /dev/vdb > /srv/backups/vdb.sfdisk`; `dd if=/dev/vdb of=/srv/backups/vdb.mbr bs=512 count=1`; in `/etc/udev/rules.d/60-readahead.rules`: `SUBSYSTEM==\"block\", KERNEL==\"vdb\", ATTR{queue/read_ahead_kb}=\"1024\"`; `udevadm control --reload && udevadm trigger --subsystem-match=block`. Check with `udevadm test /sys/block/vdb`."
+  ],
+  "solution_summary": "`tar -C /srv -cpf /srv/backups/datos.tar datos` archives the tree preserving permissions and ownership (`-p`); `sfdisk -d /dev/vdb` dumps the partition table in a text format `sfdisk` can read back to restore it; and `dd if=/dev/vdb of=/srv/backups/vdb.mbr bs=512 count=1` copies the first sector (boot code and partition table on an MBR disk). Readahead for `/dev/vdb` lives at `/sys/block/vdb/queue/read_ahead_kb`; `blockdev --setra 2048` sets it (2048 512-byte sectors = 1024 KiB) but only live. Persistence uses a udev rule in `/etc/udev/rules.d/` setting `ATTR{queue/read_ahead_kb}=\"1024\"`, reloaded with `udevadm control --reload` and applied with `udevadm trigger`. Shortcut rejected by the checker: using `blockdev --setra` without a udev rule (lost on reboot).",
+  "checks": {
+   "La VM responde por SSH": "The VM answers over SSH",
+   "Existe /srv/backups/datos.tar con el fichero de la raíz de los datos": "/srv/backups/datos.tar exists with the top-level data file",
+   "El tar incluye también el subdirectorio con su contenido": "The tar archive also includes the subdirectory and its contents",
+   "El tar conserva el propietario original de los ficheros": "The tar archive preserves the original file ownership",
+   "El volcado de la tabla de particiones coincide con la actual de /dev/vdb": "The partition table dump matches the current /dev/vdb table",
+   "El primer sector guardado es idéntico al de /dev/vdb (y mide 512 bytes)": "The saved first sector matches /dev/vdb (and is 512 bytes)",
+   "El readahead de /dev/vdb vale ahora 1024 KiB": "Readahead for /dev/vdb is currently 1024 KiB",
+   "Una regla de udev (persistente) fija ese readahead para /dev/vdb": "A persistent udev rule sets that readahead for /dev/vdb"
+  },
+  "nodes": {
+   "vm": {
+    "runs": "Full Debian 13 (QEMU/KVM): your terminal is its serial console",
+    "look": [
+     "data in /srv/datos",
+     "disk /dev/vdb and its partition table"
+    ]
+   }
+  },
+  "links": []
+ }
+}
