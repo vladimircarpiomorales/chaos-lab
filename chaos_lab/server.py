@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import os
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -17,6 +18,7 @@ from pydantic import BaseModel
 
 from .engine import ChaosEngine
 from .esquema import svg_de as esquema_svg
+from .scenarios import SCENARIOS_BY_ID, instantiate_scenario
 from .mentor import ask_socratic_mentor, build_postmortem_markdown, detect_ollama
 from .pty_bridge import stream_container_pty
 
@@ -250,6 +252,23 @@ async def api_diagram(theme: str = "dark", estado: str = "") -> Response:
     if svg is None:
         raise HTTPException(status_code=404, detail="Este laboratorio tiene un solo nodo: no hay esquema de red.")
     return Response(svg, media_type="image/svg+xml", headers={"Cache-Control": "no-store"})
+
+
+@lru_cache(maxsize=256)
+def _catalog_svg(sid: str, theme: str) -> str | None:
+    # Misma muestra que la vista previa del catálogo (semilla 42): sin desplegar, solo estructura
+    return esquema_svg(instantiate_scenario(sid, seed=42), None, theme)
+
+
+@app.get("/api/catalog/{sid}/diagram.svg")
+async def api_catalog_diagram(sid: str, theme: str = "dark") -> Response:
+    """Esquema de red de un escenario del catálogo sin desplegarlo (vista previa)."""
+    if sid not in SCENARIOS_BY_ID:
+        raise HTTPException(status_code=404, detail="Escenario desconocido.")
+    svg = _catalog_svg(sid, "light" if theme == "light" else "dark")
+    if svg is None:
+        raise HTTPException(status_code=404, detail="Este laboratorio tiene un solo nodo: no hay esquema de red.")
+    return Response(svg, media_type="image/svg+xml", headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/api/lab/postmortem")

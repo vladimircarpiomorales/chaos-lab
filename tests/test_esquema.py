@@ -166,3 +166,16 @@ def test_endpoint_con_estado(monkeypatch):
     assert r.status_code == 200
     assert "#dc2626" in r.text and "#16a34a" in r.text
     assert "<script>" not in r.text
+
+
+# ---- Vista previa del catálogo (sin desplegar) ----
+
+def test_catalogo_diagrama():
+    c = TestClient(server.app, base_url="http://127.0.0.1:7820")
+    r = c.get("/api/catalog/red-ospf-frr/diagram.svg?theme=dark")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("image/svg+xml")
+    ET.fromstring(r.text)
+    assert "r1" in r.text and "data-estado" not in r.text
+    assert c.get("/api/catalog/no-existe/diagram.svg").status_code == 404
+    uno = next(sc["id"] for sc in SCENARIO_CATALOG if len(sc["builder"](random.Random(1)).get("nodes") or []) < 2)
+    assert c.get(f"/api/catalog/{uno}/diagram.svg").status_code == 404

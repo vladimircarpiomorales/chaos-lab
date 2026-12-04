@@ -329,7 +329,7 @@ function scenarioPreview(sc) {
           <div class="pv-brief">${code(L(sc, "briefing"))}</div>
           ${kvmNotice(sc)}
           ${pasosPv}
-          ${hasDraw ? `<div class="pv-label">${escapeHtml(t("pv.topo"))}</div><div class="pv-topo" id="pv-topo"></div>` : ""}
+          ${hasDraw ? `<div class="pv-label pv-label-row">${escapeHtml(t("pv.topo"))}${(sc.machines || []).length > 1 ? `<button type="button" class="btn-ghost-sm" id="btn-pv-svg">${escapeHtml(t("topo.svg"))}</button>` : ""}</div><div class="pv-topo" id="pv-topo"></div>` : ""}
           ${machines ? `<div class="pv-label">${escapeHtml(t("pv.machines"))}</div><ul class="pv-list">${machines}</ul>` : ""}
           ${links ? `<div class="pv-label">${escapeHtml(t("pv.links"))}</div><ul class="pv-list">${links}</ul>` : ""}
           ${obj}
@@ -353,6 +353,7 @@ function openPreview(id) {
   $("pv-body").innerHTML = scenarioPreview(sc);
   $("btn-pv-blind").classList.toggle("hidden", sc.tipo === "guiado"); // un tutorial no se juega a ciegas
   $("pv-modal").classList.remove("hidden");
+  $("btn-pv-svg")?.addEventListener("click", () => openSvgDiagram(id));
   const pvBox = $("pv-topo");
   if (pvBox) {
     const nodes = Object.fromEntries((sc.machines || []).map((m) => [m.role, { runs: m.runs }]));
@@ -1099,7 +1100,7 @@ function renderTopology(active) {
 // Ventana del esquema SVG abierta y cambia el resultado del corrector: repintar
 function refreshSvgIfOpen() {
   const m = $("svg-modal");
-  if (!m || m.classList.contains("hidden") || !state.active) return;
+  if (!m || m.classList.contains("hidden") || !state.active || svgCatalogId) return;
   if ($("svg-body").dataset.estado !== svgEstado()) openSvgDiagram();
 }
 
@@ -1134,14 +1135,18 @@ function svgEstado() {
   return targets.map((tg) => [tg, topoStatus(a, tg)]).filter(([, s]) => s)
     .map(([tg, s]) => `${tg}=${s}`).join(",");
 }
+// Origen del esquema abierto: null = lab activo (con colores del corrector); un id = vista previa del catálogo
+let svgCatalogId = null;
 function svgUrl() {
   const theme = document.documentElement.dataset.theme === "light" ? "light" : "dark";
+  if (svgCatalogId) return `/api/catalog/${encodeURIComponent(svgCatalogId)}/diagram.svg?theme=${theme}`;
   const estado = svgEstado();
   $("svg-body").dataset.estado = estado;
   return `/api/lab/diagram.svg?theme=${theme}${estado ? `&estado=${encodeURIComponent(estado)}` : ""}&t=${Date.now()}`;
 }
-function openSvgDiagram() {
-  if (!state.active) return;
+function openSvgDiagram(catalogId) {
+  svgCatalogId = typeof catalogId === "string" ? catalogId : (catalogId === undefined ? svgCatalogId : null);
+  if (!svgCatalogId && !state.active) return;
   const url = svgUrl();
   const body = $("svg-body");
   body.classList.remove("zoom");
@@ -1154,18 +1159,22 @@ function openSvgDiagram() {
   body.appendChild(img);
   $("svg-open").href = url;
   $("svg-download").href = url;
-  $("svg-download").setAttribute("download", "esquema-red.svg");
+  $("svg-download").setAttribute("download", svgCatalogId ? `esquema-${svgCatalogId}.svg` : "esquema-red.svg");
   $("svg-modal").classList.remove("hidden");
 }
 function closeSvgDiagram() { $("svg-modal").classList.add("hidden"); }
 
 document.addEventListener("DOMContentLoaded", () => {
-  $("btn-topo-svg").addEventListener("click", openSvgDiagram);
+  $("btn-topo-svg").addEventListener("click", () => openSvgDiagram(null));
   $("btn-close-svg").addEventListener("click", closeSvgDiagram);
   $("svg-modal").addEventListener("click", (e) => { if (e.target.id === "svg-modal") closeSvgDiagram(); });
+  // En fase de captura: con la vista previa debajo, Escape cierra solo el esquema
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !$("svg-modal").classList.contains("hidden")) closeSvgDiagram();
-  });
+    if (e.key === "Escape" && !$("svg-modal").classList.contains("hidden")) {
+      e.stopImmediatePropagation();
+      closeSvgDiagram();
+    }
+  }, true);
   // Cambiar de tema con la ventana abierta: repintar con el tema nuevo
   new MutationObserver(() => { if (!$("svg-modal").classList.contains("hidden")) openSvgDiagram(); })
     .observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });

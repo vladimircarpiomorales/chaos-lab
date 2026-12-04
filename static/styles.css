@@ -593,6 +593,8 @@ html, body {
   padding: var(--sp-3);
   resize: vertical;
 }
+#svg-modal { z-index: 110; } /* encima de la vista previa del catálogo */
+.pv-label-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
 .svg-card { width: min(1200px, 100%); }
 .svg-body {
   max-height: 72vh; overflow: auto;
