@@ -1153,7 +1153,7 @@ function openSvgDiagram(catalogId) {
   body.innerHTML = "";
   const img = new Image();
   img.alt = t("svg.title");
-  img.onerror = () => { body.textContent = t("svg.error"); };
+  img.onerror = () => { if (body.contains(img)) body.textContent = t("svg.error"); };
   img.onclick = () => body.classList.toggle("zoom");
   img.src = url;
   body.appendChild(img);

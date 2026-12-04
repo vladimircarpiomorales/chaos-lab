@@ -22,6 +22,7 @@ _PCS = re.compile(r"^(pc.*|h\d+|portatil|cliente.*|cli\d*|host.*|puesto.*|admin|
 _SWITCHES = re.compile(r"^(sw.*|switch.*)$")
 
 TEMAS_UI = {"light": "claro", "dark": "oscuro"}
+RED_CLASICA = "net"  # nombre corto de chaoslab-net (escenarios sin `networks`)
 
 
 def tipo_de(rol: str, n_redes: int = 1) -> str:
@@ -48,7 +49,7 @@ def a_dict(inst: dict[str, Any], runtime_ips: dict[str, dict[str, str]] | None =
     miembros: dict[str, list[tuple[str, str]]] = {}
     for n in nodos_inst:
         rol = n["role"]
-        redes = list(n.get("networks") or (declaradas[:1] if declaradas else ["lab"]))
+        redes = list(n.get("networks") or (declaradas[:1] if declaradas else [RED_CLASICA]))
         ips = n.get("design_ips") or runtime_ips.get(rol) or {}
         lineas = []
         for i, red in enumerate(redes):
@@ -65,7 +66,9 @@ def a_dict(inst: dict[str, Any], runtime_ips: dict[str, dict[str, str]] | None =
             (a, pa), (b, pb) = lista
             enlaces.append({"de": f"{a}:{pa}", "a": f"{b}:{pb}"})
         elif len(lista) > 2:
-            sid = red if red not in ids else f"red-{red}"
+            sid = red
+            while sid in ids:
+                sid = f"red-{sid}"
             nodos.append({"id": sid, "nombre": red, "tipo": "switch"})
             ids.add(sid)
             for rol, p in lista:
@@ -108,6 +111,7 @@ def estados_de(inst: dict[str, Any], d: dict[str, Any], estado: dict[str, str]) 
     nodos: dict[str, str] = {}
     enlaces: dict[int, str] = {}
     ids = {n["id"] for n in d["nodos"]}
+    roles = {n["role"] for n in inst.get("nodes") or []}  # los switches de red no son nodos del escenario
     links = ((inst.get("topology") or {}).get("links")) or []
 
     def poner(dic, k, v):
@@ -118,9 +122,9 @@ def estados_de(inst: dict[str, Any], d: dict[str, Any], estado: dict[str, str]) 
         if v not in ("ok", "bad"):
             continue
         tipo, _, resto = target.partition(":")
-        if tipo == "node" and resto in ids:
+        if tipo == "node" and resto in roles:
             poner(nodos, resto, v)
-        elif tipo == "link" and resto.isdigit() and int(resto) < len(links):
+        elif tipo == "link" and resto.isascii() and resto.isdigit() and int(resto) < len(links):
             l = links[int(resto)]
             if l.get("from") in ids and l.get("to") in ids:
                 for i in _camino(d["enlaces"], l["from"], l["to"]):

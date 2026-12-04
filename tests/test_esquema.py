@@ -38,6 +38,12 @@ def test_svg_valido_con_roles_y_sin_pistas(sid, inst):
                 assert x not in svg
     if inst.get("solution_summary") and len(inst["solution_summary"]) > 12:
         assert inst["solution_summary"] not in svg
+    for h in inst.get("hints") or []:
+        if len(h) > 12:
+            assert h not in svg
+    for c in inst.get("checks") or []:
+        if len(c.get("label", "")) > 12:
+            assert c["label"] not in svg
 
 
 def test_un_nodo_no_tiene_esquema():
@@ -179,3 +185,49 @@ def test_catalogo_diagrama():
     assert c.get("/api/catalog/no-existe/diagram.svg").status_code == 404
     uno = next(sc["id"] for sc in SCENARIO_CATALOG if len(sc["builder"](random.Random(1)).get("nodes") or []) < 2)
     assert c.get(f"/api/catalog/{uno}/diagram.svg").status_code == 404
+
+
+# ---- Revisión de Neon (05-dic) ----
+
+def test_endpoint_clasico_muestra_ips_de_chaoslab_net(monkeypatch):
+    # Sin `networks`: el motor devuelve ips = {"net": ...} (nombre corto de chaoslab-net)
+    inst = {"nodes": [{"role": "web"}, {"role": "db"}]}
+    nr = [{"role": "web", "ip": "10.89.0.2", "ips": {"net": "10.89.0.2"}},
+          {"role": "db", "ip": "10.89.0.3", "ips": {}}]
+    monkeypatch.setattr(server, "engine", _Eng({"instance": inst, "nodes_runtime": nr}))
+    r = TestClient(server.app, base_url="http://127.0.0.1:7820").get("/api/lab/diagram.svg")
+    assert r.status_code == 200
+    assert "10.89.0.2" in r.text and "10.89.0.3" in r.text
+
+
+def test_red_de_un_nodo_y_colision_de_nombres():
+    inst = {"networks": ["lan", "solo"], "nodes": [
+        {"role": "lan", "networks": ["lan"]}, {"role": "red-lan", "networks": ["lan"]},
+        {"role": "pc", "networks": ["lan", "solo"]}]}
+    d = a_dict(inst)
+    ids = [n["id"] for n in d["nodos"]]
+    assert len(ids) == len(set(ids))
+    assert "red-red-lan" in ids
+    ET.fromstring(svg_de(inst))  # la red «solo» (1 nodo) no rompe nada
+
+
+def test_estado_raro_no_rompe(monkeypatch):
+    from chaos_lab.esquema import estados_de
+    d = a_dict(_LAN)
+    est = estados_de(_LAN, d, {"link:²": "ok", "link:-1": "bad", "node:lan": "bad"})
+    assert est == {"nodos": {}, "enlaces": {}}  # «lan» es un switch de red, no un nodo
+    nr = [{"role": n["role"], "ip": "10.0.0.1", "ips": {}} for n in _LAN["nodes"]]
+    monkeypatch.setattr(server, "engine", _Eng({"instance": _LAN, "nodes_runtime": nr}))
+    c = TestClient(server.app, base_url="http://127.0.0.1:7820")
+    r = c.get("/api/lab/diagram.svg", params={"estado": "link:²=ok,node:web=bad,node:web=ok"})
+    assert r.status_code == 200
+    assert 'data-id="web" data-tipo="servidor" data-estado="bad"' in r.text  # repetida: gana bad
+
+
+def test_cabeceras_svg_y_tema_claro_catalogo():
+    c = TestClient(server.app, base_url="http://127.0.0.1:7820")
+    r = c.get("/api/catalog/red-ospf-frr/diagram.svg?theme=light")
+    assert "#ffffff" in r.text
+    assert "default-src 'none'" in r.headers["content-security-policy"]
+    assert r.headers["x-content-type-options"] == "nosniff"
+    assert "content-security-policy" not in c.get("/").headers  # la página principal no

@@ -17,8 +17,12 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from .engine import ChaosEngine
-from .esquema import svg_de as esquema_svg
+from .esquema import RED_CLASICA, svg_de as esquema_svg
 from .scenarios import SCENARIOS_BY_ID, instantiate_scenario
+
+# El SVG abierto como documento («Abrir en otra pestaña») no puede ejecutar nada
+_SVG_HEADERS = {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'",
+                "X-Content-Type-Options": "nosniff"}
 from .mentor import ask_socratic_mentor, build_postmortem_markdown, detect_ollama
 from .pty_bridge import stream_container_pty
 
@@ -236,22 +240,24 @@ async def api_diagram(theme: str = "dark", estado: str = "") -> Response:
     if not act:
         raise HTTPException(status_code=400, detail="No hay un laboratorio activo.")
     inst = act["instance"]
-    redes_de = {n["role"]: list(n.get("networks") or []) for n in inst.get("nodes") or []}
+    declaradas = list(inst.get("networks") or [])
+    red_def = declaradas[0] if declaradas else RED_CLASICA
+    redes_de = {n["role"]: list(n.get("networks") or [red_def]) for n in inst.get("nodes") or []}
     runtime_ips: dict[str, dict[str, str]] = {}
     for nr in act.get("nodes_runtime") or []:
         ips = dict(nr.get("ips") or {})
         if not ips and nr.get("ip"):
-            ips = {(redes_de.get(nr["role"]) or ["lab"])[0]: nr["ip"]}
+            ips = {redes_de.get(nr["role"], [red_def])[0]: nr["ip"]}
         runtime_ips[nr["role"]] = ips
     marcas: dict[str, str] = {}
     for item in estado.split(",")[:200]:
         k, _, v = item.strip().rpartition("=")
-        if k and v in ("ok", "bad"):
+        if k and v in ("ok", "bad") and marcas.get(k) != "bad":
             marcas[k] = v
     svg = esquema_svg(inst, runtime_ips, "light" if theme == "light" else "dark", estado=marcas or None)
     if svg is None:
         raise HTTPException(status_code=404, detail="Este laboratorio tiene un solo nodo: no hay esquema de red.")
-    return Response(svg, media_type="image/svg+xml", headers={"Cache-Control": "no-store"})
+    return Response(svg, media_type="image/svg+xml", headers={"Cache-Control": "no-store", **_SVG_HEADERS})
 
 
 @lru_cache(maxsize=256)
@@ -268,7 +274,7 @@ async def api_catalog_diagram(sid: str, theme: str = "dark") -> Response:
     svg = _catalog_svg(sid, "light" if theme == "light" else "dark")
     if svg is None:
         raise HTTPException(status_code=404, detail="Este laboratorio tiene un solo nodo: no hay esquema de red.")
-    return Response(svg, media_type="image/svg+xml", headers={"Cache-Control": "no-cache"})
+    return Response(svg, media_type="image/svg+xml", headers={"Cache-Control": "no-cache", **_SVG_HEADERS})
 
 
 @app.get("/api/lab/postmortem")
