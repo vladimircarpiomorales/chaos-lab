@@ -226,8 +226,10 @@ async def api_mentor(req: MentorRequest) -> JSONResponse:
 
 
 @app.get("/api/lab/diagram.svg")
-async def api_diagram(theme: str = "dark") -> Response:
-    """Esquema de red del lab activo (SVG). Solo estructura: roles, redes, puertos e IPs; sin pistas."""
+async def api_diagram(theme: str = "dark", estado: str = "") -> Response:
+    """Esquema de red del lab activo (SVG). Solo estructura: roles, redes, puertos e IPs; sin pistas.
+
+    `estado` (opcional, lo calcula la UI tras «Verificar»): «node:r1=ok,link:0=bad» colorea esas piezas."""
     act = engine.active
     if not act:
         raise HTTPException(status_code=400, detail="No hay un laboratorio activo.")
@@ -239,7 +241,12 @@ async def api_diagram(theme: str = "dark") -> Response:
         if not ips and nr.get("ip"):
             ips = {(redes_de.get(nr["role"]) or ["lab"])[0]: nr["ip"]}
         runtime_ips[nr["role"]] = ips
-    svg = esquema_svg(inst, runtime_ips, "light" if theme == "light" else "dark")
+    marcas: dict[str, str] = {}
+    for item in estado.split(",")[:200]:
+        k, _, v = item.strip().rpartition("=")
+        if k and v in ("ok", "bad"):
+            marcas[k] = v
+    svg = esquema_svg(inst, runtime_ips, "light" if theme == "light" else "dark", estado=marcas or None)
     if svg is None:
         raise HTTPException(status_code=404, detail="Este laboratorio tiene un solo nodo: no hay esquema de red.")
     return Response(svg, media_type="image/svg+xml", headers={"Cache-Control": "no-store"})

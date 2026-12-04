@@ -76,10 +76,63 @@ def a_dict(inst: dict[str, Any], runtime_ips: dict[str, dict[str, str]] | None =
     return {"titulo": titulo, "disposicion": disposicion, "nodos": nodos, "enlaces": enlaces}
 
 
+def _camino(enlaces: list[dict[str, Any]], a: str, b: str) -> list[int]:
+    """Índices de los enlaces del camino más corto entre a y b (BFS; atraviesa switches y routers)."""
+    ady: dict[str, list[tuple[str, int]]] = {}
+    for i, e in enumerate(enlaces):
+        x, y = e["de"].split(":")[0], e["a"].split(":")[0]
+        ady.setdefault(x, []).append((y, i))
+        ady.setdefault(y, []).append((x, i))
+    previo: dict[str, tuple[str, int] | None] = {a: None}
+    cola = [a]
+    while cola:
+        x = cola.pop(0)
+        if x == b:
+            break
+        for y, i in ady.get(x, []):
+            if y not in previo:
+                previo[y] = (x, i)
+                cola.append(y)
+    if b not in previo or a == b:
+        return []
+    out, x = [], b
+    while previo[x] is not None:
+        x, i = previo[x]
+        out.append(i)
+    return out
+
+
+def estados_de(inst: dict[str, Any], d: dict[str, Any], estado: dict[str, str]) -> dict[str, dict]:
+    """Marcas del corrector de la UI ({"node:<rol>"|"link:<n>": "ok"|"bad"}) → estados para el dibujo.
+    `link:<n>` es el enlace lógico n del esquema (de → a): se pinta todo su camino físico. «bad» gana."""
+    nodos: dict[str, str] = {}
+    enlaces: dict[int, str] = {}
+    ids = {n["id"] for n in d["nodos"]}
+    links = ((inst.get("topology") or {}).get("links")) or []
+
+    def poner(dic, k, v):
+        if dic.get(k) != "bad":
+            dic[k] = v
+
+    for target, v in estado.items():
+        if v not in ("ok", "bad"):
+            continue
+        tipo, _, resto = target.partition(":")
+        if tipo == "node" and resto in ids:
+            poner(nodos, resto, v)
+        elif tipo == "link" and resto.isdigit() and int(resto) < len(links):
+            l = links[int(resto)]
+            if l.get("from") in ids and l.get("to") in ids:
+                for i in _camino(d["enlaces"], l["from"], l["to"]):
+                    poner(enlaces, i, v)
+    return {"nodos": nodos, "enlaces": enlaces}
+
+
 def svg_de(inst: dict[str, Any], runtime_ips: dict[str, dict[str, str]] | None = None,
-           tema: str = "dark", titulo: str = "") -> str | None:
+           tema: str = "dark", titulo: str = "", estado: dict[str, str] | None = None) -> str | None:
     d = a_dict(inst, runtime_ips, titulo)
     if d is None:
         return None
     dg = desde_dict(d)
-    return dibujo.svg(dg, disponer(dg), TEMAS_UI.get(tema, "oscuro"))
+    est = estados_de(inst, d, estado) if estado else None
+    return dibujo.svg(dg, disponer(dg), TEMAS_UI.get(tema, "oscuro"), estados=est)

@@ -113,3 +113,56 @@ def test_endpoint_sin_lab_o_un_nodo(monkeypatch):
     monkeypatch.setattr(server, "engine", _Eng({"instance": {"nodes": [{"role": "srv"}]},
                                                 "nodes_runtime": [{"role": "srv", "ip": "1.1.1.1"}]}))
     assert c.get("/api/lab/diagram.svg").status_code == 404
+
+
+# ---- Fase 2: colores del corrector (node:<rol> / link:<n>) ----
+
+_LAN = {
+    "networks": ["lan", "wan"],
+    "topology": {"links": [{"from": "pc", "to": "web"}, {"from": "pc", "to": "r1"}]},
+    "nodes": [
+        {"role": "r1", "networks": ["lan", "wan"]},
+        {"role": "pc", "networks": ["lan"]},
+        {"role": "pc2", "networks": ["lan"]},
+        {"role": "web", "networks": ["wan"]},
+    ],
+}
+
+
+def test_estado_nodo_y_camino_de_enlace():
+    from chaos_lab.esquema import estados_de
+    d = a_dict(_LAN)
+    est = estados_de(_LAN, d, {"node:web": "bad", "link:0": "ok"})
+    assert est["nodos"] == {"web": "bad"}
+    # pc → web pasa por el switch «lan» y por r1: pc–lan, r1–lan y r1–web
+    tramos = {(d["enlaces"][i]["de"].split(":")[0], d["enlaces"][i]["a"].split(":")[0]) for i in est["enlaces"]}
+    assert tramos == {("pc", "lan"), ("r1", "lan"), ("r1", "web")}
+    assert all(v == "ok" for v in est["enlaces"].values())
+
+
+def test_estado_bad_gana_y_basura_ignorada():
+    from chaos_lab.esquema import estados_de
+    d = a_dict(_LAN)
+    est = estados_de(_LAN, d, {"link:0": "ok", "link:1": "bad", "link:9": "bad", "node:nadie": "ok",
+                               "node:pc": "rojo", "entry": "ok"})
+    pc_lan = next(i for i, e in enumerate(d["enlaces"]) if e["de"].startswith("pc:"))
+    assert est["enlaces"][pc_lan] == "bad"  # compartido por link:0 (ok) y link:1 (bad)
+    assert est["nodos"] == {}
+
+
+def test_svg_con_colores():
+    svg = svg_de(_LAN, tema="dark", estado={"node:web": "bad", "link:1": "ok"})
+    ET.fromstring(svg)
+    assert 'data-estado="bad"' in svg and "#ef4444" in svg
+    assert 'data-estado="ok"' in svg and "#22c55e" in svg
+    assert "data-estado" not in svg_de(_LAN, tema="dark")
+
+
+def test_endpoint_con_estado(monkeypatch):
+    nr = [{"role": n["role"], "ip": "10.0.0.1", "ips": {}} for n in _LAN["nodes"]]
+    monkeypatch.setattr(server, "engine", _Eng({"instance": _LAN, "nodes_runtime": nr}))
+    c = TestClient(server.app, base_url="http://127.0.0.1:7820")
+    r = c.get("/api/lab/diagram.svg", params={"theme": "light", "estado": "node:web=bad,link:1=ok,x=<script>"})
+    assert r.status_code == 200
+    assert "#dc2626" in r.text and "#16a34a" in r.text
+    assert "<script>" not in r.text

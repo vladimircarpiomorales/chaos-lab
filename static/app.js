@@ -1080,7 +1080,7 @@ function renderTopology(active) {
   try { collapsed = localStorage.getItem("chaos-topo-collapsed") === "1"; } catch (_) {}
   strip.classList.toggle("collapsed", collapsed);
   $("btn-topo-toggle").textContent = collapsed ? t("topo.show") : t("topo.hide");
-  if (collapsed) { if (body._topo) body._topo.destroy(); body._sig = null; return; }
+  if (collapsed) { if (body._topo) body._topo.destroy(); body._sig = null; refreshSvgIfOpen(); return; }
 
   // Router con varias IPs: una línea «red ip» por red
   const ipOf = Object.fromEntries((active.nodes || []).map((n) => {
@@ -1090,9 +1090,17 @@ function renderTopology(active) {
   const st = { statusOf: (t) => topoStatus(active, t), activeRole: state.activeNodeRole };
   // Misma estructura que la última vez: solo se repintan estados (se conserva el zoom/arrastre del usuario)
   const sig = JSON.stringify([active.session_id, topo.entry, topo.nodes, topo.links, topo.networks, ipOf]);
+  refreshSvgIfOpen();
   if (body._topo && body._sig === sig) { body._topo.update(st); return; }
   body._sig = sig;
   drawTopology(body, topo, { ipOf, ...st, compact: "auto", onNodeClick: (role) => selectNodeTab(role) });
+}
+
+// Ventana del esquema SVG abierta y cambia el resultado del corrector: repintar
+function refreshSvgIfOpen() {
+  const m = $("svg-modal");
+  if (!m || m.classList.contains("hidden") || !state.active) return;
+  if ($("svg-body").dataset.estado !== svgEstado()) openSvgDiagram();
 }
 
 function renderHowtoLook(active) {
@@ -1119,9 +1127,18 @@ function renderHowtoLook(active) {
 }
 
 /* ---- Esquema de red en SVG (servidor: /api/lab/diagram.svg, motor diagramas_red) ---- */
+function svgEstado() {
+  // Mismos colores que el esquema de arriba: «node:<rol>» / «link:<n>» → ok | bad (tras «Verificar»)
+  const a = state.active;
+  const targets = [...new Set(Object.values(((a && a.topology) || {}).checks || {}))];
+  return targets.map((tg) => [tg, topoStatus(a, tg)]).filter(([, s]) => s)
+    .map(([tg, s]) => `${tg}=${s}`).join(",");
+}
 function svgUrl() {
   const theme = document.documentElement.dataset.theme === "light" ? "light" : "dark";
-  return `/api/lab/diagram.svg?theme=${theme}&t=${Date.now()}`;
+  const estado = svgEstado();
+  $("svg-body").dataset.estado = estado;
+  return `/api/lab/diagram.svg?theme=${theme}${estado ? `&estado=${encodeURIComponent(estado)}` : ""}&t=${Date.now()}`;
 }
 function openSvgDiagram() {
   if (!state.active) return;

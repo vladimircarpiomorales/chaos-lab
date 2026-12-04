@@ -42,8 +42,17 @@ def _f(v: float) -> str:
     return f"{v:.1f}".rstrip("0").rstrip(".")
 
 
-def svg(dg: Diagrama, esc: Escena, tema: str = "claro", margen: float = 28) -> str:
+ESTADO_COLOR = {"claro": {"ok": "#16a34a", "bad": "#dc2626"}, "oscuro": {"ok": "#22c55e", "bad": "#ef4444"}}
+
+
+def svg(dg: Diagrama, esc: Escena, tema: str = "claro", margen: float = 28,
+        estados: dict | None = None) -> str:
+    """`estados` (opcional): {"nodos": {id: "ok"|"bad"}, "enlaces": {índice: "ok"|"bad"}} colorea
+    el borde de esas tarjetas y esos enlaces (p. ej. con el resultado de un corrector)."""
     T = TEMAS[tema]
+    EC = ESTADO_COLOR.get(tema, ESTADO_COLOR["claro"])
+    est_n = (estados or {}).get("nodos") or {}
+    est_e = (estados or {}).get("enlaces") or {}
     L = esc.limites
     alto_titulo = 40 if esc.titulo else 0
     x0, y0 = L.x - margen, L.y - margen - alto_titulo
@@ -73,9 +82,12 @@ def svg(dg: Diagrama, esc: Escena, tema: str = "claro", margen: float = 28) -> s
                        f'font-size="{TAM_GRUPO}" font-weight="700" fill="{T["titulo_grupo"]}">{escape(nombre)}</text></g>')
 
     # enlaces
-    for t in esc.trazos:
+    for i, t in enumerate(esc.trazos):
         d = "M" + " L".join(f"{_f(x)} {_f(y)}" for x, y in t.puntos)
-        p.append(f'<path class="enlace" d="{d}" fill="none" stroke="{T["enlace"]}" stroke-width="{_f(t.ancho)}" '
+        st = est_e.get(i)
+        color, ancho = (EC[st], t.ancho + 1.6) if st in EC else (T["enlace"], t.ancho)
+        extra = f' data-estado="{st}"' if st in EC else ""
+        p.append(f'<path class="enlace"{extra} d="{d}" fill="none" stroke="{color}" stroke-width="{_f(ancho)}" '
                  f'stroke-linejoin="round" stroke-linecap="round"/>')
 
     p.extend(titulos)
@@ -84,9 +96,12 @@ def svg(dg: Diagrama, esc: Escena, tema: str = "claro", margen: float = 28) -> s
     for n in dg.nodos:
         c = esc.nodos[n.id]
         col = COLOR_TIPO[n.tipo]
-        p.append(f'<g class="nodo" data-id="{escape(n.id)}" data-tipo="{n.tipo}">')
+        st = est_n.get(n.id)
+        borde, grosor = (EC[st], "2.6") if st in EC else (T["borde"], "1.4")
+        extra = f' data-estado="{st}"' if st in EC else ""
+        p.append(f'<g class="nodo" data-id="{escape(n.id)}" data-tipo="{n.tipo}"{extra}>')
         p.append(f'<rect x="{_f(c.x)}" y="{_f(c.y)}" width="{_f(c.w)}" height="{_f(c.h)}" rx="10" '
-                 f'fill="{T["tarjeta"]}" stroke="{T["borde"]}" stroke-width="1.4"/>')
+                 f'fill="{T["tarjeta"]}" stroke="{borde}" stroke-width="{grosor}"/>')
         p.append(f'<g transform="translate({_f(c.x + MARGEN_X)} {_f(c.y + 11)})" fill="none" stroke="{col}" '
                  f'stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">{ICONOS[n.tipo]}</g>')
         p.append(f'<text x="{_f(c.x + MARGEN_X + 34)}" y="{_f(c.y + 28)}" font-size="{TAM_TITULO}" '
