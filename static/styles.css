@@ -593,6 +593,18 @@ html, body {
   padding: var(--sp-3);
   resize: vertical;
 }
+.svg-card { width: min(1200px, 100%); }
+.svg-body {
+  max-height: 72vh; overflow: auto;
+  background: var(--bg-0);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--sp-2);
+  display: flex; justify-content: center; align-items: flex-start;
+}
+.svg-body img { max-width: 100%; max-height: calc(72vh - 2 * var(--sp-2)); width: auto; height: auto; display: block; cursor: zoom-in; }
+.svg-body.zoom { justify-content: flex-start; }
+.svg-body.zoom img { max-width: none; max-height: none; cursor: zoom-out; }
 .modal-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--sp-2); }
 
 .toast {

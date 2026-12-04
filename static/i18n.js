@@ -164,6 +164,12 @@
     "topo.tip": "· clic en un nodo = abrir su terminal",
     "topo.hide": "Ocultar",
     "topo.show": "Mostrar esquema",
+    "topo.svg": "🖼 Ver esquema",
+    "topo.svgTip": "Esquema de red con redes, puertos e IPs",
+    "svg.title": "🖼 Esquema de red",
+    "svg.open": "↗ Abrir en otra pestaña",
+    "svg.download": "⬇ Descargar .svg",
+    "svg.error": "No se pudo dibujar el esquema",
     "topo.you": "tú",
 
     /* ---- Terminal ---- */
@@ -419,6 +425,12 @@
     "topo.tip": "· click a node = open its terminal",
     "topo.hide": "Hide",
     "topo.show": "Show diagram",
+    "topo.svg": "🖼 Network diagram",
+    "topo.svgTip": "Network diagram with networks, ports and IPs",
+    "svg.title": "🖼 Network diagram",
+    "svg.open": "↗ Open in a new tab",
+    "svg.download": "⬇ Download .svg",
+    "svg.error": "Could not draw the diagram",
     "topo.you": "you",
 
     "tool.cliTip": "Copy the podman exec command to open it in your local terminal",

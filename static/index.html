@@ -7,7 +7,7 @@
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
   <script>try{var t=localStorage.getItem("chaos-theme")||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark");document.documentElement.dataset.theme=t;}catch(e){}</script>
   <link rel="stylesheet" href="/static/vendor/xterm.css" />
-  <link rel="stylesheet" href="/static/styles.css?v=13" />
+  <link rel="stylesheet" href="/static/styles.css?v=15" />
 </head>
 <body>
   <header class="topbar">
@@ -210,6 +210,7 @@
               <span class="lg lg-bad"></span><span data-i18n="topo.bad">falla</span>
               <span class="topo-tip" data-i18n="topo.tip">· clic en un nodo = abrir su terminal</span>
             </span>
+            <button id="btn-topo-svg" class="btn-ghost-sm hidden" title="Esquema de red con redes, puertos e IPs" data-i18n-title="topo.svgTip" data-i18n="topo.svg">🖼 Ver esquema</button>
             <button id="btn-topo-toggle" class="btn-ghost-sm" data-i18n="topo.hide">Ocultar</button>
           </div>
           <div class="topo-body" id="topo-body"></div>
@@ -360,6 +361,20 @@
   </div>
 
   <!-- Modal Post-Mortem -->
+  <div id="svg-modal" class="modal-backdrop hidden">
+    <div class="modal-card svg-card">
+      <div class="modal-header">
+        <h3 data-i18n="svg.title">🖼 Esquema de red</h3>
+        <button id="btn-close-svg" class="btn-ghost-sm" data-i18n="btn.close">✕ Cerrar</button>
+      </div>
+      <div class="svg-body" id="svg-body"></div>
+      <div class="modal-actions">
+        <a id="svg-open" class="btn btn-ghost" target="_blank" rel="noopener" data-i18n="svg.open">↗ Abrir en otra pestaña</a>
+        <a id="svg-download" class="btn btn-primary" data-i18n="svg.download">⬇ Descargar .svg</a>
+      </div>
+    </div>
+  </div>
+
   <div id="pm-modal" class="modal-backdrop hidden">
     <div class="modal-card">
       <div class="modal-header">
@@ -407,7 +422,7 @@
   <script src="/static/vendor/xterm.js"></script>
   <script src="/static/vendor/addon-fit.js"></script>
   <script src="/static/vendor/cytoscape.min.js"></script>
-  <script src="/static/i18n.js?v=9"></script>
-  <script src="/static/app.js?v=23"></script>
+  <script src="/static/i18n.js?v=10"></script>
+  <script src="/static/app.js?v=24"></script>
 </body>
 </html>

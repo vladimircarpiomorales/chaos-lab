@@ -11,11 +11,12 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from .engine import ChaosEngine
+from .esquema import svg_de as esquema_svg
 from .mentor import ask_socratic_mentor, build_postmortem_markdown, detect_ollama
 from .pty_bridge import stream_container_pty
 
@@ -222,6 +223,26 @@ async def api_mentor(req: MentorRequest) -> JSONResponse:
     if not engine.active:
         return JSONResponse({"ok": False, "error": "No hay un laboratorio activo."}, status_code=400)
     return JSONResponse(ask_socratic_mentor(engine.active, req.question, _lang(req.lang)))
+
+
+@app.get("/api/lab/diagram.svg")
+async def api_diagram(theme: str = "dark") -> Response:
+    """Esquema de red del lab activo (SVG). Solo estructura: roles, redes, puertos e IPs; sin pistas."""
+    act = engine.active
+    if not act:
+        raise HTTPException(status_code=400, detail="No hay un laboratorio activo.")
+    inst = act["instance"]
+    redes_de = {n["role"]: list(n.get("networks") or []) for n in inst.get("nodes") or []}
+    runtime_ips: dict[str, dict[str, str]] = {}
+    for nr in act.get("nodes_runtime") or []:
+        ips = dict(nr.get("ips") or {})
+        if not ips and nr.get("ip"):
+            ips = {(redes_de.get(nr["role"]) or ["lab"])[0]: nr["ip"]}
+        runtime_ips[nr["role"]] = ips
+    svg = esquema_svg(inst, runtime_ips, "light" if theme == "light" else "dark")
+    if svg is None:
+        raise HTTPException(status_code=404, detail="Este laboratorio tiene un solo nodo: no hay esquema de red.")
+    return Response(svg, media_type="image/svg+xml", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/lab/postmortem")

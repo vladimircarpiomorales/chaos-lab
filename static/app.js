@@ -1075,6 +1075,7 @@ function renderTopology(active) {
     return;
   }
   strip.classList.remove("hidden");
+  $("btn-topo-svg").classList.toggle("hidden", Object.keys(topo.nodes).length < 2);
   let collapsed = false;
   try { collapsed = localStorage.getItem("chaos-topo-collapsed") === "1"; } catch (_) {}
   strip.classList.toggle("collapsed", collapsed);
@@ -1116,6 +1117,42 @@ function renderHowtoLook(active) {
       tools(role) + `</div>`)
     .join("");
 }
+
+/* ---- Esquema de red en SVG (servidor: /api/lab/diagram.svg, motor diagramas_red) ---- */
+function svgUrl() {
+  const theme = document.documentElement.dataset.theme === "light" ? "light" : "dark";
+  return `/api/lab/diagram.svg?theme=${theme}&t=${Date.now()}`;
+}
+function openSvgDiagram() {
+  if (!state.active) return;
+  const url = svgUrl();
+  const body = $("svg-body");
+  body.classList.remove("zoom");
+  body.innerHTML = "";
+  const img = new Image();
+  img.alt = t("svg.title");
+  img.onerror = () => { body.textContent = t("svg.error"); };
+  img.onclick = () => body.classList.toggle("zoom");
+  img.src = url;
+  body.appendChild(img);
+  $("svg-open").href = url;
+  $("svg-download").href = url;
+  $("svg-download").setAttribute("download", "esquema-red.svg");
+  $("svg-modal").classList.remove("hidden");
+}
+function closeSvgDiagram() { $("svg-modal").classList.add("hidden"); }
+
+document.addEventListener("DOMContentLoaded", () => {
+  $("btn-topo-svg").addEventListener("click", openSvgDiagram);
+  $("btn-close-svg").addEventListener("click", closeSvgDiagram);
+  $("svg-modal").addEventListener("click", (e) => { if (e.target.id === "svg-modal") closeSvgDiagram(); });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !$("svg-modal").classList.contains("hidden")) closeSvgDiagram();
+  });
+  // Cambiar de tema con la ventana abierta: repintar con el tema nuevo
+  new MutationObserver(() => { if (!$("svg-modal").classList.contains("hidden")) openSvgDiagram(); })
+    .observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+});
 
 document.addEventListener("DOMContentLoaded", () => {
   const btn = $("btn-topo-toggle");
