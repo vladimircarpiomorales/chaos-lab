@@ -7,7 +7,7 @@
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
   <script>try{var t=localStorage.getItem("chaos-theme")||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark");document.documentElement.dataset.theme=t;}catch(e){}</script>
   <link rel="stylesheet" href="/static/vendor/xterm.css" />
-  <link rel="stylesheet" href="/static/styles.css?v=12" />
+  <link rel="stylesheet" href="/static/styles.css?v=13" />
 </head>
 <body>
   <header class="topbar">
@@ -87,6 +87,7 @@
           <button class="chip" data-filter="Avanzado" data-i18n="filter.adv">Avanzado+</button>
           <button class="chip" data-filter="averia" data-i18n="filter.averia">🔧 Averías</button>
           <button class="chip" data-filter="tarea" data-i18n="filter.tarea">📋 Tareas</button>
+          <button class="chip" data-filter="guiado" data-i18n="filter.guiado">🎓 Guiados</button>
           <button class="chip" data-filter="pending" data-i18n="filter.pending">Pendientes</button>
         </div>
       </div>
@@ -247,7 +248,7 @@
                 </div>
               </div>
               <div class="solution-box">
-                <strong data-i18n="victory.cause">Causa raíz documentada:</strong>
+                <strong id="giveup-cause" data-i18n="victory.cause">Causa raíz documentada:</strong>
                 <pre id="giveup-solution"></pre>
               </div>
             </div>
@@ -256,12 +257,12 @@
               <div class="victory-header">
                 <div class="rank-medal" id="victory-rank">S</div>
                 <div>
-                  <h3 data-i18n="victory.title">¡Incidente Resuelto!</h3>
+                  <h3 id="victory-title" data-i18n="victory.title">¡Incidente Resuelto!</h3>
                   <p id="victory-meta">+180 XP · Resuelto en 02:15</p>
                 </div>
               </div>
               <div class="solution-box">
-                <strong data-i18n="victory.cause">Causa raíz documentada:</strong>
+                <strong id="victory-cause" data-i18n="victory.cause">Causa raíz documentada:</strong>
                 <pre id="victory-solution"></pre>
               </div>
               <button id="btn-victory-pm" class="btn btn-primary btn-block" data-i18n="victory.pm">
@@ -269,8 +270,17 @@
               </button>
             </div>
 
+            <!-- Laboratorio guiado: pasos en orden, el actual desplegado -->
+            <div class="panel-card hidden" id="pasos-card">
+              <div class="panel-card-header">
+                <h3 data-i18n="guiado.title">🎓 Pasos del tutorial</h3>
+                <span class="check-counter" id="pasos-counter">0/0</span>
+              </div>
+              <div id="pasos-list" class="pasos-list"></div>
+            </div>
+
             <!-- Sondas de validación -->
-            <div class="panel-card">
+            <div class="panel-card" id="checks-card">
               <div class="panel-card-header">
                 <h3 data-i18n="probes.title">Sondas de Salud (SLO)</h3>
                 <span class="check-counter" id="check-counter">0/3</span>
@@ -296,11 +306,17 @@
                 <li data-i18n-html="howto.t3"><strong>Hazlo paso a paso.</strong> Mira el prompt: con <code>#</code> ya eres root; con <code>$</code> usa <code>sudo</code>.</li>
                 <li data-i18n-html="howto.t4"><strong>Pulsa Verificar cuando quieras.</strong> Cada sonda en verde es un punto del encargo ya cumplido. Si te atascas, tienes las pistas y, al final, «🏳 Me rindo».</li>
               </ol>
+              <ol class="howto-steps hidden" id="howto-guiado">
+                <li data-i18n-html="howto.g1"><strong>Un paso cada vez.</strong> El paso actual está desplegado; los siguientes se desbloquean al aprobar el anterior.</li>
+                <li data-i18n-html="howto.g2"><strong>Trabaja en el nodo indicado.</strong> Cada paso dice en qué terminal se hace (la pestaña cambia sola).</li>
+                <li data-i18n-html="howto.g3"><strong>«📖 Ver explicación» es teoría opcional:</strong> ábrela solo si la necesitas.</li>
+                <li data-i18n-html="howto.g4"><strong>Pulsa «Comprobar paso».</strong> Si te atascas, «🏳 Me rindo» enseña la solución de ese paso (el laboratorio acaba sin XP).</li>
+              </ol>
               <div id="howto-look" class="howto-look"></div>
             </details>
 
             <!-- Pistas progresivas -->
-            <div class="panel-card">
+            <div class="panel-card" id="hints-card">
               <div class="panel-card-header">
                 <h3 data-i18n="hints.title">Pistas Escalonadas</h3>
                 <button id="btn-unlock-hint" class="btn-ghost-sm" data-i18n="hint.ask">💡 Pedir pista (-15% XP)</button>
@@ -391,7 +407,7 @@
   <script src="/static/vendor/xterm.js"></script>
   <script src="/static/vendor/addon-fit.js"></script>
   <script src="/static/vendor/cytoscape.min.js"></script>
-  <script src="/static/i18n.js?v=8"></script>
-  <script src="/static/app.js?v=21"></script>
+  <script src="/static/i18n.js?v=9"></script>
+  <script src="/static/app.js?v=23"></script>
 </body>
 </html>

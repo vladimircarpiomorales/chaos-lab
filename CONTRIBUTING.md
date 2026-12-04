@@ -19,7 +19,7 @@ Cada escenario son dos piezas en `chaos_lab/scenarios.py` (o `scenarios_secops.p
    | `topology` | El esquema: `entry`, `nodes` (`runs` y `look` por rol), `links` y en qué sitio del dibujo va cada sonda. |
    | `solution_summary` | La explicación que se muestra al resolver. |
 
-2. Una entrada en `SCENARIO_CATALOG`: `id`, `tipo` (opcional: `"averia"` —por defecto— o `"tarea"`, configurar algo desde cero; la UI muestra la etiqueta y filtra por él), `title`, `category`, `difficulty`, `points`, `estimated_min`, `tags`, `certs`, `blind_alert` (alerta del Modo Guardia), `briefing` y `builder`.
+2. Una entrada en `SCENARIO_CATALOG`: `id`, `tipo` (opcional: `"averia"` —por defecto—, `"tarea"` —configurar algo desde cero— o `"guiado"` —tutorial por pasos, ver su sección más abajo—; la UI muestra la etiqueta y filtra por él), `title`, `category`, `difficulty`, `points`, `estimated_min`, `tags`, `certs`, `blind_alert` (alerta del Modo Guardia), `briefing` y `builder`.
 
 Copia uno existente parecido al tuyo y adáptalo: es la forma más rápida.
 
@@ -107,6 +107,57 @@ El pack `chaos_lab/packs/redes.json` (imagen `images/redes` → `localhost/chaos
 - En un bloque de `comprobar`, `timeout` (segundos, 60 por defecto, máximo 900) para correctores que arrancan QEMU varias veces.
 
 Plantilla: el reto `arranque-usb-syslinux` (el corrector define `probar imagen modo [s]`, que lanza `arrancar … </dev/null` con `timeout` y limpia `\r` y códigos ANSI, y emite siempre todas las etiquetas aunque falte la imagen). Prueba sin servidor: `tests/e2e/arranque_seco.sh [id]` (contenedores `arranqueseco-*`).
+
+## Escenarios guiados (`"tipo": "guiado"`): tutoriales paso a paso
+
+Un guiado no es una avería ni un encargo único: es un **tutorial** («mira tu dirección, mira tus vecinos, mira tu ruta»). Lo que se hace dentro de un shell interactivo (`python3`, `nft` a mano…) no deja rastro, así que **cada paso tiene que terminar dejando algo comprobable**: un fichero, una captura, un paquete que otro nodo recibe, una regla cargada… Es un pack multinodo (mismos `nodos`, `redes`, `red_modo`, `enlaces`, `i18n` que las redes manuales) con tres diferencias: no lleva `hints` ni `comprobar` a nivel de escenario (puede dejar `blind_alert` vacío: no sale en la Guardia ni se juega a ciegas) y lleva una lista `pasos`.
+
+Un paso (todos los campos de texto son obligatorios salvo `nodo_comprobar` y `timeout`):
+
+```json
+{
+  "id": "vecino",
+  "titulo": "El host en la tabla de vecinos del router",
+  "nodo": "router",
+  "enunciado": "En `router` haz que `host` aparezca en la tabla de vecinos y guarda esa tabla en `/root/vecinos.txt`.",
+  "explicacion": "NDP resuelve la MAC del vecino la primera vez que hay tráfico hacia él: la tabla es `ip -6 neigh`.",
+  "comprobar": "comprueba \"/root/vecinos.txt existe y no está vacío\" test -s /root/vecinos.txt\ncomprueba \"host está en la tabla\" grep -q '3fff:0:0:1::10 ' /root/vecinos.txt",
+  "solucion": "`ping -6 -c1 3fff:0:0:1::10; ip -6 neigh > /root/vecinos.txt`"
+}
+```
+
+| Campo | Qué es |
+|---|---|
+| `id` | Minúsculas, números, `-` y `_`; único dentro del escenario (la API lo usa para comprobar/rendirse). |
+| `titulo` | Lo único que se ve de un paso bloqueado. |
+| `nodo` | `role` donde se trabaja: la UI lleva la terminal a ese nodo al llegar al paso y el paso trae un botón para abrirla. |
+| `enunciado` | Qué hacer, directo y corto, markdown con `código` y **negrita**. A diferencia de una avería, **aquí SÍ se dice qué hacer** (fichero de salida, valores a usar). |
+| `explicacion` | La teoría del paso (qué significa cada campo, por qué…). La UI la enseña **plegada** tras «📖 Ver explicación»; el alumno la abre solo si la necesita. |
+| `comprobar` | **El mismo mecanismo que el corrector de las tareas**: script de bash con líneas `comprueba "etiqueta" comando…` (o `ok`/`mal`), que el motor ejecuta como root con `bash -s` en `nodo` (60 s por defecto). Cada línea ✔/✘ es una sonda del paso. Se ejecuta una vez al desplegar (para conocer las etiquetas: todas en rojo) y en cada «Comprobar paso». También vale una **lista de bloques** `{"node": "<rol>", "script": "…", "timeout": 90}` si el paso se comprueba en varios nodos. |
+| `nodo_comprobar` | (opcional) nodo donde se ejecuta el corrector si no es `nodo` (p. ej. «envía desde un nodo», se comprueba en otro). |
+| `timeout` | (opcional) segundos del corrector (máximo 900). |
+| `solucion` | Los comandos exactos del paso (texto plano; en shells interactivos, con su prompt). Solo se enseña tras «🏳 Me rindo» **en ese paso**. |
+
+Cómo se comporta (motor `ChaosEngine.verify_step` / `give_up_step`, API `POST /api/lab/step/verify` y `/step/giveup` con `{"step": "<id>"}` opcional):
+
+- Los pasos van **en orden**: el actual está desplegado, los superados llevan ✔, los siguientes están bloqueados (solo título). «Comprobar paso» ejecuta el corrector de ese paso; si todas sus sondas pasan, el paso queda superado **para siempre** (aunque luego cambie el nodo) y se desbloquea el siguiente.
+- «🏳 Me rindo» es **por paso** y sin espera: enseña su `solucion`, el paso cuenta como rendido y se desbloquea el siguiente. El «Me rindo» global no existe en un guiado.
+- El laboratorio se completa cuando no queda ningún paso pendiente. Todos superados = resuelto (XP = `points`, rango por tiempo S/A/B, entra en el progreso). Con algún paso rendido = completado **sin XP** (una entrada `gave_up` en el historial, igual que rendirse en una avería).
+- El progreso de los pasos vive en el estado del laboratorio en curso: recargar la página no lo pierde (se destruye con el laboratorio).
+- Un guiado nunca sale en la Guardia y, si se pide a ciegas, se lanza normal.
+
+Reglas del formato y de las pruebas:
+
+- **Antispoilers adaptado SOLO a guiados** (`tests/test_packs_sin_spoilers.py`): el enunciado dice qué hacer, así que una etiqueta puede nombrar lo que pide el enunciado de **su** paso, pero no un dato que solo aparece en la `solucion` (la regla de averías y tareas no cambia). Escribe las etiquetas como objetivo observable («host está en la tabla de vecinos»), no como comando.
+- Las sondas son **propiedades**, no valores exactos, y rechazan las chapuzas típicas (un fichero escrito a mano con lo esperado sin hacer el paso: comprueba el contenido real contra el estado del nodo). Cada paso se prueba con ✘ antes → ✔ después y **una chapuza** que no apruebe.
+- Inglés: `packs/en/<pack>.json` añade `pasos` (lista alineada con la del pack: `{titulo, enunciado, explicacion}` de cada paso) y `checks` con las etiquetas de TODOS los pasos (`{etiqueta en español: inglés}`); lo que va entre backticks no se traduce (`tests/test_traducciones.py`; sin `blind_alert` ni `hints`). Para que un `checks` no falle, no pongas marcadores traducibles entre backticks (`guardar(fichero)`): `guardar()`.
+- `validar_guiado` (`chaos_lab/packs/__init__.py`) rechaza al cargar: sin `pasos`, campos vacíos, ids repetidos o con formato malo, `nodo`/`nodo_comprobar` inexistentes y pasos sin ninguna sonda.
+- Pruebas del motor en `tests/test_guiado.py`, con un guiado de ejemplo propio de los tests: `tests/fixtures/guiado_ejemplo.json` (y `en/`), 3 pasos con `ip` sobre la imagen `redes`. Úsalo de plantilla.
+- Prueba en real: `tests/e2e/redes_seco.sh` se salta los guiados; despliégalo desde la interfaz y recorre cada paso (✘ antes, chapuza rechazada, ✔ tras la solución).
+
+## Packs personales (`*_local.json`)
+
+`chaos_lab/scenarios.py` carga además cualquier `chaos_lab/packs/*_local.json` que exista (con su `packs/en/*_local.json`). Están en `.gitignore`: es para material de repaso propio que no se publica. Si un pack local usa una imagen que no está en `IMAGE_CANDIDATES`, basta con `images/<nombre>/Containerfile` (y `VERSION`): el motor la resuelve como `localhost/chaos-<nombre>:<VERSION>`.
 
 ## Traducción al inglés (opcional)
 

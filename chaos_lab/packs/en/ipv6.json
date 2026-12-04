@@ -1,0 +1,475 @@
+{
+  "ipv6-averia-firewall-solo-v4": {
+    "title": "Audit in the red despite a reviewed firewall",
+    "briefing": "An external audit flags `srv` as “heavily exposed”. The systems team reviewed the firewall and insists the policy is already in place: web open to the entire LAN, SSH only for `admin`, ICMP diagnostics allowed, and everything else closed (including the internal database service, which must keep listening for local use only on `srv`). Yet the audit keeps failing. `srv` is a dual-stack server on the `lan` network alongside `admin` and `pc`. Apply on `srv` the same filtering policy for IPv6 as for IPv4, without breaking IPv4 access, diagnostics, or neighbor resolution. Work on `srv` as root; you can test from `pc` and `admin`.",
+    "blind_alert": "INCIDENT [NET] · An external audit flags a server as heavily exposed despite its firewall having been reviewed.",
+    "hints": [
+      "On a dual-stack server, checking only IPv4 filtering is not enough: compare the rules active in IPv4 (`iptables -S`) with those in IPv6 (`ip6tables -S`, or the full ruleset with `nft list ruleset`), and check which ports are listening on both address families with `ss -ltnp`.",
+      "IPv4 has a `DROP` policy on `INPUT` with rules for loopback, established connections, ICMP, web for the LAN, and SSH only from `admin`, while IPv6 is empty with an `ACCEPT` policy: from `pc`, both SSH (`22`) and the internal service (`5432`) are reachable over IPv6. Replicate that same policy in IPv6 (with `ip6tables` or an `nftables` `inet` table) without blocking essential ICMPv6 traffic and NDP (RFC 4890).",
+      "On `srv`, apply the same policy in `ip6tables` as in IPv4:\n`ip6tables -P INPUT DROP`\n`ip6tables -P FORWARD DROP`\n`ip6tables -A INPUT -i lo -j ACCEPT`\n`ip6tables -A INPUT -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT`\n`ip6tables -A INPUT -p icmpv6 -j ACCEPT`\n`ip6tables -A INPUT -s 2001:db8:40:1::/64 -p tcp --dport 80 -j ACCEPT`\n`ip6tables -A INPUT -s 2001:db8:40:1::20/128 -p tcp --dport 22 -j ACCEPT`\nUnifying both address families in a single `nftables` `inet` table is also valid. Verify from `pc` that web answers and SSH/`5432` are blocked, and from `admin` that SSH gets through."
+    ],
+    "solution_summary": "1. `srv` had its IPv4 firewall (`iptables`) properly configured: `DROP` policy, web (`80`) open to the `192.0.2.0/24` LAN, SSH (`22`) only from `admin` (`192.0.2.20`), and the internal service (`5432`) blocked from the network.\n2. In IPv6 (`ip6tables`) there were no rules and the policy was `ACCEPT`, so `pc` and any host on the LAN could reach both SSH and internal port `5432` over IPv6.\n3. The same filtering policy was replicated in IPv6 (using `ip6tables` or an `nftables` `inet` table), allowing loopback, established traffic, and essential ICMPv6 and NDP messages (RFC 4890) so neighbor resolution and diagnostics keep working.\n4. Now `pc` only reaches web on both families, `admin` reaches web and SSH on both families, and the internal service stays running locally without being exposed to the LAN.",
+    "checks": {
+      "pc alcanza la web de srv por IPv6": "pc reaches srv's web service over IPv6",
+      "pc no accede al SSH de srv por IPv6": "pc cannot reach srv's SSH over IPv6",
+      "pc no accede al servicio interno de srv por IPv6": "pc cannot reach srv's internal service over IPv6",
+      "pc alcanza la web de srv por IPv4": "pc reaches srv's web service over IPv4",
+      "pc no accede al SSH de srv por IPv4": "pc cannot reach srv's SSH over IPv4",
+      "pc no accede al servicio interno de srv por IPv4": "pc cannot reach srv's internal service over IPv4",
+      "pc resuelve vecinos y hace ping IPv6 a srv": "pc resolves neighbors and pings srv over IPv6",
+      "admin accede al SSH de srv por IPv6": "admin reaches srv's SSH over IPv6",
+      "admin accede al SSH de srv por IPv4": "admin reaches srv's SSH over IPv4",
+      "admin alcanza la web de srv por IPv6": "admin reaches srv's web service over IPv6",
+      "admin no accede al servicio interno de srv por IPv6": "admin cannot reach srv's internal service over IPv6",
+      "admin resuelve vecinos y hace ping IPv6 a srv": "admin resolves neighbors and pings srv over IPv6",
+      "el servicio interno de srv sigue escuchando en local": "srv's internal service is still listening locally",
+      "el servidor web de srv sigue activo": "srv's web server is still active",
+      "el servidor SSH de srv sigue activo": "srv's SSH server is still active"
+    },
+    "nodes": {
+      "srv": {
+        "runs": "Dual-stack server · lan",
+        "look": [
+          "the active filtering rules",
+          "the listening ports",
+          "IPv4 and IPv6 connectivity"
+        ]
+      },
+      "admin": {
+        "runs": "Admin workstation · lan",
+        "look": [
+          "web and SSH access to srv",
+          "IPv6 connectivity"
+        ]
+      },
+      "pc": {
+        "runs": "Workstation · lan",
+        "look": [
+          "access to srv's ports",
+          "IPv6 connectivity"
+        ]
+      }
+    },
+    "links": [
+      "ethernet lan",
+      "ethernet lan"
+    ]
+  },
+  "ipv6-averia-dhcpv6-banderas": {
+    "title": "Workstations without a DHCPv6 lease or internal resolution",
+    "briefing": "On the `lan` network (`2001:db8:41:1::/64`), workstations `pc1` and `pc2` are not getting their stateful DHCPv6 address and cannot resolve `intranet.lab.example`. Company policy requires IPv6 addresses to be assigned exclusively by stateful DHCPv6 (to keep lease and DUID records on the server), never by SLAAC, and Router Advertisements must instruct clients to request addresses and additional parameters via DHCPv6. Leave both clients with a global `/128` address leased by the DHCPv6 server on `r1`, no SLAAC address from the prefix, using `r1`'s DNS, and resolving `intranet.lab.example`. Work on `r1` as root; after updating the configuration you can renew the client on `pc1` and `pc2` (there is no systemd here: restart daemons manually).",
+    "blind_alert": "INCIDENT [NET] · LAN workstations are not getting their corporate IPv6 configuration or resolving the internal name.",
+    "hints": [
+      "On `pc1` and `pc2`, check `ip -6 addr`, `/etc/resolv.conf`, and the actual Router Advertisement with `rdisc6 -1 eth0`. On `r1`, inspect both services involved: `/etc/radvd.conf` (router advertisements and their flags) and `/etc/dnsmasq.conf` (DHCPv6 and DNS server, and its lease file).",
+      "There are two independent faults on `r1`: first, in `/etc/dnsmasq.conf` the `dhcp-range` points to the wrong neighboring prefix (`2001:db8:41:2::`), so the server hands out neither addresses nor DNS to the LAN; second, `/etc/radvd.conf` has `AdvAutonomous on` (causing workstations to autoconfigure `/64` SLAAC addresses) and both `AdvManagedFlag` and `AdvOtherConfigFlag` set to `off`, contradicting RFC 4861 and RFC 8415 for stateful DHCPv6.",
+      "On `r1`, fix `/etc/dnsmasq.conf` so the range is `dhcp-range=2001:db8:41:1::100,2001:db8:41:1::ffff` (keeping `dhcp-option=option6:dns-server,[2001:db8:41:1::1]`, `address=/intranet.lab.example/2001:db8:41:1::1`, and `dhcp-leasefile=/var/lib/misc/dnsmasq.leases`). In `/etc/radvd.conf`, inside `interface eth0`, set `AdvManagedFlag on;`, `AdvOtherConfigFlag on;`, and inside `prefix 2001:db8:41:1::/64`, set `AdvAutonomous off;`. Restart both daemons (`pkill -x dnsmasq; dnsmasq -k -C /etc/dnsmasq.conf >/tmp/dnsmasq.log 2>&1 &` and `pkill -x radvd; radvd -u radvd`). On `pc1` and `pc2`, restart `dhclient -6 -nw eth0` and wait for the old `/64` address to expire (or remove it with `ip -6 addr del`)."
+    ],
+    "solution_summary": "1. In `/etc/dnsmasq.conf`, `dhcp-range` used the wrong prefix `2001:db8:41:2::`, outside the `2001:db8:41:1::/64` link; fixing it to `2001:db8:41:1::100,2001:db8:41:1::ffff` let the DHCPv6 server (RFC 8415) hand out `/128` addresses and DNS option `2001:db8:41:1::1`, recording each DUID in `/var/lib/misc/dnsmasq.leases`.\n2. In `/etc/radvd.conf`, the Router Advertisement flags (RFC 4861) were set for SLAAC (`AdvAutonomous on`, `AdvManagedFlag off`, `AdvOtherConfigFlag off`), making the client kernels generate autonomous `/64` addresses and advertising not to use stateful DHCPv6.\n3. After enabling `AdvManagedFlag on` (`M=1`), `AdvOtherConfigFlag on` (`O=1`), and disabling `AdvAutonomous off` (`A=0`) and restarting `radvd` and `dnsmasq`, `pc1` and `pc2` end up exclusively with their dynamic `/128` DHCPv6 address, `r1`'s DNS in `/etc/resolv.conf`, and working resolution of `intranet.lab.example`.",
+    "checks": {
+      "pc1 obtiene una dirección global /128 dinámica por DHCPv6": "pc1 gets a dynamic /128 global address via DHCPv6",
+      "pc1 no tiene dirección SLAAC del prefijo": "pc1 has no SLAAC address from the prefix",
+      "pc1 recibe en el RA banderas de DHCPv6 con estado y sin SLAAC": "pc1 receives RA flags for stateful DHCPv6 and no SLAAC",
+      "pc1 usa el servidor DNS de r1": "pc1 uses r1's DNS server",
+      "pc1 resuelve intranet.lab.example": "pc1 resolves intranet.lab.example",
+      "pc2 obtiene una dirección global /128 dinámica por DHCPv6": "pc2 gets a dynamic /128 global address via DHCPv6",
+      "pc2 no tiene dirección SLAAC del prefijo": "pc2 has no SLAAC address from the prefix",
+      "pc2 usa el servidor DNS de r1": "pc2 uses r1's DNS server",
+      "pc2 resuelve intranet.lab.example": "pc2 resolves intranet.lab.example",
+      "el servidor DHCPv6 mantiene concesiones activas con DUID para los dos puestos": "the DHCPv6 server holds active leases with DUID for both workstations",
+      "el servicio de anuncios de router sigue activo en r1": "the router advertisement service is still running on r1"
+    },
+    "nodes": {
+      "r1": {
+        "runs": "Router · advertises RA and serves DHCPv6 and DNS",
+        "look": [
+          "the interface router advertisements",
+          "the DHCPv6 and DNS server configuration",
+          "the lease log"
+        ]
+      },
+      "pc1": {
+        "runs": "DHCPv6 client · lan",
+        "look": [
+          "the interface IPv6 addresses",
+          "the workstation DNS configuration",
+          "resolution of intranet.lab.example"
+        ]
+      },
+      "pc2": {
+        "runs": "DHCPv6 client · lan",
+        "look": [
+          "the interface IPv6 addresses",
+          "the workstation DNS configuration",
+          "resolution of intranet.lab.example"
+        ]
+      }
+    },
+    "links": [
+      "ethernet lan",
+      "ethernet lan"
+    ]
+  },
+  "ipv6-averia-dos-routers": {
+    "title": "Unstable remote access with two routers on the LAN",
+    "briefing": "Workstations `pc1` and `pc2` on the floor access a remote website `http://[2001:db8:ffff::80]/` hosted by `isp`, but connections fail or hang depending on which router they exit through. On `lan` (`2001:db8:42:1::/64`) there are two IPv6 routers: `r1` (primary, connected to `isp` over `wan`) and `r2` (floor backup router, whose own ISP link has not been installed yet). `r2` must stay active advertising itself as a backup default router (with lifetime greater than zero), while workstations must learn via Router Advertisements (RA) to always exit through `r1` as long as both are available. Leave `pc1` and `pc2` reliably reaching the remote website through `r1`, keeping `r2` as a backup advertised via RA (no static routes on the workstations). Work on `r1` or `r2` as root (there is no systemd here: restart `radvd` manually).",
+    "blind_alert": "INCIDENT [NET] · Workstations on the floor cannot reliably reach a remote website hosted by the ISP.",
+    "hints": [
+      "Check the IPv6 routing table on `pc1` and `pc2` (`ip -6 route show default` and `ip -6 route get 2001:db8:ffff::80`) and the advertisements arriving on the LAN (`rdisc6 -r 1 eth0`). You will see two default routers with the same preference (`medium`) and workstations sending traffic toward `r2`, which has no route to `wan`.",
+      "When two routers advertise the default route with the same preference, Linux clients install both `proto ra` routes at equal priority (`pref medium`) and pick one based on RA arrival order or neighbor state: any workstation using `r2` loses access to the ISP. Per RFC 4191, differentiate default router preference in `radvd` (`AdvDefaultPreference`): `low` on `r2` or `high` on `r1`, keeping `AdvDefaultLifetime` greater than zero on `r2` so it remains a backup.",
+      "On `r2`, edit `/etc/radvd.conf` and change `AdvDefaultPreference medium;` to `AdvDefaultPreference low;` inside `interface eth0` (or set `AdvDefaultPreference high;` on `r1`; both are valid, without setting `AdvDefaultLifetime 0`). Restart `radvd` (`pkill -x radvd; sleep 1; radvd -u radvd`). On `pc1` and `pc2`, trigger a Router Solicitation with `rdisc6 -r 1 eth0` so they update preference right away and verify with `ip -6 route get 2001:db8:ffff::80` that they exit via `r1`."
+    ],
+    "solution_summary": "1. Both `r1` and `r2` advertised the default route in their Router Advertisements with the same preference (`medium`, RFC 4191). Receiving both advertisements, the kernel on `pc1` and `pc2` installed two `default proto ra` routes with equal priority (`pref medium`) and forwarded traffic through the first available one (`r2`), which has no `wan` uplink, causing outages to `2001:db8:ffff::80`.\n2. Setting `AdvDefaultPreference low;` in `r2`'s `/etc/radvd.conf` (or `AdvDefaultPreference high;` on `r1`) and restarting `radvd` differentiates their priority while keeping `AdvDefaultLifetime > 0` on both routers.\n3. Clients keep both `proto ra` default routes (with `r2` as backup), while the kernel consistently selects the higher-preference router (`r1`), yielding stable HTTP responses from the `isp` server.",
+    "checks": {
+      "pc1 alcanza la web remota en 20 peticiones seguidas": "pc1 reaches the remote website in 20 consecutive requests",
+      "la salida de pc1 hacia la web remota es por RA a través de r1": "pc1's route to the remote website is learned via RA through r1",
+      "pc1 conserva los dos routers por defecto aprendidos por RA": "pc1 keeps both RA-learned default routers",
+      "r2 sigue anunciando ruta por defecto de respaldo con vida mayor que cero": "r2 still advertises a backup default route with lifetime greater than zero",
+      "los anuncios RA dan mayor prioridad a r1 que a r2": "RA messages give r1 higher priority than r2",
+      "pc2 alcanza la web remota en 20 peticiones seguidas": "pc2 reaches the remote website in 20 consecutive requests",
+      "la salida de pc2 hacia la web remota es por RA a través de r1": "pc2's route to the remote website is learned via RA through r1",
+      "pc2 conserva los dos routers por defecto aprendidos por RA": "pc2 keeps both RA-learned default routers",
+      "radvd sigue activo en r1": "radvd is still running on r1",
+      "radvd sigue activo en r2": "radvd is still running on r2"
+    },
+    "nodes": {
+      "r1": {
+        "runs": "Primary router · lan and wan",
+        "look": [
+          "the router advertisement configuration",
+          "the IPv6 routing table",
+          "IPv6 forwarding"
+        ]
+      },
+      "r2": {
+        "runs": "Backup router · lan only",
+        "look": [
+          "the router advertisement configuration",
+          "the IPv6 routing table",
+          "IPv6 forwarding"
+        ]
+      },
+      "isp": {
+        "runs": "ISP · hosts the remote website",
+        "look": [
+          "the IPv6 routing table",
+          "the web service"
+        ]
+      },
+      "pc1": {
+        "runs": "Workstation · lan, gets address via SLAAC",
+        "look": [
+          "the default routes",
+          "router advertisements on the LAN"
+        ]
+      },
+      "pc2": {
+        "runs": "Workstation · lan, gets address via SLAAC",
+        "look": [
+          "the default routes",
+          "router advertisements on the LAN"
+        ]
+      }
+    },
+    "links": [
+      "ethernet lan",
+      "ethernet lan",
+      "ethernet wan",
+      "ethernet lan",
+      "ethernet lan"
+    ]
+  },
+  "ipv6-averia-pd-ruta-vuelta": {
+    "title": "New fiber customer with no Internet access",
+    "briefing": "Customer 4200 on Fibra Meseta was provisioned today and cannot browse: from their `portatil`, `http://[3fff:fff0::80]/` fails to load, even though the customer's `cpe` does reach `pe`. The CPE holds its operator-delegated prefix and `portatil` has a global address and a default route, but it only reaches `cpe` (it gets no reply from `pe` or the Internet). Other customers in the same operator block browse normally.\n\nEnvironment: the operator's allocation is `3fff:520::/32` (RFC 9637); customer access uses the `3fff:520:0:f01::/64` link (`pe` `::1`, `cpe` `::2`), transit to the Internet is `3fff:520:0:f02::/64`, and the website is hosted on `3fff:fff0::80`. Operator policy: each customer prefix is delegated via DHCPv6-PD (RFC 8415, IA_PD) and configured on the CPE from what is received, never manually; no NAT66 (the web server must see the customer's address); the fixed-access aggregate stays blocked on `pe`; and routing must match the addressing plan, with no routes outside the plan.\n\nWork on `pe` as root. There is no systemd here: daemons are started manually.",
+    "blind_alert": "INCIDENT [NET] · The fiber customer provisioned today cannot reach the website published on the Internet.",
+    "hints": [
+      "Check the IPv6 routing table on `pe` (`ip -6 route`), the addressing plan (`/etc/ipam/plan.csv`), and the DHCPv6 server lease file (`/var/lib/dhcp/dhcpd6.leases`); on `cpe`, check `/var/lib/dhcp/dhclient6.leases`, and on `portatil`, check `ip -6 addr` and `ip -6 route`. `cpe` reaches `pe`: the access link works, so check what `pe` does with return traffic toward `portatil`'s address using `ip -6 route show match`.",
+      "The `dhcpd` server delegates prefix `3fff:520:10:4200::/56` to `cpe` (shown as `iaprefix` in both `/var/lib/dhcp/dhcpd6.leases` on `pe` and `/var/lib/dhcp/dhclient6.leases` on `cpe`, matching customer 4200 in `/etc/ipam/plan.csv`), but DHCPv6-PD does not install any route on the router. On `pe`, the route for that customer has a typo: it points to `3fff:520:1:4200::/56` (missing the `0` in `:10:`), a prefix that does not exist in the plan. Because `portatil`'s address does not match that route, return traffic falls into `blackhole 3fff:520:10::/48` and is silently dropped.",
+      "On `pe`, remove the mistyped route (`ip -6 route del 3fff:520:1:4200::/56`) and add the route for the delegated /56 toward `cpe` (`ip -6 route add 3fff:520:10:4200::/56 via 3fff:520:0:f01::2 dev eth0`; using `cpe`'s link-local address on `eth0` is also valid). Check with `ip -6 route` that `blackhole 3fff:520:10::/48` is still there and no route to `3fff:520:1:4200::/56` remains. Do not change `prefix6` in `/etc/dhcp/dhcpd6.conf` or the plan. Test from `portatil` with `curl -6 'http://[3fff:fff0::80]/'`."
+    ],
+    "solution_summary": "1. The operator delegates the customer prefix via DHCPv6-PD (RFC 8415, IA_PD option): ISC `dhcpd` hands out the /56 `3fff:520:10:4200::/56` (visible as `iaprefix` in `/var/lib/dhcp/dhcpd6.leases` on `pe` and `/var/lib/dhcp/dhclient6.leases` on `cpe`) and does not install any route for it: DHCPv6-PD only carries the delegation, and the operator must install the return route on its router (statically or via its routing protocol). The addressing plan (`/etc/ipam/plan.csv`) is the source of truth for which prefix belongs to each customer.\n2. On `pe`, the customer route had a single-digit typo: `3fff:520:1:4200::/56` instead of `3fff:520:10:4200::/56` (missing the `0` in the third hextet). That prefix is not in the plan and does not cover `portatil`'s address, so return traffic hit `blackhole 3fff:520:10::/48` and the customer got no replies from `pe` or the Internet.\n3. The mistyped route is removed and the exact route for the actually delegated /56 is added toward `cpe` over the `acceso` link (`via 3fff:520:0:f01::2` or its link-local on `eth0`), after cross-checking the leased `iaprefix` against the IPAM plan.\n4. The `blackhole` for the `3fff:520:10::/48` aggregate is kept: it protects undelegated fixed-access address space against routing loops (which is why it must not be replaced by a full /48 route to the CPE). With the exact route in place, `portatil` loads the website and `www` logs its real global address inside `3fff:520:10:4200::/56`, with no NAT66.",
+    "checks": {
+      "el portatil del cliente carga la web publicada por el operador": "the customer's laptop loads the website published by the operator",
+      "el portatil conserva una dirección global del bloque del cliente": "the laptop keeps a global address from the customer's block",
+      "la web ve llegar las peticiones desde el bloque del cliente": "the web server sees requests arriving from the customer's block",
+      "pe mantiene bloqueado el agregado del acceso fijo": "pe keeps the fixed-access aggregate blocked",
+      "pe tiene una ruta exacta del prefijo delegado al cliente hacia su CPE": "pe has an exact route for the customer's delegated prefix toward their CPE",
+      "pe no encamina el bloque de clientes con agregados más cortos que el prefijo del cliente": "pe does not route the customer block using aggregates shorter than the customer's prefix",
+      "pe no conserva rutas ajenas al plan": "pe keeps no routes outside the plan",
+      "el CPE conserva el prefijo que le delegó el operador": "the CPE keeps the prefix delegated by the operator",
+      "el CPE sigue anunciando el prefijo del cliente en su LAN": "the CPE still advertises the customer's prefix on its LAN"
+    },
+    "nodes": {
+      "pe": {
+        "runs": "Operator router · fixed access and transit",
+        "look": [
+          "the IPv6 routing table",
+          "the operator's addressing plan",
+          "the DHCPv6 server lease log"
+        ]
+      },
+      "cpe": {
+        "runs": "Customer 4200 CPE · requests its prefix via DHCPv6-PD and advertises it on the LAN",
+        "look": [
+          "the client lease log",
+          "the prefix advertisement on the LAN",
+          "the operator link address"
+        ]
+      },
+      "www": {
+        "runs": "Web server · operator's simulated Internet",
+        "look": [
+          "the web server access log",
+          "the IPv6 routing table"
+        ]
+      },
+      "portatil": {
+        "runs": "Customer laptop · CPE LAN, autoconfigured via SLAAC",
+        "look": [
+          "the global IPv6 address",
+          "the default route",
+          "outbound Internet reachability"
+        ]
+      }
+    },
+    "links": [
+      "ethernet lan-cliente",
+      "ethernet acceso",
+      "ethernet transito"
+    ]
+  },
+  "ipv6-averia-ospf6-router-id": {
+    "title": "New router does not show up in the IPv6 backbone",
+    "briefing": "MoiraSys Energía is expanding its IPv6 network (allocation `3fff:530::/32`) with a third router in the backbone ring: `r3` connects to `r1` and `r2` over point-to-point links and serves the expansion LAN (`3fff:530:3:1::/64`), where the new server `h3` (`3fff:530:3:1::10`) sits. All three routers share OSPFv3 area 0. Since deploying `r3`, workstation `h1` (`3fff:530:1:1::10`) on the old LAN (`3fff:530:1:1::/64`) cannot reach either the expansion server or `r3`'s management loopback (`3fff:530::3`): neither `r1` nor `r2` learns `r3`'s routes and `r3` does not learn the backbone routes, even though `r1` and `r2` still exchange routes with each other normally.\n\nExpansion requirements: `r3`'s management loopback (`3fff:530::3`) must be advertised as an internal prefix inside area 0, routing must be learned via OSPFv3 (no static routes on `r1` or `r2` toward the expansion or that loopback), and by company policy `r3` is an IPv6-only router: it cannot have any global IPv4 address on any interface.\n\nWork on `r3` as root (you can inspect `r1` and `r2`). There is no systemd here: FRR is already running and is managed with `vtysh` (or by editing `/etc/frr/frr.conf` and loading it with `vtysh -f /etc/frr/frr.conf`).",
+    "blind_alert": "INCIDENT [NET] · The expansion router does not appear in the IPv6 backbone and workstations on the old LAN cannot reach the new network.",
+    "hints": [
+      "On `r1`, run `vtysh -c \"show ipv6 ospf6 neighbor\"`, `vtysh -c \"show ipv6 ospf6 database router\"`, and `vtysh -c \"show ipv6 ospf6 route\"`: you will see `r2` (`0.0.0.2`) with its Router-LSA and prefixes, while the link to `r3` (`eth2`) shows a `0.0.0.0` neighbor originating no LSA or route, and on `r3` `vtysh -c \"show ipv6 ospf6 route\"` is empty. Compare `vtysh -c \"show ipv6 ospf6\"`, `vtysh -c \"show ipv6 ospf6 interface\"`, and `/etc/frr/frr.conf` between `r1` and `r3`.",
+      "There are two faults on `r3` from a half-copied template. (1) OSPFv3 (RFC 5340) still uses a 32-bit `router-id` inherited from OSPFv2: because `r3` is IPv6-only and has no `ospf6 router-id` configured, `ospf6d` starts with `Router-ID 0.0.0.0`; even though it exchanges Hellos, it fails to originate its Router-LSA (`No router LSA for area 0` in `/var/log/frr/frr.log`), so neither `r1`/`r2` learn its routes nor can `r3` run SPF. (2) Interface `lo` is not assigned to area 0, so `3fff:530::3/128` would not be advertised as an intra-area prefix even after fixing the ID (`eth2`, the new LAN, is already in area 0 as passive).",
+      "On `r3`, configure a unique `router-id` (different from `0.0.0.1` and `0.0.0.2`, e.g. `0.0.0.3`) and add `lo` to area 0 using `vtysh`:\n`vtysh -c \"conf t\" -c \"router ospf6\" -c \"ospf6 router-id 0.0.0.3\" -c \"exit\" -c \"interface lo\" -c \"ipv6 ospf6 area 0\" -c \"end\" -c \"write memory\"`\n(editing `/etc/frr/frr.conf` and loading with `vtysh -f /etc/frr/frr.conf` also works). The new ID does not take effect live: run `vtysh -c \"clear ipv6 ospf6 process\"` (do not use `frrinit.sh stop` in the container). Wait a few seconds and verify on `r1` that `vtysh -c \"show ipv6 ospf6 route\"` shows `*N IA 3fff:530:3:1::/64` and `*N IA 3fff:530::3/128`, and from `h1` run `ping -6 3fff:530:3:1::10` and `ping -6 3fff:530::3`."
+    ],
+    "solution_summary": "1. OSPFv3 (RFC 5340) still identifies each router with a 32-bit `router-id` inherited from OSPFv2. Because `r3` is IPv6-only and had no `ospf6 router-id` configured, `ospf6d` started with `Router-ID 0.0.0.0`: even though it exchanged Hellos with `r1` and `r2`, it did not originate its Router-LSA (`No router LSA for area 0`), leaving `r3`'s OSPFv3 routing table empty and `r1`/`r2` without its prefixes.\n2. In addition, `r3`'s `lo` interface was not assigned to area 0, so its management address `3fff:530::3/128` was not advertised as an internal area prefix either (redistributing connected routes would inject it as an external `E2` route rather than intra-area `IA`).\n3. Configuring a unique `ospf6 router-id` on `r3` (e.g. `0.0.0.3`, distinct from `0.0.0.1` and `0.0.0.2`), placing `interface lo` in area 0 (`ipv6 ospf6 area 0`), and running `clear ipv6 ospf6 process` so the new `router-id` takes effect makes `r3` originate its Router-LSA and Intra-Area-Prefix LSA (RFC 5340).\n4. `r1` and `r2` learn `3fff:530:3:1::/64` and `3fff:530::3/128` as intra-area (`IA`) routes with no static routes, `r3` learns `3fff:530:1:1::/64`, `h1` reaches `h3` and `r3`'s management loopback, and `r3` keeps its IPv6-only policy intact.",
+    "checks": {
+      "h1 alcanza el servidor de la ampliación": "h1 reaches the expansion server",
+      "h1 alcanza la loopback de gestión de r3": "h1 reaches r3's management loopback",
+      "r1 ve a r2 y a r3 como routers distintos y operativos en el área 0": "r1 sees r2 and r3 as distinct operational routers in area 0",
+      "r1 aprende por OSPFv3 la LAN de la ampliación": "r1 learns the expansion LAN via OSPFv3",
+      "r1 aprende la loopback de gestión de r3 como prefijo interno del área 0": "r1 learns r3's management loopback as an internal area 0 prefix",
+      "r1 no usa rutas estáticas hacia la ampliación ni hacia la loopback de r3": "r1 does not use static routes toward the expansion or r3's loopback",
+      "r2 ve a r1 y a r3 como routers distintos y operativos en el área 0": "r2 sees r1 and r3 as distinct operational routers in area 0",
+      "r2 aprende por OSPFv3 la LAN de la ampliación y la loopback de gestión de r3": "r2 learns the expansion LAN and r3's management loopback via OSPFv3",
+      "r2 no usa rutas estáticas hacia la ampliación ni hacia la loopback de r3": "r2 does not use static routes toward the expansion or r3's loopback",
+      "r3 participa en el área 0 como un router propio distinto de r1 y de r2": "r3 participates in area 0 as its own router distinct from r1 and r2",
+      "r3 aprende por OSPFv3 la LAN antigua y mantiene activo el servicio de encaminamiento": "r3 learns the old LAN via OSPFv3 and keeps the routing service running",
+      "r3 sigue siendo un router solo-IPv6 sin direcciones IPv4 globales": "r3 remains an IPv6-only router with no global IPv4 addresses"
+    },
+    "nodes": {
+      "r1": {
+        "runs": "Backbone router · dual-stack, connects lan1 to the ring",
+        "look": [
+          "the backbone neighbors",
+          "the routes learned across the topology",
+          "the routing configuration"
+        ]
+      },
+      "r2": {
+        "runs": "Backbone router · dual-stack, closes the triangle with r3",
+        "look": [
+          "the backbone neighbors",
+          "the routes learned across the topology",
+          "the routing configuration"
+        ]
+      },
+      "r3": {
+        "runs": "Expansion router · IPv6-only, serves lan3",
+        "look": [
+          "the management interface addresses",
+          "the interfaces participating in the backbone",
+          "the backbone neighbors"
+        ]
+      },
+      "h1": {
+        "runs": "Old LAN workstation · lan1",
+        "look": [
+          "connectivity to the new network",
+          "the workstation routing table"
+        ]
+      },
+      "h3": {
+        "runs": "Expansion server · lan3",
+        "look": [
+          "connectivity to the old LAN",
+          "the workstation routing table"
+        ]
+      }
+    },
+    "links": [
+      "ethernet lan1",
+      "ethernet tr12",
+      "ethernet tr13",
+      "ethernet tr23",
+      "ethernet lan3"
+    ]
+  },
+  "ipv6-averia-bgp-sin-prefijos": {
+    "title": "No reachability to the provider's remote website",
+    "briefing": "At Vertizal Comunicaciones, the office workstation `pc` (`3fff:540:1:1::10/64`) cannot reach the remote website `http://[3fff:fff1::80]/` hosted by its transit provider. The edge router `borde` has its BGP session with provider `isp` (AS `64496`, link `3fff:540:ffff::/64`) in the established state, yet the office has no IPv6 outbound connectivity. The company's own space is the `3fff:540::/32` aggregate (AS `64510`), and only that aggregate must be advertised to the provider via BGP (no more-specific prefixes and no static routes); workstations must exit via the default route advertised by the provider and reach the remote website with their real office address (no NAT66). Work on `borde` as root: there is no systemd here, FRR is already running and is managed with `vtysh` (or by editing `/etc/frr/frr.conf` and loading it with `vtysh -f /etc/frr/frr.conf`). Use `pc` to test connectivity.",
+    "blind_alert": "INCIDENT [NET] · The office cannot reach the remote website hosted by the transit provider.",
+    "hints": [
+      "On `borde`, check the session state and active address families with `vtysh -c 'show bgp summary'`, `vtysh -c 'show bgp ipv6 unicast summary'`, and `vtysh -c 'show bgp neighbors 3fff:540:ffff::1'`. Also inspect the running configuration (`vtysh -c 'show running-config'`), the IPv6 routing table (`ip -6 route`), and what BGP learns and advertises (`vtysh -c 'show bgp ipv6 unicast'` and `vtysh -c 'show bgp ipv6 unicast neighbors 3fff:540:ffff::1 advertised-routes'`). On `pc`, test `curl -6 -s -m3 http://[3fff:fff1::80]/`.",
+      "There are two chained faults on `borde`. (1) Under `frr defaults traditional` (`bgp default ipv4-unicast`), an IPv6 neighbor is activated by default in `address-family ipv4 unicast` and NOT in `ipv6 unicast`: the session comes up `Established`, but `show bgp neighbors 3fff:540:ffff::1` shows `Address Family IPv6 Unicast: received` (not advertised) and no IPv6 prefixes are exchanged. (2) Even after activating the IPv6 family, `network 3fff:540::/32` only originates the prefix if an exact route to `3fff:540::/32` exists in the RIB: `borde` only has its connected `/64` subnets, so the aggregate is never advertised (and the provider rejects more-specific prefixes such as `/48` or `/64`).",
+      "On `borde`, activate the neighbor under `ipv6 unicast` (and optionally deactivate it under `ipv4 unicast`) and add a discard (`blackhole`) route for the aggregate:\n`vtysh -c 'conf t' -c 'router bgp 64510' -c 'address-family ipv4 unicast' -c 'no neighbor 3fff:540:ffff::1 activate' -c 'exit-address-family' -c 'address-family ipv6 unicast' -c 'neighbor 3fff:540:ffff::1 activate' -c 'exit-address-family' -c 'exit' -c 'ipv6 route 3fff:540::/32 blackhole' -c 'end' -c 'write memory'`\n(`ip -6 route add blackhole 3fff:540::/32` in the kernel or `Null0` in FRR also works; do not use `frrinit.sh stop` in the container). Wait ~5 s for the session to renegotiate, then check with `vtysh -c 'show ipv6 route ::/0'` that you receive `::/0` via BGP and with `vtysh -c 'show bgp ipv6 unicast neighbors 3fff:540:ffff::1 advertised-routes'` that you originate `3fff:540::/32` (empty path, weight `32768`)."
+    ],
+    "solution_summary": "1. The IPv6 neighbor `3fff:540:ffff::1` was declared on `borde`, but not activated under `address-family ipv6 unicast`: with `bgp default ipv4-unicast` (default under `frr defaults traditional`), FRR activates the neighbor only under `ipv4 unicast`. The BGP session reaches `Established`, but does not negotiate the IPv6 Unicast capability (RFC 4760, Multi-Protocol BGP) and no IPv6 prefixes are exchanged.\n2. Even once the IPv6 family is activated and `borde` starts learning `::/0` from the provider, `network 3fff:540::/32` only originates the advertisement if that exact prefix exists in the RIB (RFC 4271). Since `borde` only had its connected `/64` subnets and the provider filters with a `prefix-list` any prefix other than `3fff:540::/32` (RFC 9637 documentation block), the aggregate was not originated and return traffic could not come back.\n3. Activating the neighbor in `address-family ipv6 unicast` and adding a `blackhole` route for `3fff:540::/32` (with `ipv6 route 3fff:540::/32 blackhole` in `staticd` or `ip -6 route add blackhole 3fff:540::/32` in the kernel) makes FRR renegotiate the session, `borde` learns `::/0` via BGP, and originates only `3fff:540::/32` to AS `64496`.\n4. The provider installs `3fff:540::/32` via BGP toward `borde` and workstation `pc` loads `http://[3fff:fff1::80]/`, with nginx logging its real IPv6 address inside `3fff:540:1:1::/64`, without NAT66.",
+    "checks": {
+      "pc carga la web remota del proveedor": "pc loads the provider's remote website",
+      "borde aprende por BGP la ruta por defecto del proveedor": "borde learns the provider's default route via BGP",
+      "borde anuncia al proveedor solo el agregado 3fff:540::/32": "borde advertises only the 3fff:540::/32 aggregate to the provider",
+      "borde tiene una ruta para el agregado 3fff:540::/32": "borde has a route for the 3fff:540::/32 aggregate",
+      "el proveedor aprende el agregado 3fff:540::/32 por BGP": "the provider learns the 3fff:540::/32 aggregate via BGP",
+      "la web remota registra el acceso desde la oficina": "the remote website logs the access from the office"
+    },
+    "nodes": {
+      "isp": {
+        "runs": "Transit provider · AS 64496 and the remote website",
+        "look": [
+          "the routes learned from the customer",
+          "the web access log"
+        ]
+      },
+      "borde": {
+        "runs": "Edge router · AS 64510, connects the LAN to transit",
+        "look": [
+          "the session with the provider",
+          "advertised and received prefixes",
+          "the IPv6 routing table"
+        ]
+      },
+      "pc": {
+        "runs": "Workstation · office LAN",
+        "look": [
+          "outbound reachability to the remote website"
+        ]
+      }
+    },
+    "links": [
+      "ethernet lan",
+      "ethernet transito"
+    ]
+  },
+  "ipv6-averia-multihoming-origen": {
+    "title": "The office's second line cannot send traffic to the Internet",
+    "briefing": "The Arinsal Datos office has two lines contracted with two providers: `isp-a` and `isp-b`. Router `gw` is connected to both, and workstation `pc` has one IPv6 address from each: `3fff:550:a:100::10` (from the prefix assigned by `isp-a`) and `3fff:560:b:200::10` (from `isp-b`). The remote website `http://[3fff:fff2::80]/` responds when the request goes out with the `isp-a` address, but the same request with the `isp-b` address does not get through and the office monitor flags that line in red. Both providers enforce BCP38 source filtering on customer ingress: they drop every packet whose source address does not belong to the prefix they assigned. Do not touch that: keep the ingress filters on `isp-a` and `isp-b` as they are and do not change the addressing on `gw` or `pc`. NAT or any address translation is not allowed either: the remote website must record the workstations' real source addresses in its log. Get both addresses of `pc` reaching the remote website, each leaving through the line of the provider that assigned its prefix. Work on `gw` as root (there is no systemd here: whatever you configure applies immediately).",
+    "blind_alert": "INCIDENT [NET] · One of the office's two lines is not sending traffic out: the remote website only responds to one of the workstation's two addresses.",
+    "hints": [
+      "On `pc`, run the same request forcing each of its two source addresses (`curl -6 --interface 3fff:550:a:100::10 http://[3fff:fff2::80]/` and the same with `3fff:560:b:200::10`): one responds and the other does not. On `gw`, inspect the IPv6 routing table and routing policy rules (`ip -6 route` and `ip -6 rule`); on `isp-a` and `isp-b`, check the ingress filter drop counter (`nft list ruleset`).",
+      "Right now `gw` has a single default route, via the link to `isp-a`: packets sourced from the `isp-b` prefix leave through the wrong line and the BCP38 filter on `isp-a` drops them before they reach the website. Source-based policy routing is missing: the router must inspect the source address and, for the `isp-b` prefix, use its own routing table pointing to `isp-b`; the `isp-a` path stays as it is.",
+      "On `gw`, as root: `ip -6 rule add from 3fff:560:b:200::/56 table 100 pref 1000`, `ip -6 route add 3fff:560:b:200::/64 dev eth0 table 100`, and `ip -6 route add default via 3fff:560:ffff:b::2 dev eth2 table 100`. Verify with `ip -6 route get 3fff:fff2::80 from 3fff:560:b:200::10` (it must exit via `dev eth2`) and repeat both requests from `pc`."
+    ],
+    "solution_summary": "1. `gw` had a single default route, via link `ua` toward `isp-a`, so it also forwarded packets whose source address belongs to the `isp-b` prefix over the `isp-a` line. The BCP38 ingress filter on `isp-a` (RFC 2827 / RFC 3704) only permits sources from its own prefix and dropped them in the forwarding chain (`hook forward`), so the remote website never saw them.\n2. The fix is source-based policy routing with `iproute2`: a `from 3fff:560:b:200::/56` rule sends those lookups to table `100`, where `default` points to `isp-b` and the LAN prefix goes via `eth0` (creating two symmetric tables or a source-specific SADR route also works). Traffic sourced from `isp-a` keeps using the `main` table and its route via `isp-a`. Each packet thus exits via the provider that delegated its source prefix.\n3. With both lines selected by source address, both addresses on `pc` reach `3fff:fff2::80`, the remote website log records both real addresses (without NAT66, which would also break end-to-end connectivity and RFC 6724 source address selection), and the BCP38 filters on `isp-a` and `isp-b` remain intact.",
+    "checks": {
+      "la web remota responde a pc desde su dirección de isp-a": "the remote website responds to pc from its isp-a address",
+      "la web remota responde a pc desde su dirección de isp-b": "the remote website responds to pc from its isp-b address",
+      "en gw, el tráfico con dirección de origen de isp-b sale por la línea de isp-b": "on gw, traffic sourced from isp-b exits via the isp-b line",
+      "en gw, el tráfico con dirección de origen de isp-a sale por la línea de isp-a": "on gw, traffic sourced from isp-a exits via the isp-a line",
+      "el registro de la web remota anota las peticiones con la dirección de origen de isp-a": "the remote website log records requests with the isp-a source address",
+      "el registro de la web remota anota las peticiones con la dirección de origen de isp-b": "the remote website log records requests with the isp-b source address",
+      "el filtro de entrada de isp-a sigue descartando orígenes ajenos a su prefijo": "isp-a's ingress filter still drops sources outside its prefix",
+      "el filtro de entrada de isp-b sigue descartando orígenes ajenos a su prefijo": "isp-b's ingress filter still drops sources outside its prefix"
+    },
+    "nodes": {
+      "gw": {
+        "runs": "Office router · LAN with two prefixes and one line to each provider",
+        "look": [
+          "the IPv6 routing table",
+          "the routing policy rules",
+          "the LAN addresses"
+        ]
+      },
+      "isp-a": {
+        "runs": "Provider A · filters customer source addresses on ingress and routes its prefix",
+        "look": [
+          "the ingress filter on the customer interface",
+          "the drop counter"
+        ]
+      },
+      "isp-b": {
+        "runs": "Provider B · filters customer source addresses on ingress and routes its prefix",
+        "look": [
+          "the ingress filter on the customer interface",
+          "the drop counter"
+        ]
+      },
+      "www": {
+        "runs": "Remote website on the Internet · logs the source address of every request",
+        "look": [
+          "the web server access log",
+          "the IPv6 routing table"
+        ]
+      },
+      "pc": {
+        "runs": "Workstation · one IPv6 address per provider and default route toward the router",
+        "look": [
+          "the source address of each request",
+          "the IPv6 routing table"
+        ]
+      }
+    },
+    "links": [
+      "ethernet ofi",
+      "ethernet ua",
+      "ethernet ub",
+      "ethernet neta",
+      "ethernet netb"
+    ]
+  },
+  "ipv6-averia-rdnss-bind": {
+    "title": "No internal name resolution on LAN workstations",
+    "briefing": "At Nortea Logística, workstations on `lan` (`3fff:570:1:1::/64`) configure themselves via SLAAC: from `r`'s Router Advertisement they receive both their IPv6 address and their DNS server (RDNSS option). This image does not ship `rdnssd`, so that DNS server does not appear in `/etc/resolv.conf`: queries are sent directly to the advertised address. From `pc`, `intranet.lab.example` fails to resolve. Company policy requires the Router Advertisement to deliver **a single** IPv6 DNS server: `dns`, authoritative for zone `lab.example` on the services network (`3fff:570:0:53::/64`, with `192.0.2.35` for IPv4). The old DNS server (`3fff:570:0:53::9`) has been decommissioned and that address must not be assigned to any host again. `dns` must keep resolving the zone over IPv4. You have a root terminal on `r` and `dns` (and can test from `pc`); there is no systemd here, daemons are restarted or reloaded manually.",
+    "blind_alert": "INCIDENT [NET] · LAN workstations cannot resolve the company's internal hostname.",
+    "hints": [
+      "On `pc`, inspect the interface IPv6 address and the Router Advertisement it receives (`rdisc6 -1 eth0`); on `r`, check which DNS server is advertised to the LAN; on `dns`, check the interface IPv6 address and whether `named` is also listening over IPv6 (`ss -uln`). Always query the advertised server with `dig -6` and `@` before its address: this image has no `rdnssd`, so it will not appear in `/etc/resolv.conf`.",
+      "There are two faults on two different machines: (a) on `r`, the `RDNSS` block in `/etc/radvd.conf` advertises the decommissioned DNS server (`3fff:570:0:53::9`), which nobody owns anymore, instead of `dns` (`3fff:570:0:53::35`); (b) on `dns`, `/etc/bind/named.conf.options` has `listen-on-v6 { none; };`, so `named` does not open port 53 on IPv6 even though the host has an IPv6 address.",
+      "On `r`, leave a single `RDNSS 3fff:570:0:53::35 { AdvRDNSSLifetime 20; };` block in `/etc/radvd.conf` and restart the daemon (`pkill -x radvd; sleep 1; radvd -u radvd`). On `dns`, replace `listen-on-v6 { none; };` with `listen-on-v6 { any; };` (or `{ 3fff:570:0:53::35; }`) in `/etc/bind/named.conf.options` and reload BIND with `rndc reload` (or restart with `pkill -x named; sleep 1; named -u bind`). From `pc`, solicit a fresh advertisement with `rdisc6 -1 eth0` and verify resolution with `dig -6 @3fff:570:0:53::35 AAAA intranet.lab.example`."
+    ],
+    "solution_summary": "1. `r`'s Router Advertisement carried an RDNSS option pointing to the decommissioned DNS server (`3fff:570:0:53::9`), with no host behind it: workstations received a resolver that never answers. Per RFC 8106 (RDNSS option in Router Advertisements), the router must advertise only the active DNS server, `3fff:570:0:53::35`.\n2. On `dns`, `named` had `listen-on-v6 { none; };` in `/etc/bind/named.conf.options`, so it did not open port 53 over IPv6 even though the host had an IPv6 address: IPv6 queries to the RDNSS received connection refused.\n3. With a single `RDNSS 3fff:570:0:53::35 { AdvRDNSSLifetime 20; };` block in `/etc/radvd.conf` (restarting `radvd`) and `listen-on-v6 { any; };` (or `{ 3fff:570:0:53::35; }`) followed by `rndc reload` on `dns`, `pc` receives the right RDNSS and resolves `intranet.lab.example` (`3fff:570:0:53::80`) over IPv6, while the zone keeps resolving over IPv4 and the decommissioned server address remains unused.",
+    "checks": {
+      "el anuncio de router de la LAN entrega un único servidor DNS IPv6": "the LAN Router Advertisement delivers a single IPv6 DNS server",
+      "el servidor DNS anunciado a la LAN es el de dns": "the DNS server advertised to the LAN is dns",
+      "pc resuelve intranet.lab.example por IPv6": "pc resolves intranet.lab.example over IPv6",
+      "la dirección del servidor DNS retirado no responde en la red": "the decommissioned DNS server address does not respond on the network",
+      "el DNS sigue resolviendo la zona por IPv4": "the DNS server still resolves the zone over IPv4",
+      "el servicio de anuncios de router sigue en marcha": "the router advertisement service is still running",
+      "el servidor DNS sigue en marcha": "the DNS server is still running",
+      "dns no tiene asignada la dirección del servidor DNS retirado": "dns does not have the decommissioned DNS server address assigned"
+    },
+    "nodes": {
+      "r": {
+        "runs": "Router · advertises the LAN prefix and DNS server via RA",
+        "look": [
+          "the router advertisements sent to the LAN",
+          "the interface addresses",
+          "the daemon status"
+        ]
+      },
+      "dns": {
+        "runs": "Authoritative DNS server for zone lab.example",
+        "look": [
+          "the DNS server configuration",
+          "the interface IPv6 and IPv4 addresses"
+        ]
+      },
+      "pc": {
+        "runs": "Workstation · obtains its address via SLAAC on the LAN",
+        "look": [
+          "the interface IPv6 configuration",
+          "the received router advertisement",
+          "resolution of intranet.lab.example"
+        ]
+      }
+    },
+    "links": [
+      "ethernet lan",
+      "ethernet srv"
+    ]
+  }
+}

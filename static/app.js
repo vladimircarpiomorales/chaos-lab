@@ -14,6 +14,8 @@ const state = {
   lastSessionId: null,
   pmFilename: "postmortem.md",
   previewId: null, // escenario abierto en la ficha de vista previa
+  pasosOpen: {}, // laboratorio guiado: por sesión y paso, qué está desplegado ({sid: {pasoId: {cuerpo, expl}}})
+  pasoFoco: null, // sesión:paso al que ya se llevó el terminal (para no robar el foco en cada refresco)
 };
 
 const $ = (id) => document.getElementById(id);
@@ -27,6 +29,8 @@ function L(obj, field) {
   return obj ? obj[field] : "";
 }
 const diffName = (d) => tOr("diff." + d, d);
+// Tipo de escenario: averia (por defecto) · tarea · guiado
+const tipoDe = (x) => (x && (x.tipo === "tarea" || x.tipo === "guiado") ? x.tipo : "averia");
 // Pista n-ésima en el idioma activo (con respaldo al español por pista)
 function hintText(active, idx, es) {
   if (currentLang() === "en") {
@@ -69,6 +73,8 @@ function topoL(topo, en) {
 
 // Nombre de una categoría en el idioma activo (el valor del filtro sigue siendo el original)
 const CAT_EN = {
+  "IPv6 · Escaneo": "IPv6 · Scanning",
+  "IPv6 · Operación": "IPv6 · Operations",
   "Incidente mayor": "Major incident",
   "Redes y routing": "Networking & routing",
   "Seguridad (Blue Team)": "Security (Blue Team)",
@@ -227,6 +233,7 @@ function renderScenarioList() {
     if (state.filter === "pending" && sc.solved) return false;
     if (state.filter === "averia" && (sc.tipo || "averia") !== "averia") return false;
     if (state.filter === "tarea" && sc.tipo !== "tarea") return false;
+    if (state.filter === "guiado" && sc.tipo !== "guiado") return false;
     if (state.category && sc.category !== state.category) return false;
     if (state.cert && !(sc.certs || []).includes(state.cert)) return false;
 
@@ -261,7 +268,7 @@ function renderScenarioList() {
         </div>
         <div class="sc-meta">
           <span class="badge diff-${escapeHtml(sc.difficulty)}">${escapeHtml(diffName(sc.difficulty))}</span>
-          <span class="badge tipo-${sc.tipo === "tarea" ? "tarea" : "averia"}">${escapeHtml(sc.tipo === "tarea" ? t("type.tarea") : t("type.averia"))}</span>
+          <span class="badge tipo-${tipoDe(sc)}">${escapeHtml(t("type." + tipoDe(sc)))}</span>
           <span>⚡ ${sc.points} XP</span>
           <span>·</span>
           <span>🖧 ${sc.node_count} ${escapeHtml(sc.node_count > 1 ? t("sc.nodes") : t("sc.node"))}</span>
@@ -279,7 +286,7 @@ function renderScenarioList() {
           <span class="sc-cat" title="${escapeHtml(catName(sc.category))}">${escapeHtml(catName(sc.category))}</span>
           <div class="sc-buttons">
             <button class="btn-ghost-sm" onclick="event.stopPropagation(); openPreview('${sc.id}')" title="${escapeHtml(t("sc.viewTip"))}">${escapeHtml(t("sc.view"))}</button>
-            <button class="btn-ghost-sm" onclick="event.stopPropagation(); launchScenario('${sc.id}', true)" title="${escapeHtml(t("sc.blindTip"))}">🎲</button>
+            ${sc.tipo === "guiado" ? "" : `<button class="btn-ghost-sm" onclick="event.stopPropagation(); launchScenario('${sc.id}', true)" title="${escapeHtml(t("sc.blindTip"))}">🎲</button>`}
             <button class="btn btn-primary btn-sm" onclick="event.stopPropagation(); launchScenario('${sc.id}', false)">${escapeHtml(t("btn.deploy"))}</button>
           </div>
         </div>
@@ -309,14 +316,19 @@ function scenarioPreview(sc) {
   const links = hasDraw ? "" : (sc.links || [])
     .map((l, i) => `<li>${escapeHtml(l.from)} → ${escapeHtml(l.to)}${l.via ? ` <span class="pv-runs">· ${escapeHtml(viaOf(l, i))}</span>` : ""}</li>`)
     .join("");
+  const enPasos = (enOf(sc).pasos || []);
+  const pasosPv = sc.tipo === "guiado" && (sc.pasos || []).length
+    ? `<div class="pv-label">${escapeHtml(t("pv.steps"))}</div><ol class="pv-list pv-steps">${sc.pasos.map((ti, i) => `<li>${escapeHtml(pickEn(enPasos[i], ti))}</li>`).join("")}</ol>`
+    : "";
   const obj = (sc.objetivos_lpi || []).length
     ? `<div class="pv-obj">${escapeHtml(t("pv.obj"))} ${sc.objetivos_lpi.map((o) => `<span class="tag">${escapeHtml(o)}</span>`).join(" ")}</div>`
     : "";
   return `
         <div class="sc-preview">
-          <div class="pv-label">${escapeHtml(sc.tipo === "tarea" ? t("pv.task") : t("pv.issue"))}</div>
+          <div class="pv-label">${escapeHtml(t(sc.tipo === "tarea" ? "pv.task" : sc.tipo === "guiado" ? "pv.guided" : "pv.issue"))}</div>
           <div class="pv-brief">${code(L(sc, "briefing"))}</div>
           ${kvmNotice(sc)}
+          ${pasosPv}
           ${hasDraw ? `<div class="pv-label">${escapeHtml(t("pv.topo"))}</div><div class="pv-topo" id="pv-topo"></div>` : ""}
           ${machines ? `<div class="pv-label">${escapeHtml(t("pv.machines"))}</div><ul class="pv-list">${machines}</ul>` : ""}
           ${links ? `<div class="pv-label">${escapeHtml(t("pv.links"))}</div><ul class="pv-list">${links}</ul>` : ""}
@@ -331,7 +343,7 @@ function openPreview(id) {
   $("pv-title").textContent = L(sc, "title");
   $("pv-meta").innerHTML = `
     <span class="badge diff-${escapeHtml(sc.difficulty)}">${escapeHtml(diffName(sc.difficulty))}</span>
-    <span class="badge tipo-${sc.tipo === "tarea" ? "tarea" : "averia"}">${escapeHtml(sc.tipo === "tarea" ? t("type.tarea") : t("type.averia"))}</span>
+    <span class="badge tipo-${tipoDe(sc)}">${escapeHtml(t("type." + tipoDe(sc)))}</span>
     <span>⚡ ${sc.points} XP</span><span>·</span><span>~${sc.estimated_min}m</span><span>·</span>
     <span>${escapeHtml(catName(sc.category))}</span>
     ${(sc.certs || []).map((c) => `<span class="cert">${escapeHtml(c)}</span>`).join("")}
@@ -339,6 +351,7 @@ function openPreview(id) {
   const oldBox = $("pv-topo");
   if (oldBox && oldBox._topo) oldBox._topo.destroy();
   $("pv-body").innerHTML = scenarioPreview(sc);
+  $("btn-pv-blind").classList.toggle("hidden", sc.tipo === "guiado"); // un tutorial no se juega a ciegas
   $("pv-modal").classList.remove("hidden");
   const pvBox = $("pv-topo");
   if (pvBox) {
@@ -452,8 +465,14 @@ function syncActiveView(active) {
   $("active-desc").style.whiteSpace = "pre-line";
   $("active-desc").insertAdjacentHTML("beforeend", kvmNotice(active));
   const esTarea = active.tipo === "tarea";
-  $("howto-averia").classList.toggle("hidden", esTarea);
+  const esGuiado = active.tipo === "guiado" && Array.isArray(active.pasos);
+  $("howto-averia").classList.toggle("hidden", esTarea || esGuiado);
   $("howto-tarea").classList.toggle("hidden", !esTarea);
+  $("howto-guiado").classList.toggle("hidden", !esGuiado);
+  // Guiado: el panel de pasos sustituye a las sondas, las pistas y el «Me rindo» global (se rinde paso a paso)
+  $("pasos-card").classList.toggle("hidden", !esGuiado);
+  $("checks-card").classList.toggle("hidden", esGuiado);
+  $("hints-card").classList.toggle("hidden", esGuiado);
 
   // Línea de tiempo de señales correlacionadas (alerta de guardia en escenarios sec-*)
   const tl = active.timeline || [];
@@ -486,7 +505,7 @@ function syncActiveView(active) {
   const updateGiveup = () => {
     const byTime = active.give_up_at_s != null && Date.now() / 1000 >= giveupDeadline;
     const ok = !active.solved && !active.gave_up && (active.can_give_up || byTime);
-    giveupBtn.classList.toggle("hidden", !!active.solved || !!active.gave_up);
+    giveupBtn.classList.toggle("hidden", !!active.solved || !!active.gave_up || esGuiado);
     giveupBtn.disabled = !ok;
     giveupBtn.title = ok
       ? t("giveup.tip.ready")
@@ -498,7 +517,7 @@ function syncActiveView(active) {
   const startedClientEpoch = Date.now() / 1000 - (active.elapsed_s || 0);
   const updateClock = () => {
     updateGiveup();
-    if (active.solved) {
+    if (active.solved || active.completado) {
       $("timer-val").textContent = fmtSeconds(active.elapsed_s);
       return;
     }
@@ -506,7 +525,7 @@ function syncActiveView(active) {
     $("timer-val").textContent = fmtSeconds(sec);
   };
   updateClock();
-  if (!active.solved) {
+  if (!active.solved && !active.completado) {
     state.timerInterval = setInterval(updateClock, 1000);
   }
 
@@ -544,7 +563,10 @@ function syncActiveView(active) {
       .join("");
   }
 
-  // Tarjeta de victoria
+  // Tarjeta de victoria (en un guiado: «tutorial completado» y «resumen» en vez de «incidente resuelto» y «causa raíz»)
+  $("victory-title").textContent = t(esGuiado ? "guiado.doneTitle" : "victory.title");
+  $("victory-cause").textContent = t(esGuiado ? "guiado.summary" : "victory.cause");
+  $("giveup-cause").textContent = t(esGuiado ? "guiado.summary" : "victory.cause");
   if (active.solved) {
     $("victory-card").classList.remove("hidden");
     $("victory-rank").textContent = active.rank || "S";
@@ -557,11 +579,15 @@ function syncActiveView(active) {
   // Rendición: solución visible, sin victoria
   if (active.gave_up && !active.solved) {
     $("giveup-card").classList.remove("hidden");
-    $("giveup-meta").textContent = t(active.passed_after_giveup ? "giveup.passed" : "giveup.note");
+    $("giveup-meta").textContent = esGuiado
+      ? t("guiado.doneGaveUp", { n: active.pasos_rendidos })
+      : t(active.passed_after_giveup ? "giveup.passed" : "giveup.note");
     $("giveup-solution").textContent = L(active, "solution_summary") || "";
   } else {
     $("giveup-card").classList.add("hidden");
   }
+
+  if (esGuiado) renderPasos(active);
 
   // Inicializar terminales si es una nueva sesión
   if (state.lastSessionId !== active.session_id) {
@@ -571,6 +597,135 @@ function syncActiveView(active) {
   } else {
     renderNodeTabs(active.nodes || []);
   }
+
+  // Guiado: al cambiar de paso, la terminal pasa al nodo donde se trabaja (una sola vez por paso, sin robar el foco después)
+  if (esGuiado && active.paso_actual != null) {
+    const cur = active.pasos[active.paso_actual];
+    const clave = `${active.session_id}:${cur.id}`;
+    if (state.pasoFoco !== clave) {
+      state.pasoFoco = clave;
+      if (state.sessions[cur.nodo] && state.activeNodeRole !== cur.nodo) selectNodeTab(cur.nodo);
+    }
+  }
+}
+
+/* -------------------- Laboratorio guiado: panel de pasos -------------------- */
+
+function renderPasos(active) {
+  const box = $("pasos-list");
+  const pasos = active.pasos || [];
+  const en = enOf(active).pasos || [];
+  const abiertos = (state.pasosOpen[active.session_id] ||= {});
+  const hechos = pasos.filter((p) => p.estado === "ok" || p.estado === "rendido").length;
+  $("pasos-counter").textContent = `${hechos}/${pasos.length}`;
+  box.innerHTML = pasos
+    .map((p, i) => {
+      const e = en[i] || {};
+      const titulo = pickEn(e.titulo, p.titulo);
+      const cabecera = (ico, extra = "") =>
+        `<div class="paso-head" ${extra}><span class="paso-ico">${ico}</span><span class="paso-titulo">${i + 1}. ${escapeHtml(titulo)}</span></div>`;
+      if (p.estado === "bloqueado") {
+        return `<div class="paso paso-bloqueado" data-paso="${escapeHtml(p.id)}" title="${escapeHtml(t("guiado.locked"))}">${cabecera("🔒")}</div>`;
+      }
+      const actual = p.estado === "actual";
+      const ab = abiertos[p.id] || {};
+      // el paso actual siempre abierto; uno rendido, abierto de entrada (para ver su solución) hasta que el alumno lo pliegue
+      const desplegado = actual || (ab.cuerpo === undefined ? p.estado === "rendido" : ab.cuerpo);
+      const ico = p.estado === "ok" ? "✔" : p.estado === "rendido" ? "🏳" : "▶";
+      let html = `<div class="paso paso-${p.estado}${desplegado ? " abierto" : ""}" data-paso="${escapeHtml(p.id)}">`;
+      html += cabecera(ico, actual ? "" : `data-act="plegar" role="button" tabindex="0" title="${escapeHtml(t("guiado.toggleTip"))}"`);
+      if (desplegado) {
+        const checks = (p.checks || [])
+          .map((c, ci) => `<div class="check-item ${c.passed ? "passed" : ""}"><span class="check-icon">${c.passed ? "✓" : "○"}</span>` +
+            `<div><span>${escapeHtml(pickEn((e.checks || [])[ci], c.label))}</span></div></div>`)
+          .join("");
+        html += `<div class="paso-body">
+          <button type="button" class="paso-nodo" data-act="nodo" data-role="${escapeHtml(p.nodo)}" title="${escapeHtml(t("guiado.nodeTip"))}">🖥 ${escapeHtml(t("guiado.node", { node: p.nodo }))}</button>
+          <div class="paso-enun">${richText(pickEn(e.enunciado, p.enunciado))}</div>
+          <details class="paso-expl" data-paso="${escapeHtml(p.id)}" ${ab.expl ? "open" : ""}>
+            <summary>${escapeHtml(t("guiado.explain"))}</summary>
+            <div class="paso-expl-body">${richText(pickEn(e.explicacion, p.explicacion))}</div>
+          </details>
+          <div class="checks-list paso-checks">${checks}</div>`;
+        if (p.estado === "rendido") {
+          html += `<div class="paso-sol"><strong>${escapeHtml(t("guiado.solution"))}</strong><pre>${escapeHtml(p.solucion || "")}</pre></div>`;
+        }
+        if (actual) {
+          html += `<div class="paso-acciones">
+            <button type="button" class="btn btn-verify" data-act="comprobar" data-paso="${escapeHtml(p.id)}">${escapeHtml(t("guiado.check"))}</button>
+            <button type="button" class="btn btn-ghost" data-act="rendirse" data-paso="${escapeHtml(p.id)}" title="${escapeHtml(t("guiado.giveupTip"))}">${escapeHtml(t("guiado.giveup"))}</button>
+          </div>`;
+        }
+        html += `</div>`;
+      }
+      return html + `</div>`;
+    })
+    .join("");
+}
+
+async function pasoComprobar(id, btn) {
+  btn.disabled = true;
+  btn.textContent = t("verify.running");
+  try {
+    const res = await api("/api/lab/step/verify", { method: "POST", body: JSON.stringify({ step: id }) });
+    syncActiveView(res.active);
+    if (res.all_passed && res.active.solved) {
+      showToast(t("toast.solved", { rank: res.active.rank }));
+      await refreshCatalog();
+    } else if (res.all_passed) {
+      showToast(t("guiado.doneGaveUp", { n: res.active.pasos_rendidos }));
+      await refreshCatalog();
+    } else if (res.step_passed) {
+      showToast(t("guiado.stepOk"));
+    } else {
+      showToast(t("toast.probes", { passed: res.passed_count, total: res.total_checks }));
+    }
+  } catch (err) {
+    showToast(t("toast.err", { msg: err.message }));
+    if (state.active) syncActiveView(state.active);
+  }
+}
+
+async function pasoRendirse(id, btn) {
+  if (!confirm(t("guiado.giveupConfirm"))) return;
+  btn.disabled = true;
+  try {
+    const res = await api("/api/lab/step/giveup", { method: "POST", body: JSON.stringify({ step: id }) });
+    syncActiveView(res.active);
+    showToast(t("guiado.giveupToast"));
+    if (res.active.completado) await refreshCatalog();
+  } catch (err) {
+    showToast(t("toast.err", { msg: err.message }));
+    if (state.active) syncActiveView(state.active);
+  }
+}
+
+function bindPasos() {
+  const box = $("pasos-list");
+  box.addEventListener("click", (e) => {
+    const el = e.target.closest("[data-act]");
+    if (!el || !state.active) return;
+    const act = el.dataset.act;
+    const paso = el.dataset.paso || ((el.closest(".paso") || {}).dataset || {}).paso;
+    if (act === "comprobar") pasoComprobar(paso, el);
+    else if (act === "rendirse") pasoRendirse(paso, el);
+    else if (act === "nodo") selectNodeTab(el.dataset.role);
+    else if (act === "plegar") {
+      const ab = ((state.pasosOpen[state.active.session_id] ||= {})[paso] ||= {});
+      const visible = state.active.pasos.find((x) => x.id === paso);
+      ab.cuerpo = !(ab.cuerpo === undefined ? visible && visible.estado === "rendido" : ab.cuerpo);
+      renderPasos(state.active);
+    }
+  });
+  box.addEventListener("keydown", (e) => {
+    if ((e.key === "Enter" || e.key === " ") && e.target.dataset.act === "plegar") { e.preventDefault(); e.target.click(); }
+  });
+  // «Ver explicación»: se recuerda qué está abierto aunque la lista se repinte (toggle no burbujea: captura)
+  box.addEventListener("toggle", (e) => {
+    const d = e.target;
+    if (!d.classList || !d.classList.contains("paso-expl") || !state.active) return;
+    ((state.pasosOpen[state.active.session_id] ||= {})[d.dataset.paso] ||= {}).expl = d.open;
+  }, true);
 }
 
 /* -------------------- Tema claro / oscuro -------------------- */
@@ -1302,6 +1457,7 @@ function bindEvents() {
   });
 
   $("btn-verify").addEventListener("click", runVerify);
+  bindPasos();
 
   $("btn-unlock-hint").addEventListener("click", async () => {
     try {

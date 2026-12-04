@@ -34,6 +34,16 @@ NODE_TOOLS = ["nano", "vim", "vi", "less", "curl", "wget", "ss", "ip", "dig", "p
               "nc", "nft", "iptables", "tcpdump", "openssl", "python3"]
 NETWORK_NAME = "chaoslab-net"
 
+def _imagen_propia(distro: str) -> list[str]:
+    """Imagen que no está en IMAGE_CANDIDATES pero sí en images/<distro>/ (p. ej. la de un pack local):
+    localhost/chaos-<distro>:<images/<distro>/VERSION>."""
+    d = BASE_DIR / "images" / distro
+    if not distro.replace("-", "").isalnum() or not (d / "Containerfile").exists():
+        return []
+    ver = (d / "VERSION").read_text(encoding="utf-8").strip() if (d / "VERSION").exists() else "1"
+    return [f"localhost/chaos-{distro}:{ver or '1'}"]
+
+
 IMAGE_CANDIDATES: dict[str, list[str]] = {
     # Primero las imágenes propias (images/construir.sh, las crea arrancar.sh la primera vez);
     # si faltan, las oficiales (funcionan, pero sin nano/vim/ss/dig y los SecOps necesitan red para apt).
@@ -431,6 +441,8 @@ def _catalog_i18n(item: dict[str, Any]) -> dict[str, Any]:
     (título, briefing, qué corre en cada máquina y por dónde van los enlaces); nunca pistas, look ni solución."""
     en = _en_of(item)
     out: dict[str, Any] = {k: en[k] for k in ("title", "briefing") if _en_text(en.get(k))}
+    if item.get("tipo") == "guiado" and isinstance(en.get("pasos"), list):  # solo los títulos de los pasos
+        out["pasos"] = [_en_text((p or {}).get("titulo")) if isinstance(p, dict) else "" for p in en["pasos"]]
     nodes = _en_nodes(en, with_look=False)
     if nodes:
         out["nodes"] = nodes
@@ -549,6 +561,82 @@ def _public_topology(topo, blind: bool, networks: dict[str, list[str]] | None = 
         **({"networks": networks} if networks else {}),
     }
 
+# -------------------- Escenarios guiados (tipo «guiado»): tutorial por pasos --------------------
+
+ESTADO_PASO_PENDIENTE, ESTADO_PASO_OK, ESTADO_PASO_RENDIDO = "pendiente", "ok", "rendido"
+GUIADO_MSG_NO_PASO = "Este laboratorio no tiene un paso con ese id."
+GUIADO_MSG_BLOQUEADO = "Ese paso aún está bloqueado: completa antes el paso actual."
+GUIADO_MSG_YA_HECHO = "Ese paso ya está superado."
+GUIADO_MSG_NO_GUIADO = "Este laboratorio no es guiado."
+GUIADO_MSG_RENDIRSE_POR_PASO = "En un laboratorio guiado te rindes paso a paso: usa «Me rindo» en el paso."
+
+
+def _es_guiado(inst: dict[str, Any]) -> bool:
+    return inst.get("tipo") == "guiado" and bool(inst.get("pasos"))
+
+
+def _paso_actual(act: dict[str, Any]) -> int | None:
+    """Índice del primer paso sin superar ni rendido (None si ya están todos)."""
+    for i, st in enumerate(act.get("pasos") or []):
+        if st["estado"] == ESTADO_PASO_PENDIENTE:
+            return i
+    return None
+
+
+def _buscar_paso(inst: dict[str, Any], paso_id: str | None, act: dict[str, Any]) -> tuple[int | None, str | None]:
+    """Índice del paso pedido (None = el actual) y el motivo del rechazo si no se puede actuar sobre él."""
+    actual = _paso_actual(act)
+    if paso_id is None:
+        return (actual, None) if actual is not None else (None, GUIADO_MSG_YA_HECHO)
+    idx = next((i for i, p in enumerate(inst["pasos"]) if p["id"] == paso_id), None)
+    if idx is None:
+        return None, GUIADO_MSG_NO_PASO
+    if act["pasos"][idx]["estado"] != ESTADO_PASO_PENDIENTE:
+        return None, GUIADO_MSG_YA_HECHO
+    if idx != actual:
+        return None, GUIADO_MSG_BLOQUEADO
+    return idx, None
+
+
+def _vista_pasos(inst: dict[str, Any], act: dict[str, Any]) -> list[dict[str, Any]]:
+    """Pasos para la UI. Bloqueado = solo id, título y nodo; el resto, con enunciado, explicación y sondas; la solución
+    solo en un paso rendido. Estados: ok · rendido · actual · bloqueado."""
+    actual = _paso_actual(act)
+    out = []
+    for i, (p, st) in enumerate(zip(inst["pasos"], act["pasos"])):
+        estado = st["estado"] if st["estado"] != ESTADO_PASO_PENDIENTE else ("actual" if i == actual else "bloqueado")
+        v: dict[str, Any] = {"id": p["id"], "titulo": p["titulo"], "nodo": p["nodo"], "estado": estado}
+        if estado != "bloqueado":
+            v["enunciado"] = p["enunciado"]
+            v["explicacion"] = p["explicacion"]
+            v["checks"] = [dict(c) for c in st["checks"]]
+        if estado == ESTADO_PASO_RENDIDO:
+            v["solucion"] = p["solucion"]
+        out.append(v)
+    return out
+
+
+def _en_pasos(inst: dict[str, Any], act: dict[str, Any]) -> list[dict[str, Any]]:
+    """Traducción inglesa de los pasos con el MISMO filtrado que la vista en español (un paso bloqueado solo da el
+    título). `i18n.en.pasos` es una lista alineada con `pasos`: [{titulo, enunciado, explicacion}]; las etiquetas de las
+    sondas salen del mapa `i18n.en.checks` {etiqueta en español: inglés}. Cada campo sin traducir queda en ""."""
+    en = _en_of(inst)
+    en_pasos = en.get("pasos") if isinstance(en.get("pasos"), list) else []
+    cm = en.get("checks") if isinstance(en.get("checks"), dict) else {}
+    actual = _paso_actual(act)
+    out = []
+    for i, (p, st) in enumerate(zip(inst["pasos"], act["pasos"])):
+        e = en_pasos[i] if i < len(en_pasos) and isinstance(en_pasos[i], dict) else {}
+        v: dict[str, Any] = {"titulo": _en_text(e.get("titulo"))}
+        if st["estado"] != ESTADO_PASO_PENDIENTE or i == actual:
+            v["enunciado"] = _en_text(e.get("enunciado"))
+            v["explicacion"] = _en_text(e.get("explicacion"))
+            v["checks"] = [_en_text(cm.get(c["label"].strip())) for c in st["checks"]]
+        out.append(v)
+    return out
+
+
+
 class ChaosEngine:
     def __init__(self) -> None:
         self._lock = threading.RLock()
@@ -615,7 +703,7 @@ class ChaosEngine:
 
     def resolve_image(self, distro: str) -> str:
         local = self._local_images()
-        candidates = IMAGE_CANDIDATES.get(distro, IMAGE_CANDIDATES["debian"])
+        candidates = IMAGE_CANDIDATES.get(distro) or _imagen_propia(distro) or IMAGE_CANDIDATES["debian"]
         for cand in candidates:
             if cand in local:
                 return cand
@@ -694,6 +782,7 @@ class ChaosEngine:
                         "briefing": item["briefing"],
                         "i18n": _catalog_i18n(item) or _catalog_i18n(sample),  # código: el inglés sale de la muestra (sin pistas/look/sondas)
                         "tipo": item.get("tipo", "averia"),
+                        **({"pasos": list(item.get("pasos_titulos") or [])} if item.get("tipo") == "guiado" else {}),
                         # Nodo VM (QEMU): con /dev/kvm va rápido; sin él, TCG (lento). La UI avisa si falta.
                         "requiere_kvm": bool(item.get("requiere_kvm")),
                         "kvm_disponible": _kvm_disponible(),
@@ -738,6 +827,14 @@ class ChaosEngine:
             show_solution = bool(act["solved"] or act.get("gave_up"))
             gu = _giveup_status(act)
             revealed_hints = inst["hints"][: act["hints_used"]]
+            guiado = _es_guiado(inst) and "pasos" in act
+            i18n = _active_i18n(inst, act["hints_used"], blind, show_solution)
+            if guiado:
+                i18n.setdefault("en", {})["pasos"] = _en_pasos(inst, act)
+                if not any(i18n["en"].get(k) for k in i18n["en"] if k != "pasos") and not any(
+                    p.get("titulo") for p in i18n["en"]["pasos"]
+                ):
+                    i18n = {}
 
             checks_view = []
             for idx, chk in enumerate(inst.get("checks", []), start=1):
@@ -767,7 +864,7 @@ class ChaosEngine:
                 "seed": inst["seed"],
                 "description": inst["blind_alert"] if blind else inst["briefing"],
                 "started_at": act["started_at"],
-                "elapsed_s": int(time.time() - act["started_at"]) if not act["solved"] else act["solved_elapsed_s"],
+                "elapsed_s": act["solved_elapsed_s"] if (act["solved"] or act.get("completado")) else int(time.time() - act["started_at"]),
                 "solved": act["solved"],
                 "rank": act.get("rank"),
                 "earned_xp": act.get("earned_xp"),
@@ -799,10 +896,20 @@ class ChaosEngine:
                 "solution_summary": inst["solution_summary"] if show_solution else None,
                 "gave_up": bool(act.get("gave_up")),
                 "passed_after_giveup": bool(act.get("passed_after_giveup")),
-                "can_give_up": gu["can"],
-                "give_up_at_s": gu["at_s"],
+                "can_give_up": gu["can"] and not guiado,
+                "give_up_at_s": None if guiado else gu["at_s"],
                 "give_up_min": gu["min"],
-                "i18n": _active_i18n(inst, act["hints_used"], blind, show_solution),
+                "i18n": i18n,
+                **(
+                    {
+                        "pasos": _vista_pasos(inst, act),
+                        "paso_actual": _paso_actual(act),
+                        "completado": bool(act.get("completado")),
+                        "pasos_rendidos": sum(1 for st in act["pasos"] if st["estado"] == ESTADO_PASO_RENDIDO),
+                    }
+                    if guiado
+                    else {}
+                ),
             }
 
     # -------------------- Lanzamiento --------------------
@@ -828,6 +935,8 @@ class ChaosEngine:
 
             if not scenario_id or scenario_id not in SCENARIOS_BY_ID:
                 return {"ok": False, "error": f"Escenario inválido: {scenario_id}"}
+            if SCENARIOS_BY_ID[scenario_id].get("tipo") == "guiado":
+                blind_mode = False  # un tutorial no tiene Modo Guardia: el enunciado de cada paso dice qué hacer
 
             # Limpiar sesión previa
             self.cleanup_containers()
@@ -961,6 +1070,14 @@ class ChaosEngine:
                 inst["checks"] = self._run_check_script(inst["check_script"], nodes_runtime)
                 _map_checks_to_topology(inst)
 
+            pasos_state: list[dict[str, Any]] | None = None
+            if _es_guiado(inst):
+                # Un corrector por paso: la primera ejecución da las etiquetas de cada paso (todas en rojo al empezar)
+                pasos_state = [
+                    {"estado": ESTADO_PASO_PENDIENTE, "checks": self._run_check_script(p["check_script"], nodes_runtime)}
+                    for p in inst["pasos"]
+                ]
+
             self.active = {
                 "id": inst["id"],
                 "session_id": session_id,
@@ -976,6 +1093,8 @@ class ChaosEngine:
                 "transcript": [],  # comandos capturados para el mentor/post-mortem
                 "timeline": [],  # señales correlacionadas de la alerta (solo escenarios sec-* en Guardia)
             }
+            if pasos_state is not None:
+                self.active["pasos"] = pasos_state  # progreso por paso: vive con el laboratorio en curso (recargar no lo pierde)
             if blind_mode and inst["id"].startswith("sec-") and inst.get("signals"):
                 try:
                     self.active["timeline"] = collect_timeline(self.active)
@@ -1002,31 +1121,38 @@ class ChaosEngine:
                 return {"ok": False, "error": "No hay laboratorio activo."}
             if act["solved"]:
                 return {"ok": False, "error": "Este laboratorio ya está resuelto.", "status": 409}
+            if _es_guiado(act["instance"]):
+                return {"ok": False, "error": GUIADO_MSG_RENDIRSE_POR_PASO, "status": 409}
             if act.get("gave_up"):
                 return {"ok": True, "active": self.public_active_view()}
             if not _giveup_status(act)["can"]:
                 return {"ok": False, "error": GIVEUP_MSG_PRONTO, "status": 409}
             act["gave_up"] = True
             act["blind_mode"] = False  # en Guardia también se revela la identidad
-            if act.get("record", True):
-                inst = act["instance"]
-                state = self._load_state()
-                state["history"].append(
-                    {
-                        "id": inst["id"],
-                        "title": inst["title"],
-                        "blind_mode": False,
-                        "elapsed_s": max(1, int(time.time() - act["started_at"])),
-                        "rank": "C",
-                        "xp": 0,
-                        "hints_used": act["hints_used"],
-                        "at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
-                        "gave_up": True,
-                    }
-                )
-                state["history"] = state["history"][-100:]
-                self._save_state(state)
+            self._record_giveup(act)
             return {"ok": True, "active": self.public_active_view()}
+
+    def _record_giveup(self, act: dict[str, Any]) -> None:
+        """Apunta en el historial que el laboratorio se dio por rendido (0 XP, rango C). No toca `solved`."""
+        if not act.get("record", True):
+            return
+        inst = act["instance"]
+        state = self._load_state()
+        state["history"].append(
+            {
+                "id": inst["id"],
+                "title": inst["title"],
+                "blind_mode": False,
+                "elapsed_s": max(1, int(time.time() - act["started_at"])),
+                "rank": "C",
+                "xp": 0,
+                "hints_used": act["hints_used"],
+                "at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
+                "gave_up": True,
+            }
+        )
+        state["history"] = state["history"][-100:]
+        self._save_state(state)
 
     def reveal_blind_identity(self) -> dict[str, Any]:
         with self._lock:
@@ -1101,6 +1227,8 @@ class ChaosEngine:
 
             act = self.active
             inst = act["instance"]
+            if _es_guiado(inst):
+                return self.verify_step()  # «Verificar» en un guiado = comprobar el paso actual
             node_by_role = {n["role"]: n for n in act["nodes_runtime"]}
 
             passed_count = 0
@@ -1136,57 +1264,7 @@ class ChaosEngine:
             if act.get("gave_up"):
                 act["passed_after_giveup"] = all_passed  # superado (o no), pero sin XP, sin rango y sin entrar en solved
             elif all_passed and not act["solved"]:
-                elapsed = max(1, int(time.time() - act["started_at"]))
-                act["solved"] = True
-                act["solved_elapsed_s"] = elapsed
-
-                base_pts = int(inst["points"] * 1.25) if act["blind_mode"] else inst["points"]
-                penalty = act["hints_used"] * int(base_pts * 0.15)
-                earned_xp = max(int(base_pts * 0.4), base_pts - penalty)
-
-                target_s = inst["estimated_min"] * 60
-                if act["hints_used"] == 0 and elapsed <= target_s:
-                    rank = "S+" if act["blind_mode"] else "S"
-                elif act["hints_used"] <= 1 and elapsed <= target_s * 1.5:
-                    rank = "A"
-                elif act["hints_used"] <= 2:
-                    rank = "B"
-                else:
-                    rank = "C"
-
-                act["rank"] = rank
-                act["earned_xp"] = earned_xp
-
-                # Persistir progreso (salvo lanzamientos de prueba: record=False, p. ej. tests/e2e)
-                if act.get("record", True):
-                    state = self._load_state()
-                    prev = state["solved"].get(inst["id"]) or {}
-                    best_t = min(elapsed, prev.get("best_time_s", elapsed))
-                    rank_order = {"S+": 5, "S": 4, "A": 3, "B": 2, "C": 1}
-                    prev_rank = prev.get("best_rank", "C")
-                    best_rank = rank if rank_order.get(rank, 0) >= rank_order.get(prev_rank, 0) else prev_rank
-
-                    state["solved"][inst["id"]] = {
-                        "best_time_s": best_t,
-                        "best_rank": best_rank,
-                        "count": int(prev.get("count", 0)) + 1,
-                        "last_solved": datetime.datetime.now().isoformat(timespec="seconds"),
-                    }
-                    state["total_xp"] = int(state.get("total_xp", 0)) + earned_xp
-                    state["history"].append(
-                        {
-                            "id": inst["id"],
-                            "title": inst["title"],
-                            "blind_mode": act["blind_mode"],
-                            "elapsed_s": elapsed,
-                            "rank": rank,
-                            "xp": earned_xp,
-                            "hints_used": act["hints_used"],
-                            "at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
-                        }
-                    )
-                    state["history"] = state["history"][-100:]
-                    self._save_state(state)
+                self._mark_solved(act)
 
             return {
                 "ok": True,
@@ -1195,3 +1273,122 @@ class ChaosEngine:
                 "total_checks": total_checks,
                 "active": self.public_active_view(),
             }
+
+    # -------------------- Laboratorios guiados: comprobar y rendirse paso a paso --------------------
+
+    def verify_step(self, paso_id: str | None = None) -> dict[str, Any]:
+        """Comprueba un paso (por defecto el actual): ejecuta su corrector en su nodo. Si todas sus sondas pasan, el paso
+        queda superado para siempre (aunque luego cambie el estado del nodo) y se desbloquea el siguiente. Cuando ya no
+        queda ningún paso pendiente el laboratorio se da por completado."""
+        with self._lock:
+            act = self.active
+            if not act:
+                return {"ok": False, "error": "No hay ningún escenario en ejecución."}
+            inst = act["instance"]
+            if not _es_guiado(inst) or "pasos" not in act:
+                return {"ok": False, "error": GUIADO_MSG_NO_GUIADO}
+            idx, motivo = _buscar_paso(inst, paso_id, act)
+            if idx is None:
+                return {"ok": False, "error": motivo, "status": 409}
+            fresh = self._run_check_script(inst["pasos"][idx]["check_script"], act["nodes_runtime"])
+            st = act["pasos"][idx]
+            st["checks"] = fresh  # manda lo último (etiquetas y estados)
+            passed = sum(1 for c in fresh if c["passed"])
+            step_passed = bool(fresh) and passed == len(fresh)
+            if step_passed:
+                st["estado"] = ESTADO_PASO_OK
+                self._cerrar_si_completado(act)
+            return {
+                "ok": True,
+                "step_passed": step_passed,
+                "paso": inst["pasos"][idx]["id"],
+                "passed_count": passed,
+                "total_checks": len(fresh),
+                "all_passed": bool(act.get("completado")),
+                "active": self.public_active_view(),
+            }
+
+    def give_up_step(self, paso_id: str | None = None) -> dict[str, Any]:
+        """«Me rindo» en un paso (por defecto el actual): enseña su `solucion`, el paso cuenta como rendido y se desbloquea
+        el siguiente. Sin espera ni pistas previas: es un tutorial. Si el laboratorio acaba con algún paso rendido, no da XP."""
+        with self._lock:
+            act = self.active
+            if not act:
+                return {"ok": False, "error": "No hay laboratorio activo."}
+            inst = act["instance"]
+            if not _es_guiado(inst) or "pasos" not in act:
+                return {"ok": False, "error": GUIADO_MSG_NO_GUIADO, "status": 409}
+            idx, motivo = _buscar_paso(inst, paso_id, act)
+            if idx is None:
+                return {"ok": False, "error": motivo, "status": 409}
+            act["pasos"][idx]["estado"] = ESTADO_PASO_RENDIDO
+            self._cerrar_si_completado(act)
+            return {"ok": True, "paso": inst["pasos"][idx]["id"], "active": self.public_active_view()}
+
+    def _cerrar_si_completado(self, act: dict[str, Any]) -> None:
+        """Sin pasos pendientes: todos superados = resuelto (XP, rango, historial); alguno rendido = completado sin XP
+        (igual que rendirse en una avería: `gave_up`, 0 XP, no entra en «resueltos»)."""
+        if _paso_actual(act) is not None or act.get("completado"):
+            return
+        act["completado"] = True
+        if any(st["estado"] == ESTADO_PASO_RENDIDO for st in act["pasos"]):
+            act["gave_up"] = True
+            act["solved_elapsed_s"] = max(1, int(time.time() - act["started_at"]))
+            self._record_giveup(act)
+        else:
+            self._mark_solved(act)
+
+    def _mark_solved(self, act: dict[str, Any]) -> None:
+        """Da el laboratorio por resuelto: tiempo, XP, rango y (salvo lanzamientos de prueba) progreso e historial."""
+        inst = act["instance"]
+        elapsed = max(1, int(time.time() - act["started_at"]))
+        act["solved"] = True
+        act["solved_elapsed_s"] = elapsed
+
+        base_pts = int(inst["points"] * 1.25) if act["blind_mode"] else inst["points"]
+        penalty = act["hints_used"] * int(base_pts * 0.15)
+        earned_xp = max(int(base_pts * 0.4), base_pts - penalty)
+
+        target_s = inst["estimated_min"] * 60
+        if act["hints_used"] == 0 and elapsed <= target_s:
+            rank = "S+" if act["blind_mode"] else "S"
+        elif act["hints_used"] <= 1 and elapsed <= target_s * 1.5:
+            rank = "A"
+        elif act["hints_used"] <= 2:
+            rank = "B"
+        else:
+            rank = "C"
+
+        act["rank"] = rank
+        act["earned_xp"] = earned_xp
+
+        # Persistir progreso (salvo lanzamientos de prueba: record=False, p. ej. tests/e2e)
+        if act.get("record", True):
+            state = self._load_state()
+            prev = state["solved"].get(inst["id"]) or {}
+            best_t = min(elapsed, prev.get("best_time_s", elapsed))
+            rank_order = {"S+": 5, "S": 4, "A": 3, "B": 2, "C": 1}
+            prev_rank = prev.get("best_rank", "C")
+            best_rank = rank if rank_order.get(rank, 0) >= rank_order.get(prev_rank, 0) else prev_rank
+
+            state["solved"][inst["id"]] = {
+                "best_time_s": best_t,
+                "best_rank": best_rank,
+                "count": int(prev.get("count", 0)) + 1,
+                "last_solved": datetime.datetime.now().isoformat(timespec="seconds"),
+            }
+            state["total_xp"] = int(state.get("total_xp", 0)) + earned_xp
+            state["history"].append(
+                {
+                    "id": inst["id"],
+                    "title": inst["title"],
+                    "blind_mode": act["blind_mode"],
+                    "elapsed_s": elapsed,
+                    "rank": rank,
+                    "xp": earned_xp,
+                    "hints_used": act["hints_used"],
+                    "at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
+                }
+            )
+            state["history"] = state["history"][-100:]
+            self._save_state(state)

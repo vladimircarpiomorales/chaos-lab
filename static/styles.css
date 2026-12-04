@@ -267,6 +267,8 @@ html, body {
 .badge-solved { background: var(--green-soft); color: var(--green); font-family: var(--font-mono); }
 .tipo-averia { background: var(--red-soft); color: var(--red); }
 .tipo-tarea { background: var(--accent-soft); color: var(--accent); }
+.tipo-guiado { background: var(--amber-soft); color: var(--amber-ink); }
+:root[data-theme="light"] .tipo-guiado { color: #92400e; }
 
 /* Historial */
 .history-drawer {
@@ -756,3 +758,30 @@ html, body {
 .kvm-note { margin: 10px 0; padding: 8px 10px; border-radius: 8px; font-size: 0.86em; line-height: 1.4; }
 .kvm-note.kvm-ok { background: var(--accent-soft); color: var(--accent); }
 .kvm-note.kvm-warn { background: var(--red-soft); color: var(--red); }
+
+/* ---- Laboratorio guiado (tipo «guiado»): pasos en orden ---- */
+.pasos-list { display: flex; flex-direction: column; gap: var(--sp-2); }
+.paso { border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-2); }
+.paso-head { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); font-weight: 600; }
+.paso-head[data-act="plegar"] { cursor: pointer; }
+.paso-head[data-act="plegar"]:hover, .paso-head[data-act="plegar"]:focus-visible { background: var(--bg-3); outline: none; }
+.paso-ico { flex: none; width: 1.4em; text-align: center; }
+.paso-actual { border-color: var(--accent); background: var(--accent-soft); }
+.paso-actual .paso-ico { color: var(--accent); }
+.paso-ok { border-color: var(--green); background: var(--green-soft); }
+.paso-ok .paso-ico { color: var(--green); }
+.paso-rendido { border-color: var(--amber); background: var(--amber-soft); }
+.paso-bloqueado { opacity: 0.55; border-style: dashed; }
+.paso-bloqueado .paso-head { font-weight: 500; color: var(--text-dim); }
+.paso-body { display: flex; flex-direction: column; gap: var(--sp-3); padding: 0 var(--sp-3) var(--sp-3); }
+.paso-nodo { align-self: flex-start; font: inherit; font-size: 12px; font-family: var(--font-mono); padding: 2px var(--sp-2); border-radius: var(--radius); border: 1px solid var(--border-hi); background: var(--bg-1); color: var(--text-2); cursor: pointer; }
+.paso-nodo:hover { border-color: var(--accent); color: var(--accent); }
+.paso-enun { white-space: pre-line; line-height: 1.5; }
+.paso-expl summary { display: inline-block; cursor: pointer; font-size: 12.5px; padding: 3px var(--sp-3); border-radius: var(--radius); border: 1px solid var(--border-hi); background: var(--bg-1); color: var(--text-2); user-select: none; }
+.paso-expl summary:hover { border-color: var(--accent); color: var(--accent); }
+.paso-expl[open] summary { border-color: var(--accent); color: var(--accent); }
+.paso-expl-body { margin-top: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-left: 3px solid var(--accent); background: var(--bg-1); border-radius: 0 var(--radius) var(--radius) 0; white-space: pre-line; line-height: 1.5; font-size: 13px; color: var(--text-2); }
+.paso-sol { padding: var(--sp-2) var(--sp-3); border: 1px dashed var(--amber); border-radius: var(--radius); background: var(--bg-1); }
+.paso-sol pre { margin: var(--sp-2) 0 0; white-space: pre-wrap; word-break: break-word; font-family: var(--font-mono); font-size: 12px; }
+.paso-acciones { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
+.pv-steps { padding-left: var(--sp-5); }

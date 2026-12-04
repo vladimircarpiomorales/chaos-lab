@@ -23,3 +23,11 @@ RELEASE_*.md
 # Encargos e informes de Codex (locales)
 INFORME_*.md
 GUIA_AGENTES.md
+
+# Repaso personal: packs *_local.json y lo que usan (no se publica)
+chaos_lab/packs/*_local.json
+chaos_lab/packs/en/*_local.json
+images/ipv6/
+tests/e2e/ipv6_seco.sh
+tests/e2e/chapuzas/ipv6-guiado-*.sh
+tests/e2e/soluciones/ipv6-guiado-*.sh

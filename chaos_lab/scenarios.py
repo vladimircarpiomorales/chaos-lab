@@ -10,7 +10,7 @@ import random
 from typing import Any
 
 from .i18n_codigo import apply_en
-from .packs import load_pack
+from .packs import PACKS_DIR, load_pack
 from .scenarios_secops import build_dns_exfil, build_portscan_detect, build_ssh_bruteforce
 
 
@@ -2078,6 +2078,12 @@ SCENARIO_CATALOG += load_pack("dnslab")
 SCENARIO_CATALOG += load_pack("arranque")
 SCENARIO_CATALOG += load_pack("lpic1_vm")
 SCENARIO_CATALOG += load_pack("lpic2_vm")
+SCENARIO_CATALOG += load_pack("ipv6")
+
+# Packs personales que no se publican (chaos_lab/packs/*_local.json, en .gitignore):
+# material de repaso propio que solo existe en la máquina de quien lo tiene.
+for _local in sorted(PACKS_DIR.glob("*_local.json")):
+    SCENARIO_CATALOG += load_pack(_local.stem)
 
 SCENARIOS_BY_ID: dict[str, dict[str, Any]] = {s["id"]: s for s in SCENARIO_CATALOG}
 

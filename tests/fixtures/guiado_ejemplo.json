@@ -1,0 +1,89 @@
+[
+  {
+    "id": "guiado-ejemplo",
+    "reto": "guiado-ejemplo",
+    "tipo": "guiado",
+    "title": "Guiado de ejemplo: dirección, vecino y ruta",
+    "briefing": "Tutorial de 3 pasos que solo usan los tests: un `router` y un `host` en el enlace `3fff:0:0:1::/64`.",
+    "solution_summary": "1. `ip -6 -o addr show dev eth0 scope global`.\n2. `ping -6 -c1 3fff:0:0:1::10` desde `router` y `ip -6 neigh`.\n3. `ip -6 route show default`.",
+    "difficulty": "Básico",
+    "points": 30,
+    "estimated_min": 5,
+    "certs": [
+      "IPv6"
+    ],
+    "objetivos_lpi": [],
+    "tags": [
+      "IPv6"
+    ],
+    "category": "Ejemplo",
+    "blind_alert": "",
+    "redes": [
+      "enlace"
+    ],
+    "red_modo": "manual",
+    "nodos": [
+      {
+        "role": "router",
+        "distro": "redes",
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "sysctl_rw": true,
+        "redes": [
+          "enlace"
+        ],
+        "ips": {
+          "enlace": "3fff:0:0:1::1"
+        },
+        "preparar": "sysctl -qw net.ipv6.conf.all.disable_ipv6=0 net.ipv6.conf.eth0.disable_ipv6=0\nip -6 addr add 3fff:0:0:1::1/64 dev eth0 nodad\n"
+      },
+      {
+        "role": "host",
+        "distro": "redes",
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "sysctl_rw": true,
+        "redes": [
+          "enlace"
+        ],
+        "ips": {
+          "enlace": "3fff:0:0:1::10"
+        },
+        "preparar": "sysctl -qw net.ipv6.conf.all.disable_ipv6=0 net.ipv6.conf.eth0.disable_ipv6=0\nip -6 addr add 3fff:0:0:1::10/64 dev eth0 nodad\nip -6 route add default via 3fff:0:0:1::1\n"
+      }
+    ],
+    "pasos": [
+      {
+        "id": "direccion",
+        "titulo": "Tu dirección global",
+        "nodo": "host",
+        "enunciado": "En `host` guarda tu dirección IPv6 global, sin la longitud de prefijo, en `/root/mi-ipv6.txt`.",
+        "explicacion": "Una interfaz IPv6 tiene a la vez la de enlace local (`fe80::/10`) y la global; `scope global` filtra.",
+        "comprobar": "f=/root/mi-ipv6.txt\ncomprueba \"/root/mi-ipv6.txt existe y no está vacío\" test -s \"$f\"\ncomprueba \"es la dirección global de eth0\" grep -qx '3fff:0:0:1::10' \"$f\"\n",
+        "solucion": "`ip -6 -o addr show dev eth0 scope global | awk '{print $4}' | cut -d/ -f1 > /root/mi-ipv6.txt`"
+      },
+      {
+        "id": "vecino",
+        "titulo": "El host en la tabla de vecinos del router",
+        "nodo": "router",
+        "enunciado": "En `router` haz que `host` aparezca en la tabla de vecinos y guarda esa tabla en `/root/vecinos.txt`.",
+        "explicacion": "NDP resuelve la MAC del vecino la primera vez que hay tráfico hacia él: la tabla es `ip -6 neigh`.",
+        "comprobar": "f=/root/vecinos.txt\ncomprueba \"/root/vecinos.txt existe y no está vacío\" test -s \"$f\"\ncomprueba \"host está en la tabla\" grep -q '3fff:0:0:1::10 ' \"$f\"\n",
+        "solucion": "`ping -6 -c1 3fff:0:0:1::10; ip -6 neigh > /root/vecinos.txt`"
+      },
+      {
+        "id": "ruta",
+        "titulo": "La ruta por defecto",
+        "nodo": "host",
+        "enunciado": "En `host` guarda la ruta IPv6 por defecto en `/root/ruta.txt`.",
+        "explicacion": "La ruta por defecto dice a qué router se manda lo que no es del enlace.",
+        "comprobar": "f=/root/ruta.txt\ncomprueba \"/root/ruta.txt existe y no está vacío\" test -s \"$f\"\ncomprueba \"sale por el router\" grep -q 'via 3fff:0:0:1::1' \"$f\"\n",
+        "solucion": "`ip -6 route show default > /root/ruta.txt`"
+      }
+    ]
+  }
+]

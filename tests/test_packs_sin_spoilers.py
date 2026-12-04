@@ -9,6 +9,11 @@ resumen de la solución o en la solución e2e (tests/e2e/soluciones/<id>.sh) y q
 dato: con algún dígito (puertos, IPs, fechas, cuentas, máscaras) o palabras sueltas que salen entre
 `backticks` en la pista 3 / el resumen (nombres de programa, servicios, zonas…).
 
+Escenarios `guiado` (tutoriales): aquí el enunciado de cada paso SÍ dice qué hacer, así que la regla se adapta, solo para
+ellos y paso a paso: el «dato de la respuesta» es lo que aparece en la `solucion` del paso (con dígitos, o entre
+backticks) y NO aparece en el briefing, el título ni el enunciado/título de ESE paso (lo que el paso pide ya se puede
+ver en las etiquetas). Para los demás tipos no cambia nada.
+
 Si una etiqueta da un falso positivo, reescríbela como objetivo («grande.txt: el fichero más grande»). Solo
 en último caso añade el dato a PERMITIDOS con un comentario.
 """
@@ -59,8 +64,30 @@ def _en_backticks(texto: str) -> set[str]:
     return {t for trozo in re.findall(r"`([^`]+)`", texto or "") for t in _tokens(trozo)}
 
 
+def _scripts_de(comprobar) -> str:
+    if isinstance(comprobar, list):  # packs multinodo: una lista de bloques {node, script}
+        return "\n".join(b["script"] for b in comprobar)
+    return comprobar or ""
+
+
+def fugas_guiado(item: dict) -> list[tuple[str, str]]:
+    """Como `fugas`, pero por paso: la solución del paso frente a lo que el propio paso ya dice en su enunciado."""
+    base = _tokens(item.get("briefing", "")) | _tokens(item.get("title", ""))
+    out = []
+    for p in item["pasos"]:
+        dicho = base | _tokens(p.get("enunciado", "")) | _tokens(p.get("titulo", ""))
+        sol = p.get("solucion", "")
+        secretos = {t for t in _tokens(sol) if any(c.isdigit() for c in t) or t in _en_backticks(sol)}
+        secretos = {t for t in secretos if _es_dato(t) and len(t) >= 3} - dicho - PERMITIDOS.get(item["id"], set())
+        for etiqueta in ETIQUETA.findall(_scripts_de(p.get("comprobar"))):
+            out += [(etiqueta, t) for t in sorted(_tokens(etiqueta) & secretos)]
+    return out
+
+
 def fugas(item: dict, solucion_e2e: str = "") -> list[tuple[str, str]]:
     """(etiqueta, dato) de cada etiqueta que enseña un dato de la respuesta que el briefing no da."""
+    if item.get("tipo") == "guiado":
+        return fugas_guiado(item)
     briefing = _tokens(item.get("briefing", "")) | _tokens(item.get("title", ""))
     hint3 = item["hints"][-1] if item.get("hints") else ""
     resumen = item.get("solution_summary", "")
@@ -100,8 +127,22 @@ def test_etiquetas_no_ensenan_la_respuesta(item):
 @pytest.mark.parametrize("item", list(_items()))
 def test_una_sonda_por_linea(item):
     """Dos `comprueba` en la misma línea: la segunda se come como argumento de la primera y nunca se ejecuta."""
-    comprobar = item.get("comprobar", "")
-    if isinstance(comprobar, list):
-        comprobar = "\n".join(b["script"] for b in comprobar)
+    comprobar = _scripts_de(item.get("comprobar", ""))
+    if item.get("tipo") == "guiado":
+        comprobar = "\n".join(_scripts_de(p.get("comprobar")) for p in item["pasos"])
     pegadas = [l[:120] for l in comprobar.splitlines() if len(re.findall(r'(?:^|[\s;\'"])comprueba "', l)) > 1]
     assert not pegadas, f"{item['id']}: sondas pegadas en una línea: {pegadas}"
+
+
+def test_guiado_la_regla_adaptada_caza_una_fuga():
+    """La regla de guiados no es un coladero: una etiqueta que dice algo de la solución que el paso no pide, falla."""
+    item = {
+        "id": "g", "title": "t", "briefing": "Tutorial.", "tipo": "guiado",
+        "pasos": [{
+            "id": "p1", "titulo": "Paso", "nodo": "n", "enunciado": "Guarda la dirección en `/root/a.txt`.",
+            "explicacion": "x", "solucion": "echo 2001:db8::77 > /root/a.txt",
+            "comprobar": 'comprueba "contiene 2001:db8::77" true\ncomprueba "existe /root/a.txt" true',
+        }],
+    }
+    etiquetas = {e for e, _ in fugas(item)}
+    assert etiquetas == {"contiene 2001:db8::77"}  # el fichero lo pide el enunciado (no es fuga); la dirección, no

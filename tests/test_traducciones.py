@@ -4,6 +4,11 @@
 - `checks` es un mapa {etiqueta en español: inglés} con TODAS las etiquetas fijas del corrector;
 - lo que va entre `backticks` (órdenes, ficheros, valores) no se traduce: mismo conjunto en los dos idiomas;
 - cada escenario de un pack tiene su traducción (COMPLETO).
+
+Escenarios `guiado` (tutoriales por pasos): no tienen alerta de Guardia ni pistas (no se juegan a ciegas y el enunciado
+de cada paso SÍ dice qué hacer), así que no se exige `blind_alert` ni `hints`; en su lugar se exige `pasos` en inglés
+(título, enunciado y explicación de cada paso, alineados con los del pack en español) y las etiquetas de las sondas de
+TODOS los pasos. El resto de reglas (backticks, nodos, enlaces) valen igual.
 """
 
 import json
@@ -17,6 +22,8 @@ PACK_NAMES = sorted(p.stem for p in PACKS.glob("*.json"))
 LABEL_RE = re.compile(r"""comprueba\s+(?:"((?:[^"\\]|\\.)*)"|'([^']*)')""")
 CODE_RE = re.compile(r"`([^`\n]+)`")
 TEXT_FIELDS = ("title", "briefing", "blind_alert", "solution_summary")
+TEXT_FIELDS_GUIADO = ("title", "briefing", "solution_summary")  # sin blind_alert: un guiado no tiene Modo Guardia
+PASO_TEXT_FIELDS = ("titulo", "enunciado", "explicacion")
 
 # Plantillas de sintaxis cuyos marcadores SÍ se traducen (revisadas a mano una a una). Todo lo demás entre
 # backticks (órdenes, rutas, ficheros, valores reales) tiene que quedar idéntico.
@@ -59,6 +66,11 @@ def _en(name):
 
 
 def _scripts(sc):
+    if sc.get("tipo") == "guiado":  # los correctores viven en cada paso (texto o lista de bloques)
+        out = []
+        for p in sc["pasos"]:
+            out += _scripts({"comprobar": p["comprobar"]})
+        return out
     c = sc.get("comprobar")
     if isinstance(c, str):
         return [c]
@@ -94,9 +106,15 @@ def test_traduccion_encaja_con_el_original(name, sid):
     assert sid in es, f"{name}: la traducción {sid} no existe en el pack"
     sc, en = es[sid], _en(name)[sid]
 
-    for f in TEXT_FIELDS:
+    guiado = sc.get("tipo") == "guiado"
+    for f in TEXT_FIELDS_GUIADO if guiado else TEXT_FIELDS:
         assert isinstance(en.get(f), str) and en[f].strip(), f"{sid}: falta {f}"
-    assert len(en.get("hints") or []) == len(sc["hints"]), f"{sid}: número de pistas distinto"
+    assert len(en.get("hints") or []) == len(sc.get("hints", [])), f"{sid}: número de pistas distinto"
+    if guiado:
+        assert len(en.get("pasos") or []) == len(sc["pasos"]), f"{sid}: número de pasos distinto"
+        for i, (p_es, p_en) in enumerate(zip(sc["pasos"], en["pasos"]), start=1):
+            for f in PASO_TEXT_FIELDS:
+                assert isinstance(p_en.get(f), str) and p_en[f].strip(), f"{sid}: paso {i}: falta {f}"
 
     labels = static_labels(sc) + ETIQUETAS_DE_EJECUCION.get(sid, [])
     cm = en.get("checks") or {}
@@ -119,9 +137,12 @@ def test_traduccion_encaja_con_el_original(name, sid):
 @pytest.mark.parametrize("name,sid", CASES)
 def test_lo_que_va_entre_backticks_no_se_traduce(name, sid):
     sc, en = _pack(name)[sid], _en(name)[sid]
-    pares = [(f, sc[f], en[f]) for f in TEXT_FIELDS] + [
-        (f"hint{i + 1}", h, (en.get("hints") or [""] * 3)[i]) for i, h in enumerate(sc["hints"])
+    guiado = sc.get("tipo") == "guiado"
+    pares = [(f, sc[f], en[f]) for f in (TEXT_FIELDS_GUIADO if guiado else TEXT_FIELDS)] + [
+        (f"hint{i + 1}", h, (en.get("hints") or [""] * 3)[i]) for i, h in enumerate(sc.get("hints", []))
     ]
+    if guiado:
+        pares += [(f"paso{i + 1}.{f}", p[f], en["pasos"][i][f]) for i, p in enumerate(sc["pasos"]) for f in PASO_TEXT_FIELDS]
     for campo, es_txt, en_txt in pares:
         a = {PLANTILLAS_OK.get(x, x) for x in CODE_RE.findall(es_txt)}
         b = set(CODE_RE.findall(en_txt or ""))

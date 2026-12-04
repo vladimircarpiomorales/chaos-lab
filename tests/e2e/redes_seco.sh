@@ -16,11 +16,12 @@ export RT CHAOS_RUNTIME="$RT"
 VERBOSE=""; IDS=()
 for a in "$@"; do [ "$a" = "-v" ] && VERBOSE=1 || IDS+=("$a"); done
 if [ ${#IDS[@]} -eq 0 ]; then
-    mapfile -t IDS < <(cd "$REPO" && "$PY" -I -c "import json;[print(i['id']) for i in json.load(open('chaos_lab/packs/${PACK}.json'))]")
+    mapfile -t IDS < <(cd "$REPO" && "$PY" -I -c "import json;[print(i['id']) for i in json.load(open('chaos_lab/packs/${PACK}.json')) if i.get('tipo')!='guiado']")
 fi
 TMP="$(mktemp -d)"; ROLES=()
 limpiar() {
-    "$RT" ps -aq --filter "name=^${PFX}" 2>/dev/null | xargs -r "$RT" rm -f >/dev/null 2>&1
+    local rm_t=(); [ "$RT" = podman ] && rm_t=(-t 0)
+    "$RT" ps -aq --filter "name=^${PFX}" 2>/dev/null | xargs -r "$RT" rm -f "${rm_t[@]}" >/dev/null 2>&1
     "$RT" network ls --format '{{.Name}}' 2>/dev/null | grep "^${PFX}" | xargs -r "$RT" network rm -f >/dev/null 2>&1
 }
 trap 'limpiar; rm -rf "$TMP"' EXIT
@@ -120,13 +121,34 @@ for ID in "${IDS[@]}"; do
         export "C_$(tr 'a-z-' 'A-Z_' <<<"$r")=${PFX}$r"
         export "IP_$(tr 'a-z-' 'A-Z_' <<<"$r")=$(grep "^IP_$(tr 'a-z-' 'A-Z_' <<<"$r")=" "$d/env" | cut -d= -f2)"
     done
+    chap_info=""
+    if [ -f "$AQUI/chapuzas/$ID.sh" ]; then
+        unset -f chapuza limpia_chapuza 2>/dev/null || :
+        CHAPUZAS=(1)
+        # shellcheck source=/dev/null
+        source "$AQUI/chapuzas/$ID.sh"
+        chap_ok=1; chap_n=0
+        for c in "${CHAPUZAS[@]}"; do
+            chapuza "$c" >"$d/chap-$c.log" 2>&1 || :
+            sleep 1
+            CHAP="$(corrector "$ID")"; c_mal=$(grep -c '^✘' <<<"$CHAP")
+            [ -n "$VERBOSE" ] && { echo "--- chapuza ($c)"; echo "$CHAP"; }
+            if [ "$c_mal" -lt 1 ]; then
+                echo "FALLA $ID  la chapuza '$c' aprobó el corrector"; chap_ok=0
+            fi
+            limpia_chapuza "$c" >>"$d/chap-$c.log" 2>&1 || :
+            chap_n=$((chap_n + 1))
+        done
+        [ "$chap_ok" = 1 ] || { rc_total=1; continue; }
+        chap_info=" · chapuzas ${chap_n}/${chap_n} rechazadas"
+    fi
     bash "$AQUI/soluciones/$ID.sh" >"$d/sol.log" 2>&1 || echo "  (la solución devolvió error)"
     sleep 1
     DESPUES="$(corrector "$ID")"; d_mal=$(grep -c '^✘' <<<"$DESPUES"); d_bien=$(grep -c '^✔' <<<"$DESPUES")
     [ -n "$VERBOSE" ] && { echo "--- después"; echo "$DESPUES"; }
     esp=$(cat "$d/esperadas")
     if [ "$a_mal" -ge 1 ] && [ "$d_mal" -eq 0 ] && [ "$d_bien" -eq "$esp" ] && [ $((a_mal + a_bien)) -eq "$esp" ]; then
-        echo "OK    $ID  antes ✘$a_mal/✔$a_bien → después ✔$d_bien"
+        echo "OK    $ID  antes ✘$a_mal/✔$a_bien → después ✔$d_bien$chap_info"
     else
         echo "FALLA $ID  antes ✘$a_mal/✔$a_bien → después ✔$d_bien/✘$d_mal (esperadas $esp)"
         grep '^✘' <<<"$DESPUES"; tail -n 12 "$d/sol.log"; rc_total=1

@@ -24,6 +24,14 @@ dispositivo que exista en el anfitrión (el que falte se omite con aviso; /dev/k
 aquí la consola serie de la VM). El objeto puede llevar `requiere_kvm: true`: la UI avisa si el anfitrión no tiene /dev/kvm.
 Cada bloque de `comprobar` admite `timeout` (segundos, por defecto 60, máximo 900) para correctores lentos (QEMU).
 
+Tercer tipo de escenario, «guiado» (`"tipo": "guiado"`, ejemplo en tests/fixtures/guiado_ejemplo.json): un tutorial paso a paso en vez de una avería.
+Es un pack multinodo (mismos `nodos`, `redes`, `enlaces`) sin `hints` ni `comprobar` a nivel de escenario: en su lugar
+lleva `pasos`, una lista de {id, titulo, nodo, enunciado, explicacion, comprobar, solucion} (y opcionales
+`nodo_comprobar`, `timeout`). `comprobar` de un paso es un script con líneas `comprueba "etiqueta" comando…` que se
+ejecuta como root en `nodo` (o en `nodo_comprobar`), igual que el corrector de las tareas; también puede ser una lista de
+bloques {node, script, timeout?} si el paso se comprueba en varios nodos. `explicacion` (teoría) la UI la enseña plegada y
+`solucion` solo tras «🏳 Me rindo» en ese paso. `validar_guiado` comprueba todo esto al cargar el pack.
+
 Campos de cada objeto: id, reto (id original, es el nombre del directorio), title, briefing, hints (3),
 solution_summary, difficulty, points, estimated_min, tipo, certs, tags, objetivos_lpi, category, blind_alert,
 preparar, comprobar; opcional `i18n` ({"en": {title, briefing, hints[], solution_summary, blind_alert}}: traducción
@@ -36,6 +44,7 @@ from __future__ import annotations
 
 import json
 import random
+import re
 from pathlib import Path
 from typing import Any, Callable
 
@@ -94,6 +103,69 @@ def _builder(item: dict[str, Any]) -> Callable[[random.Random], dict[str, Any]]:
     return build
 
 
+PASO_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,40}$")
+PASO_CAMPOS_TEXTO = ("id", "titulo", "nodo", "enunciado", "explicacion", "solucion")
+LINEA_SONDA_RE = re.compile(r"^\s*(?:comprueba|ok|mal)\b", re.M)
+
+
+def _bloques_paso(paso: dict[str, Any]) -> list[dict[str, Any]]:
+    """Bloques de corrector de un paso guiado: `comprobar` como texto (un bloque en `nodo_comprobar` o en `nodo`) o como
+    lista de bloques {node, script, timeout?}. Cada script lleva `set -u` delante, igual que el corrector de un reto."""
+    comp = paso["comprobar"]
+    if isinstance(comp, str):
+        blk: dict[str, Any] = {"node": paso.get("nodo_comprobar") or paso["nodo"], "script": "set -u\n" + comp}
+        if paso.get("timeout"):
+            blk["timeout"] = paso["timeout"]
+        return [blk]
+    return [{**b, "script": "set -u\n" + b["script"]} for b in comp]
+
+
+def _paso_para_motor(paso: dict[str, Any]) -> dict[str, Any]:
+    out = {k: paso[k] for k in PASO_CAMPOS_TEXTO}
+    blocks = _bloques_paso(paso)
+    out["check_script"] = blocks[0] if len(blocks) == 1 else blocks
+    return out
+
+
+def validar_guiado(item: dict[str, Any]) -> None:
+    """Valida un escenario `tipo: guiado` del pack (ValueError con el motivo): `pasos` no vacío, campos de texto presentes
+    en cada paso, ids de paso únicos, `nodo` (y los nodos de los bloques de `comprobar`) existentes, y al menos una sonda
+    (`comprueba`/`ok`/`mal`) en cada paso."""
+    sid = item.get("id", "?")
+    if "nodos" not in item:
+        raise ValueError(f"{sid}: un escenario guiado necesita `nodos`")
+    pasos = item.get("pasos")
+    if not isinstance(pasos, list) or not pasos:
+        raise ValueError(f"{sid}: un escenario guiado necesita una lista `pasos` no vacía")
+    roles = {n["role"] for n in item["nodos"]}
+    vistos: set[str] = set()
+    for i, p in enumerate(pasos, start=1):
+        if not isinstance(p, dict):
+            raise ValueError(f"{sid}: el paso {i} no es un objeto")
+        for k in PASO_CAMPOS_TEXTO:
+            if not isinstance(p.get(k), str) or not p[k].strip():
+                raise ValueError(f"{sid}: el paso {i} no tiene `{k}`")
+        if not PASO_ID_RE.match(p["id"]):
+            raise ValueError(f"{sid}: id de paso no válido: {p['id']!r}")
+        if p["id"] in vistos:
+            raise ValueError(f"{sid}: id de paso repetido: {p['id']}")
+        vistos.add(p["id"])
+        if p["nodo"] not in roles:
+            raise ValueError(f"{sid}: el paso {p['id']} usa el nodo inexistente {p['nodo']!r}")
+        comp = p.get("comprobar")
+        if isinstance(comp, str):
+            scripts, nodes = [comp], [p.get("nodo_comprobar") or p["nodo"]]
+        elif isinstance(comp, list) and comp and all(isinstance(b, dict) and isinstance(b.get("script"), str) and b.get("node") for b in comp):
+            scripts, nodes = [b["script"] for b in comp], [b["node"] for b in comp]
+        else:
+            raise ValueError(f"{sid}: el paso {p['id']} necesita `comprobar` (texto o lista de bloques {{node, script}})")
+        for nd in nodes:
+            if nd not in roles:
+                raise ValueError(f"{sid}: el paso {p['id']} comprueba en el nodo inexistente {nd!r}")
+        if not any(LINEA_SONDA_RE.search(s) for s in scripts):
+            raise ValueError(f"{sid}: el paso {p['id']} no tiene ninguna sonda (`comprueba \"etiqueta\" comando`)")
+
+
 def _builder_multi(item: dict[str, Any]) -> Callable[[random.Random], dict[str, Any]]:
     """Constructor de un reto con varios nodos (ver la cabecera del módulo)."""
 
@@ -129,7 +201,7 @@ def _builder_multi(item: dict[str, Any]) -> Callable[[random.Random], dict[str, 
             nodes.append(node)
             topo_nodes[nd["role"]] = {"runs": nd.get("runs", ""), "look": list(nd.get("look", []))}
         blocks = []
-        for blk in item["comprobar"]:
+        for blk in item.get("comprobar", []):
             b = {"node": blk["node"], "script": "set -u\n" + blk["script"]}
             if blk.get("cwd"):
                 b["cwd"] = blk["cwd"]
@@ -143,13 +215,15 @@ def _builder_multi(item: dict[str, Any]) -> Callable[[random.Random], dict[str, 
             extra["networks"] = list(item["redes"])
         if item.get("red_modo"):
             extra["network_mode"] = item["red_modo"]
+        if item.get("pasos"):
+            extra["pasos"] = [_paso_para_motor(p) for p in item["pasos"]]
         return {
             **extra,
             "vars": {},
             "nodes": nodes,
             "checks": [],
             "check_script": blocks,
-            "hints": list(item["hints"]),
+            "hints": list(item.get("hints", [])),
             "topology": {
                 "entry": None,
                 "nodes": topo_nodes,
@@ -170,6 +244,8 @@ def load_pack(name: str) -> list[dict[str, Any]]:
     en_map = json.loads(en_file.read_text(encoding="utf-8")) if en_file.exists() else {}
     out = []
     for it in items:
+        if it.get("tipo") == "guiado":
+            validar_guiado(it)
         if not it.get("i18n") and isinstance(en_map.get(it["id"]), dict):
             it = {**it, "i18n": {"en": en_map[it["id"]]}}
         out.append(
@@ -184,10 +260,11 @@ def load_pack(name: str) -> list[dict[str, Any]]:
                 "tags": it["tags"],
                 "certs": it["certs"],
                 "objetivos_lpi": it.get("objetivos_lpi", []),
-                "blind_alert": it["blind_alert"],
+                "blind_alert": it.get("blind_alert", ""),
                 "briefing": it["briefing"],
                 **({"i18n": it["i18n"]} if it.get("i18n") else {}),
                 **({"requiere_kvm": True} if it.get("requiere_kvm") else {}),
+                **({"pasos_titulos": [p["titulo"] for p in it["pasos"]]} if it.get("tipo") == "guiado" else {}),
                 "builder": _builder_multi(it) if "nodos" in it else _builder(it),
             }
         )

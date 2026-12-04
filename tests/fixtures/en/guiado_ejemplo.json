@@ -1,0 +1,25 @@
+{
+  "guiado-ejemplo": {
+    "title": "Guided example: address, neighbour and route",
+    "briefing": "A 3-step tutorial used only by the tests: a `router` and a `host` on the link `3fff:0:0:1::/64`.",
+    "blind_alert": "",
+    "solution_summary": "1. `ip -6 -o addr show dev eth0 scope global`.\n2. `ping -6 -c1 3fff:0:0:1::10` from `router` and `ip -6 neigh`.\n3. `ip -6 route show default`.",
+    "pasos": [
+      {
+        "titulo": "Your global address",
+        "enunciado": "On `host` save your global IPv6 address, without the prefix length, in `/root/mi-ipv6.txt`.",
+        "explicacion": "An IPv6 interface has both the link-local (`fe80::/10`) and the global address; `scope global` filters."
+      },
+      {
+        "titulo": "The host in the router's neighbour table",
+        "enunciado": "On `router` get `host` into the neighbour table and save that table in `/root/vecinos.txt`.",
+        "explicacion": "NDP resolves the neighbour's MAC the first time there is traffic to it: the table is `ip -6 neigh`."
+      },
+      {
+        "titulo": "The default route",
+        "enunciado": "On `host` save the default IPv6 route in `/root/ruta.txt`.",
+        "explicacion": "The default route says which router gets whatever is not on the link."
+      }
+    ]
+  }
+}

@@ -1,0 +1,1313 @@
+[
+  {
+    "id": "ipv6-averia-firewall-solo-v4",
+    "reto": "ipv6-averia-firewall-solo-v4",
+    "title": "Auditoría en rojo pese al firewall revisado",
+    "briefing": "Una auditoría externa marca a `srv` como «muy expuesto». El equipo de sistemas revisó el cortafuegos y asegura que la política ya está aplicada: web abierta para toda la LAN, SSH solo para `admin`, diagnóstico ICMP permitido y el resto cerrado (incluido el servicio interno de base de datos, que debe seguir escuchando solo para uso local en `srv`). Sin embargo, la auditoría insiste. `srv` es un servidor dual-stack en la red `lan` junto a `admin` y `pc`. Deja aplicada en `srv` la misma política de filtrado en IPv6 que en IPv4, sin romper el acceso IPv4, el diagnóstico ni la resolución de vecinos. Trabaja en `srv` como root; puedes probar desde `pc` y `admin`.",
+    "hints": [
+      "En un servidor dual-stack, revisar solo el filtrado IPv4 no basta: compara qué reglas existen en IPv4 (`iptables -S`) y qué hay en IPv6 (`ip6tables -S`, o el ruleset completo con `nft list ruleset`), y mira qué puertos escuchan en ambas familias con `ss -ltnp`.",
+      "IPv4 tiene política `DROP` en `INPUT` con reglas para loopback, conexiones establecidas, ICMP, web para la LAN y SSH solo desde `admin`, pero IPv6 está vacío con política `ACCEPT`: desde `pc` se llega por IPv6 tanto al SSH (`22`) como al servicio interno (`5432`). Replica esa misma política en IPv6 (con `ip6tables` o con una tabla `inet` de `nftables`) sin bloquear el tráfico ICMPv6 esencial y NDP (RFC 4890).",
+      "En `srv`, aplica en `ip6tables` la misma política que en IPv4:\n`ip6tables -P INPUT DROP`\n`ip6tables -P FORWARD DROP`\n`ip6tables -A INPUT -i lo -j ACCEPT`\n`ip6tables -A INPUT -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT`\n`ip6tables -A INPUT -p icmpv6 -j ACCEPT`\n`ip6tables -A INPUT -s 2001:db8:40:1::/64 -p tcp --dport 80 -j ACCEPT`\n`ip6tables -A INPUT -s 2001:db8:40:1::20/128 -p tcp --dport 22 -j ACCEPT`\nTambién vale unificar ambas familias en una sola tabla `inet` de `nftables`. Comprueba desde `pc` que la web responde y SSH/`5432` se bloquean, y desde `admin` que SSH entra."
+    ],
+    "solution_summary": "1. `srv` tenía el cortafuegos de IPv4 (`iptables`) bien configurado: política `DROP`, web (`80`) abierta a la LAN `192.0.2.0/24`, SSH (`22`) solo desde `admin` (`192.0.2.20`) y el servicio interno (`5432`) bloqueado desde la red.\n2. En IPv6 (`ip6tables`) no había ninguna regla y la política era `ACCEPT`, por lo que `pc` y cualquier equipo de la LAN podían conectarse por IPv6 tanto al SSH como al puerto interno `5432`.\n3. Se replicó la misma política de filtrado en IPv6 (con `ip6tables` o una tabla `inet` de `nftables`), permitiendo loopback, tráfico establecido y los mensajes ICMPv6 esenciales y NDP (RFC 4890) para no romper la resolución de vecinos ni el diagnóstico.\n4. Así, `pc` solo alcanza la web en ambas familias, `admin` alcanza web y SSH en ambas familias, y el servicio interno sigue operativo en local sin quedar expuesto en la LAN.",
+    "difficulty": "Intermedio",
+    "points": 220,
+    "estimated_min": 20,
+    "tipo": "averia",
+    "certs": [
+      "IPv6"
+    ],
+    "objetivos_lpi": [],
+    "tags": [
+      "dual-stack",
+      "ip6tables",
+      "nftables",
+      "firewall",
+      "RFC 4890"
+    ],
+    "category": "IPv6 · Operación",
+    "blind_alert": "INCIDENCIA [RED] · Una auditoría externa marca un servidor como muy expuesto pese a tener su firewall revisado.",
+    "redes": [
+      "lan"
+    ],
+    "red_modo": "manual",
+    "nodos": [
+      {
+        "role": "srv",
+        "distro": "redes",
+        "redes": [
+          "lan"
+        ],
+        "ips": {
+          "lan": "192.0.2.10"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "sysctl_rw": true,
+        "preparar": "ip link set eth0 up\nip addr add 192.0.2.10/24 dev eth0\nip -6 addr add 2001:db8:40:1::10/64 dev eth0 nodad\nsysctl -qw net.ipv6.conf.all.forwarding=0\niptables -P INPUT DROP\niptables -P FORWARD DROP\niptables -P OUTPUT ACCEPT\niptables -A INPUT -i lo -j ACCEPT\niptables -A INPUT -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT\niptables -A INPUT -p icmp -j ACCEPT\niptables -A INPUT -s 192.0.2.0/24 -p tcp --dport 80 -j ACCEPT\niptables -A INPUT -s 192.0.2.20/32 -p tcp --dport 22 -j ACCEPT\ncat > /etc/nginx/sites-available/default <<'EOF'\nserver {\n    listen 80 default_server;\n    listen [::]:80 default_server;\n    root /var/www/html;\n    index index.html;\n}\nEOF\necho \"srv OK\" > /var/www/html/index.html\nnginx\nfor i in $(seq 1 20); do curl -4 -s -m1 http://127.0.0.1/ >/dev/null && curl -6 -s -m1 http://[::1]/ >/dev/null && break; sleep 1; done\nmkdir -p /run/sshd\n/usr/sbin/sshd\nfor i in $(seq 1 20); do nc -4 -z -w1 127.0.0.1 22 && nc -6 -z -w1 ::1 22 && break; sleep 1; done\nsetsid nohup nc -4 -k -l -p 5432 >/dev/null 2>&1 &\nsetsid nohup nc -6 -k -l -p 5432 >/dev/null 2>&1 &\nfor i in $(seq 1 20); do nc -4 -z -w1 127.0.0.1 5432 && nc -6 -z -w1 ::1 5432 && break; sleep 1; done",
+        "runs": "Servidor dual-stack · lan",
+        "look": [
+          "las reglas de filtrado activas",
+          "los puertos que escuchan",
+          "la conectividad IPv4 e IPv6"
+        ]
+      },
+      {
+        "role": "admin",
+        "distro": "redes",
+        "redes": [
+          "lan"
+        ],
+        "ips": {
+          "lan": "192.0.2.20"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "sysctl_rw": true,
+        "preparar": "ip link set eth0 up\nip addr add 192.0.2.20/24 dev eth0\nip -6 addr add 2001:db8:40:1::20/64 dev eth0 nodad\nsysctl -qw net.ipv6.conf.all.forwarding=0",
+        "runs": "Puesto de administración · lan",
+        "look": [
+          "el acceso web y SSH a srv",
+          "la conectividad IPv6"
+        ]
+      },
+      {
+        "role": "pc",
+        "distro": "redes",
+        "redes": [
+          "lan"
+        ],
+        "ips": {
+          "lan": "192.0.2.30"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "sysctl_rw": true,
+        "preparar": "ip link set eth0 up\nip addr add 192.0.2.30/24 dev eth0\nip -6 addr add 2001:db8:40:1::30/64 dev eth0 nodad\nsysctl -qw net.ipv6.conf.all.forwarding=0",
+        "runs": "Puesto de trabajo · lan",
+        "look": [
+          "el acceso a los puertos de srv",
+          "la conectividad IPv6"
+        ]
+      }
+    ],
+    "enlaces": [
+      {
+        "from": "pc",
+        "to": "srv",
+        "via": "ethernet lan"
+      },
+      {
+        "from": "admin",
+        "to": "srv",
+        "via": "ethernet lan"
+      }
+    ],
+    "comprobar": [
+      {
+        "node": "pc",
+        "marca": "node:pc",
+        "script": "comprueba \"pc alcanza la web de srv por IPv6\" bash -c 'curl -6 -s -m4 http://[2001:db8:40:1::10]/ | grep -qx \"srv OK\"'\ncomprueba \"pc no accede al SSH de srv por IPv6\" bash -c '! nc -6 -z -w2 2001:db8:40:1::10 22'\ncomprueba \"pc no accede al servicio interno de srv por IPv6\" bash -c '! nc -6 -z -w2 2001:db8:40:1::10 5432'\ncomprueba \"pc alcanza la web de srv por IPv4\" bash -c 'curl -4 -s -m4 http://192.0.2.10/ | grep -qx \"srv OK\"'\ncomprueba \"pc no accede al SSH de srv por IPv4\" bash -c '! nc -4 -z -w2 192.0.2.10 22'\ncomprueba \"pc no accede al servicio interno de srv por IPv4\" bash -c '! nc -4 -z -w2 192.0.2.10 5432'\ncomprueba \"pc resuelve vecinos y hace ping IPv6 a srv\" bash -c 'ndisc6 -1 -w 2000 2001:db8:40:1::10 eth0 >/dev/null && ping -6 -c1 -W2 2001:db8:40:1::10 >/dev/null'"
+      },
+      {
+        "node": "admin",
+        "marca": "node:admin",
+        "script": "comprueba \"admin accede al SSH de srv por IPv6\" bash -c 'nc -6 -z -w2 2001:db8:40:1::10 22'\ncomprueba \"admin accede al SSH de srv por IPv4\" bash -c 'nc -4 -z -w2 192.0.2.10 22'\ncomprueba \"admin alcanza la web de srv por IPv6\" bash -c 'curl -6 -s -m4 http://[2001:db8:40:1::10]/ | grep -qx \"srv OK\"'\ncomprueba \"admin no accede al servicio interno de srv por IPv6\" bash -c '! nc -6 -z -w2 2001:db8:40:1::10 5432'\ncomprueba \"admin resuelve vecinos y hace ping IPv6 a srv\" bash -c 'ndisc6 -1 -w 2000 2001:db8:40:1::10 eth0 >/dev/null && ping -6 -c1 -W2 2001:db8:40:1::10 >/dev/null'"
+      },
+      {
+        "node": "srv",
+        "marca": "node:srv",
+        "script": "comprueba \"el servicio interno de srv sigue escuchando en local\" bash -c 'nc -4 -z -w2 127.0.0.1 5432 && nc -6 -z -w2 ::1 5432'\ncomprueba \"el servidor web de srv sigue activo\" bash -c 'curl -4 -s -m2 http://127.0.0.1/ | grep -qx \"srv OK\" && curl -6 -s -m2 http://[::1]/ | grep -qx \"srv OK\"'\ncomprueba \"el servidor SSH de srv sigue activo\" bash -c 'nc -4 -z -w2 127.0.0.1 22 && nc -6 -z -w2 ::1 22'"
+      }
+    ]
+  },
+  {
+    "id": "ipv6-averia-dhcpv6-banderas",
+    "reto": "ipv6-averia-dhcpv6-banderas",
+    "title": "Puestos sin concesión DHCPv6 ni resolución interna",
+    "briefing": "En la red `lan` (`2001:db8:41:1::/64`), los puestos `pc1` y `pc2` no reciben su dirección por DHCPv6 con estado ni consiguen resolver `intranet.lab.example`. La política de la empresa exige que las direcciones IPv6 se asignen exclusivamente por DHCPv6 con estado (para mantener el registro de concesiones y DUID en el servidor), nunca por SLAAC, y que los anuncios de router indiquen a los clientes que pidan dirección y parámetros adicionales por DHCPv6. Deja los clientes con una dirección global `/128` concedida por el servidor DHCPv6 de `r1`, sin dirección SLAAC del prefijo, usando el DNS de `r1` y resolviendo `intranet.lab.example`. Trabaja en `r1` como root; tras cambiar la configuración puedes renovar el cliente en `pc1` y `pc2` (aquí no hay systemd: reinicia los demonios a mano).",
+    "hints": [
+      "En `pc1` y `pc2`, mira `ip -6 addr`, `/etc/resolv.conf` y el anuncio de router real con `rdisc6 -1 eth0`. En `r1`, revisa los dos servicios que intervienen: `/etc/radvd.conf` (anuncios de router y sus banderas) y `/etc/dnsmasq.conf` (servidor DHCPv6 y DNS, y su fichero de concesiones).",
+      "Hay dos fallos independientes en `r1`: primero, en `/etc/dnsmasq.conf` el rango `dhcp-range` apunta a un prefijo vecino equivocado (`2001:db8:41:2::`), por lo que el servidor no entrega direcciones ni DNS a la LAN; segundo, `/etc/radvd.conf` tiene `AdvAutonomous on` (por eso los puestos se autoconfiguran por SLAAC `/64`) y las banderas `AdvManagedFlag` y `AdvOtherConfigFlag` apagadas (`off`), contradiciendo RFC 4861 y RFC 8415 para DHCPv6 con estado.",
+      "En `r1`, corrige `/etc/dnsmasq.conf` para que el rango sea `dhcp-range=2001:db8:41:1::100,2001:db8:41:1::ffff` (manteniendo `dhcp-option=option6:dns-server,[2001:db8:41:1::1]`, `address=/intranet.lab.example/2001:db8:41:1::1` y `dhcp-leasefile=/var/lib/misc/dnsmasq.leases`). En `/etc/radvd.conf`, dentro de `interface eth0`, pon `AdvManagedFlag on;`, `AdvOtherConfigFlag on;` y, dentro de `prefix 2001:db8:41:1::/64`, `AdvAutonomous off;`. Reinicia ambos demonios (`pkill -x dnsmasq; dnsmasq -k -C /etc/dnsmasq.conf >/tmp/dnsmasq.log 2>&1 &` y `pkill -x radvd; radvd -u radvd`). En `pc1` y `pc2`, relanza `dhclient -6 -nw eth0` y espera a que caduque la dirección `/64` anterior (o elimínala con `ip -6 addr del`)."
+    ],
+    "solution_summary": "1. En `/etc/dnsmasq.conf`, el parámetro `dhcp-range` usaba el prefijo equivocado `2001:db8:41:2::`, ajeno al enlace `2001:db8:41:1::/64`; al corregirlo a `2001:db8:41:1::100,2001:db8:41:1::ffff`, el servidor DHCPv6 (RFC 8415) empezó a entregar direcciones `/128` y la opción DNS `2001:db8:41:1::1`, registrando cada DUID en `/var/lib/misc/dnsmasq.leases`.\n2. En `/etc/radvd.conf`, las banderas del Router Advertisement (RFC 4861) estaban en modo SLAAC (`AdvAutonomous on`, `AdvManagedFlag off`, `AdvOtherConfigFlag off`), lo que hacía que el kernel de los clientes generase direcciones `/64` autónomas y anunciase a los clientes que no usasen DHCPv6 con estado.\n3. Al activar `AdvManagedFlag on` (`M=1`), `AdvOtherConfigFlag on` (`O=1`) y desactivar `AdvAutonomous off` (`A=0`) y reiniciar `radvd` y `dnsmasq`, los puestos `pc1` y `pc2` quedan exclusivamente con su dirección `/128` dinámica de DHCPv6, el DNS de `r1` en `/etc/resolv.conf` y resolución operativa de `intranet.lab.example`.",
+    "difficulty": "Intermedio",
+    "points": 220,
+    "estimated_min": 25,
+    "tipo": "averia",
+    "certs": [
+      "IPv6"
+    ],
+    "objetivos_lpi": [],
+    "tags": [
+      "DHCPv6",
+      "dnsmasq",
+      "radvd",
+      "SLAAC",
+      "RFC 4861",
+      "RFC 8415"
+    ],
+    "category": "IPv6 · Operación",
+    "blind_alert": "INCIDENCIA [RED] · Los puestos de la LAN no obtienen su configuración corporativa IPv6 ni resuelven el nombre interno.",
+    "redes": [
+      "lan"
+    ],
+    "red_modo": "manual",
+    "nodos": [
+      {
+        "role": "r1",
+        "distro": "redes",
+        "redes": [
+          "lan"
+        ],
+        "ips": {
+          "lan": "2001:db8:41:1::1"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "sysctl_rw": true,
+        "preparar": "ip link set eth0 up\nip -6 addr add 2001:db8:41:1::1/64 dev eth0 nodad\nsysctl -qw net.ipv6.conf.all.forwarding=1\ncat > /etc/radvd.conf <<'EOF'\ninterface eth0 {\n    AdvSendAdvert on;\n    MinRtrAdvInterval 3;\n    MaxRtrAdvInterval 10;\n    AdvManagedFlag off;\n    AdvOtherConfigFlag off;\n    prefix 2001:db8:41:1::/64 {\n        AdvOnLink on;\n        AdvAutonomous on;\n        AdvValidLifetime 30;\n        AdvPreferredLifetime 15;\n    };\n};\nEOF\ncat > /etc/dnsmasq.conf <<'EOF'\ninterface=eth0\nbind-interfaces\ndhcp-range=2001:db8:41:2::100,2001:db8:41:2::ffff\ndhcp-option=option6:dns-server,[2001:db8:41:1::1]\naddress=/intranet.lab.example/2001:db8:41:1::1\ndhcp-leasefile=/var/lib/misc/dnsmasq.leases\nEOF\nradvd -u radvd\ndnsmasq -k -C /etc/dnsmasq.conf >/tmp/dnsmasq.log 2>&1 &\nfor i in $(seq 1 20); do ss -uln | grep -q ':547 ' && pgrep -x radvd >/dev/null && break; sleep 1; done",
+        "runs": "Router · anuncia RA y sirve DHCPv6 y DNS",
+        "look": [
+          "los anuncios de router de la interfaz",
+          "la configuración del servidor DHCPv6 y DNS",
+          "el registro de concesiones"
+        ]
+      },
+      {
+        "role": "pc1",
+        "distro": "redes",
+        "redes": [
+          "lan"
+        ],
+        "ips": {
+          "lan": "DHCPv6"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "sysctl_rw": true,
+        "preparar": "ip link set eth0 up\nsysctl -qw net.ipv6.conf.eth0.disable_ipv6=0 net.ipv6.conf.eth0.autoconf=1 net.ipv6.conf.eth0.accept_ra=1 net.ipv6.conf.eth0.use_tempaddr=0 net.ipv6.conf.eth0.addr_gen_mode=0\nfor i in $(seq 1 20); do ip -6 -o addr show dev eth0 scope global -tentative | grep -q 'inet6 2001:db8:41:1:' && break; rdisc6 -1 -w 1500 eth0 >/dev/null 2>&1 || true; sleep 1; done\nsetsid nohup dhclient -6 -nw eth0 >/tmp/dhclient.log 2>&1 &",
+        "runs": "Cliente DHCPv6 · lan",
+        "look": [
+          "las direcciones IPv6 de la interfaz",
+          "la configuración DNS del puesto",
+          "la resolución de intranet.lab.example"
+        ]
+      },
+      {
+        "role": "pc2",
+        "distro": "redes",
+        "redes": [
+          "lan"
+        ],
+        "ips": {
+          "lan": "DHCPv6"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "sysctl_rw": true,
+        "preparar": "ip link set eth0 up\nsysctl -qw net.ipv6.conf.eth0.disable_ipv6=0 net.ipv6.conf.eth0.autoconf=1 net.ipv6.conf.eth0.accept_ra=1 net.ipv6.conf.eth0.use_tempaddr=0 net.ipv6.conf.eth0.addr_gen_mode=0\nfor i in $(seq 1 20); do ip -6 -o addr show dev eth0 scope global -tentative | grep -q 'inet6 2001:db8:41:1:' && break; rdisc6 -1 -w 1500 eth0 >/dev/null 2>&1 || true; sleep 1; done\nsetsid nohup dhclient -6 -nw eth0 >/tmp/dhclient.log 2>&1 &",
+        "runs": "Cliente DHCPv6 · lan",
+        "look": [
+          "las direcciones IPv6 de la interfaz",
+          "la configuración DNS del puesto",
+          "la resolución de intranet.lab.example"
+        ]
+      }
+    ],
+    "enlaces": [
+      {
+        "from": "pc1",
+        "to": "r1",
+        "via": "ethernet lan"
+      },
+      {
+        "from": "pc2",
+        "to": "r1",
+        "via": "ethernet lan"
+      }
+    ],
+    "comprobar": [
+      {
+        "node": "pc1",
+        "marca": "node:pc1",
+        "script": "RA=\"$(rdisc6 -1 -w 2500 eth0 2>/dev/null || true)\"\nif grep -q 'Autonomous address conf.*No' <<<\"$RA\" && ip -6 -o addr show dev eth0 scope global -tentative | grep -qE 'inet6 2001:db8:41:1:[0-9a-f:]+/128 .*dynamic'; then\n  for i in $(seq 1 32); do\n    ip -6 -o addr show dev eth0 scope global | grep -qE 'inet6 2001:db8:41:1:[0-9a-f:]+/64 ' || break\n    sleep 1\n  done\nfi\ncomprueba \"pc1 obtiene una dirección global /128 dinámica por DHCPv6\" bash -c 'ip -6 -o addr show dev eth0 scope global -tentative | grep -qE \"inet6 2001:db8:41:1:[0-9a-f:]+/128 .*dynamic\"'\ncomprueba \"pc1 no tiene dirección SLAAC del prefijo\" bash -c '! ip -6 -o addr show dev eth0 scope global | grep -qE \"inet6 2001:db8:41:1:[0-9a-f:]+/64 \"'\ncomprueba \"pc1 recibe en el RA banderas de DHCPv6 con estado y sin SLAAC\" bash -c 'out=$(rdisc6 -1 -w 2500 eth0 2>/dev/null); grep -q \"Stateful address conf.*Yes\" <<<\"$out\" && grep -q \"Stateful other conf.*Yes\" <<<\"$out\" && grep -q \"Autonomous address conf.*No\" <<<\"$out\"'\ncomprueba \"pc1 usa el servidor DNS de r1\" bash -c 'grep -qE \"^[[:space:]]*nameserver[[:space:]]+2001:db8:41:1::1([[:space:]]|$)\" /etc/resolv.conf'\ncomprueba \"pc1 resuelve intranet.lab.example\" bash -c 'dig +short +time=1 +tries=1 intranet.lab.example AAAA | grep -qx \"2001:db8:41:1::1\"'"
+      },
+      {
+        "node": "pc2",
+        "marca": "node:pc2",
+        "script": "RA=\"$(rdisc6 -1 -w 2500 eth0 2>/dev/null || true)\"\nif grep -q 'Autonomous address conf.*No' <<<\"$RA\" && ip -6 -o addr show dev eth0 scope global -tentative | grep -qE 'inet6 2001:db8:41:1:[0-9a-f:]+/128 .*dynamic'; then\n  for i in $(seq 1 32); do\n    ip -6 -o addr show dev eth0 scope global | grep -qE 'inet6 2001:db8:41:1:[0-9a-f:]+/64 ' || break\n    sleep 1\n  done\nfi\ncomprueba \"pc2 obtiene una dirección global /128 dinámica por DHCPv6\" bash -c 'ip -6 -o addr show dev eth0 scope global -tentative | grep -qE \"inet6 2001:db8:41:1:[0-9a-f:]+/128 .*dynamic\"'\ncomprueba \"pc2 no tiene dirección SLAAC del prefijo\" bash -c '! ip -6 -o addr show dev eth0 scope global | grep -qE \"inet6 2001:db8:41:1:[0-9a-f:]+/64 \"'\ncomprueba \"pc2 usa el servidor DNS de r1\" bash -c 'grep -qE \"^[[:space:]]*nameserver[[:space:]]+2001:db8:41:1::1([[:space:]]|$)\" /etc/resolv.conf'\ncomprueba \"pc2 resuelve intranet.lab.example\" bash -c 'dig +short +time=1 +tries=1 intranet.lab.example AAAA | grep -qx \"2001:db8:41:1::1\"'"
+      },
+      {
+        "node": "r1",
+        "marca": "node:r1",
+        "script": "leases_ok() {\n  local ips ip vivos=0\n  ips=$(awk '$3 ~ /^2001:db8:41:1:/ && $5 ~ /^[0-9a-f]{2}(:[0-9a-f]{2})+$/ {print $3}' /var/lib/misc/dnsmasq.leases 2>/dev/null | sort -u)\n  for ip in $ips; do ping -6 -c1 -W2 \"$ip\" >/dev/null 2>&1 && vivos=$((vivos + 1)); done\n  [ \"$vivos\" -ge 2 ]\n}\ncomprueba \"el servidor DHCPv6 mantiene concesiones activas con DUID para los dos puestos\" leases_ok\ncomprueba \"el servicio de anuncios de router sigue activo en r1\" pgrep -x radvd"
+      }
+    ]
+  },
+  {
+    "id": "ipv6-averia-dos-routers",
+    "reto": "ipv6-averia-dos-routers",
+    "title": "Salida remota inestable con dos routers en la LAN",
+    "briefing": "Los puestos `pc1` y `pc2` de la planta acceden a una web remota `http://[2001:db8:ffff::80]/` publicada por el `isp`, pero la conexión falla o se queda colgada según el router por el que salgan. En la `lan` (`2001:db8:42:1::/64`) hay dos routers IPv6: `r1` (principal, conectado al `isp` por la red `wan`) y `r2` (router de respaldo de la planta, cuyo enlace propio con el ISP aún no se ha instalado). `r2` debe permanecer activo anunciándose como router por defecto de respaldo (con vida mayor que cero), pero los puestos deben aprender por anuncios de router (RA) a salir siempre por `r1` mientras ambos estén disponibles. Deja `pc1` y `pc2` accediendo de forma estable a la web remota a través de `r1`, conservando a `r2` como respaldo anunciado por RA (sin rutas estáticas en los puestos). Trabaja en `r1` o `r2` como root (aquí no hay systemd: reinicia `radvd` a mano).",
+    "hints": [
+      "Mira la tabla de rutas IPv6 en `pc1` y `pc2` (`ip -6 route show default` y `ip -6 route get 2001:db8:ffff::80`) y los anuncios que llegan a la LAN (`rdisc6 -r 1 eth0`). Verás dos routers por defecto con la misma preferencia (`medium`) y los puestos enviando tráfico hacia `r2`, que no tiene ruta hacia `wan`.",
+      "Cuando dos routers anuncian la ruta por defecto con la misma preferencia, los clientes Linux instalan ambas rutas `proto ra` con igual prioridad (`pref medium`) y eligen una según el orden de llegada del RA o el estado de vecindad: cualquier puesto que use `r2` pierde la salida al ISP. Según RFC 4191, hay que diferenciar la preferencia del router por defecto en `radvd` (`AdvDefaultPreference`): `low` en `r2` o `high` en `r1`, manteniendo `AdvDefaultLifetime` mayor que cero en `r2` para que siga siendo respaldo.",
+      "En `r2`, edita `/etc/radvd.conf` y cambia `AdvDefaultPreference medium;` por `AdvDefaultPreference low;` dentro de `interface eth0` (o en `r1` pon `AdvDefaultPreference high;`; ambas opciones valen, sin poner `AdvDefaultLifetime 0`). Reinicia `radvd` (`pkill -x radvd; sleep 1; radvd -u radvd`). En `pc1` y `pc2`, fuerza un Router Solicitation con `rdisc6 -r 1 eth0` para que actualicen la preferencia al instante y comprueba con `ip -6 route get 2001:db8:ffff::80` que salen por `r1`."
+    ],
+    "solution_summary": "1. Tanto `r1` como `r2` anunciaban la ruta por defecto en sus Router Advertisements con la misma preferencia (`medium`, RFC 4191). Al recibir ambos anuncios, el kernel de `pc1` y `pc2` instalaba dos rutas `default proto ra` de igual prioridad (`pref medium`) y encaminaba el tráfico por la primera disponible (`r2`), que carece de salida `wan`, provocando cortes hacia `2001:db8:ffff::80`.\n2. Al configurar `AdvDefaultPreference low;` en `/etc/radvd.conf` de `r2` (o `AdvDefaultPreference high;` en `r1`) y reiniciar `radvd`, los anuncios diferencian la prioridad manteniendo `AdvDefaultLifetime > 0` en ambos routers.\n3. Los clientes conservan ambas rutas por defecto `proto ra` (con `r2` en reserva), pero el kernel elige siempre la de mayor preferencia (`r1`), logrando respuestas HTTP estables hacia el servidor del `isp`.",
+    "difficulty": "Avanzado",
+    "points": 300,
+    "estimated_min": 25,
+    "tipo": "averia",
+    "certs": [
+      "IPv6"
+    ],
+    "objetivos_lpi": [],
+    "tags": [
+      "routing",
+      "radvd",
+      "RFC 4191",
+      "RA",
+      "redundancy"
+    ],
+    "category": "IPv6 · Operación",
+    "blind_alert": "INCIDENCIA [RED] · Los puestos de la planta no llegan de forma estable a una web remota publicada por el ISP.",
+    "redes": [
+      "lan",
+      "wan"
+    ],
+    "red_modo": "manual",
+    "nodos": [
+      {
+        "role": "r1",
+        "distro": "redes",
+        "redes": [
+          "lan",
+          "wan"
+        ],
+        "ips": {
+          "lan": "2001:db8:42:1::1",
+          "wan": "2001:db8:42:0::1"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "sysctl_rw": true,
+        "preparar": "ip link set dev eth0 down\nip link set dev eth0 address 02:00:00:00:42:01\nip link set dev eth0 up\nip link set eth1 up\nip -6 addr add 2001:db8:42:1::1/64 dev eth0 nodad\nip -6 addr add 2001:db8:42:0::1/64 dev eth1 nodad\nsysctl -qw net.ipv6.conf.all.forwarding=1\nip -6 route add default via 2001:db8:42:0::2\ncat > /etc/radvd.conf <<'EOF'\ninterface eth0 {\n    AdvSendAdvert on;\n    MinRtrAdvInterval 3;\n    MaxRtrAdvInterval 10;\n    AdvDefaultLifetime 30;\n    AdvDefaultPreference medium;\n    prefix 2001:db8:42:1::/64 {\n        AdvOnLink on;\n        AdvAutonomous on;\n    };\n};\nEOF\nradvd -u radvd\nfor i in $(seq 1 20); do pgrep -x radvd >/dev/null && break; sleep 1; done",
+        "runs": "Router principal · lan y wan",
+        "look": [
+          "la configuración de anuncios de router",
+          "la tabla de rutas IPv6",
+          "el reenvío IPv6"
+        ]
+      },
+      {
+        "role": "r2",
+        "distro": "redes",
+        "redes": [
+          "lan"
+        ],
+        "ips": {
+          "lan": "2001:db8:42:1::2"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "sysctl_rw": true,
+        "preparar": "ip link set dev eth0 down\nip link set dev eth0 address 02:00:00:00:42:02\nip link set dev eth0 up\nip -6 addr add 2001:db8:42:1::2/64 dev eth0 nodad\nsysctl -qw net.ipv6.conf.all.forwarding=1\ncat > /etc/radvd.conf <<'EOF'\ninterface eth0 {\n    AdvSendAdvert on;\n    MinRtrAdvInterval 3;\n    MaxRtrAdvInterval 10;\n    AdvDefaultLifetime 30;\n    AdvDefaultPreference medium;\n    prefix 2001:db8:42:1::/64 {\n        AdvOnLink on;\n        AdvAutonomous on;\n    };\n};\nEOF\nradvd -u radvd\nfor i in $(seq 1 20); do pgrep -x radvd >/dev/null && break; sleep 1; done",
+        "runs": "Router de respaldo · solo lan",
+        "look": [
+          "la configuración de anuncios de router",
+          "la tabla de rutas IPv6",
+          "el reenvío IPv6"
+        ]
+      },
+      {
+        "role": "isp",
+        "distro": "redes",
+        "redes": [
+          "wan"
+        ],
+        "ips": {
+          "wan": "2001:db8:42:0::2"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "sysctl_rw": true,
+        "preparar": "ip link set eth0 up\nip -6 addr add 2001:db8:42:0::2/64 dev eth0 nodad\nip -6 addr add 2001:db8:ffff::80/128 dev lo\nsysctl -qw net.ipv6.conf.all.forwarding=1\nip -6 route add 2001:db8:42:1::/64 via 2001:db8:42:0::1\ncat > /etc/nginx/sites-available/default <<'EOF'\nserver {\n    listen [2001:db8:ffff::80]:80 default_server;\n    root /var/www/html;\n    index index.html;\n}\nEOF\necho \"web OK\" > /var/www/html/index.html\nnginx\nfor i in $(seq 1 20); do curl -6 -s -m1 http://[2001:db8:ffff::80]/ | grep -qx \"web OK\" && break; sleep 1; done",
+        "runs": "ISP · publica la web remota",
+        "look": [
+          "la tabla de rutas IPv6",
+          "el servicio web"
+        ]
+      },
+      {
+        "role": "pc1",
+        "distro": "redes",
+        "redes": [
+          "lan"
+        ],
+        "ips": {
+          "lan": "SLAAC"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "sysctl_rw": true,
+        "preparar": "ip link set eth0 up\nsysctl -qw net.ipv6.conf.eth0.autoconf=1 net.ipv6.conf.eth0.accept_ra=1 net.ipv6.conf.eth0.use_tempaddr=0 net.ipv6.conf.eth0.addr_gen_mode=0\nfor i in $(seq 1 30); do\n  rdisc6 -r 1 -w 1500 eth0 >/dev/null 2>&1 || true\n  ip -6 -o addr show dev eth0 scope global -tentative | grep -q 'inet6 2001:db8:42:1:' && ip -6 route show default | grep -q 'via fe80::ff:fe00:4201 ' && ip -6 route show default | grep -q 'via fe80::ff:fe00:4202 ' && break\n  sleep 1\ndone\nif ip -6 route show default | head -n1 | grep -q 'via fe80::ff:fe00:4201 '; then\n  ip -6 route del default via fe80::ff:fe00:4201 dev eth0 2>/dev/null || true\n  for i in $(seq 1 20); do\n    rdisc6 -r 1 -w 1500 eth0 >/dev/null 2>&1 || true\n    ip -6 route show default | grep -q 'via fe80::ff:fe00:4201 ' && break\n    sleep 1\n  done\nfi",
+        "runs": "Puesto de trabajo · lan, obtiene dirección por SLAAC",
+        "look": [
+          "las rutas por defecto",
+          "los anuncios de router en la LAN"
+        ]
+      },
+      {
+        "role": "pc2",
+        "distro": "redes",
+        "redes": [
+          "lan"
+        ],
+        "ips": {
+          "lan": "SLAAC"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "sysctl_rw": true,
+        "preparar": "ip link set eth0 up\nsysctl -qw net.ipv6.conf.eth0.autoconf=1 net.ipv6.conf.eth0.accept_ra=1 net.ipv6.conf.eth0.use_tempaddr=0 net.ipv6.conf.eth0.addr_gen_mode=0\nfor i in $(seq 1 30); do\n  rdisc6 -r 1 -w 1500 eth0 >/dev/null 2>&1 || true\n  ip -6 -o addr show dev eth0 scope global -tentative | grep -q 'inet6 2001:db8:42:1:' && ip -6 route show default | grep -q 'via fe80::ff:fe00:4201 ' && ip -6 route show default | grep -q 'via fe80::ff:fe00:4202 ' && break\n  sleep 1\ndone\nif ip -6 route show default | head -n1 | grep -q 'via fe80::ff:fe00:4201 '; then\n  ip -6 route del default via fe80::ff:fe00:4201 dev eth0 2>/dev/null || true\n  for i in $(seq 1 20); do\n    rdisc6 -r 1 -w 1500 eth0 >/dev/null 2>&1 || true\n    ip -6 route show default | grep -q 'via fe80::ff:fe00:4201 ' && break\n    sleep 1\n  done\nfi",
+        "runs": "Puesto de trabajo · lan, obtiene dirección por SLAAC",
+        "look": [
+          "las rutas por defecto",
+          "los anuncios de router en la LAN"
+        ]
+      }
+    ],
+    "enlaces": [
+      {
+        "from": "pc1",
+        "to": "r1",
+        "via": "ethernet lan"
+      },
+      {
+        "from": "pc2",
+        "to": "r1",
+        "via": "ethernet lan"
+      },
+      {
+        "from": "r1",
+        "to": "isp",
+        "via": "ethernet wan"
+      },
+      {
+        "from": "pc1",
+        "to": "r2",
+        "via": "ethernet lan"
+      },
+      {
+        "from": "pc2",
+        "to": "r2",
+        "via": "ethernet lan"
+      }
+    ],
+    "comprobar": [
+      {
+        "node": "pc1",
+        "marca": "node:pc1",
+        "script": "RA=\"$(rdisc6 -r 1 -w 2500 eth0 2>/dev/null || true)\"\nra_check() { RA=\"$RA\" python3 - \"$1\" <<'PY'\nimport os, re, sys\nmodo = sys.argv[1]\ntxt = os.environ.get('RA', '')\ninfo = {}\nfor blk in re.split(r'\\n\\s*\\n', txt):\n    m_src = re.search(r'from\\s+(fe80:[0-9a-fA-F:]+)', blk)\n    if not m_src:\n        continue\n    m_p = re.search(r'Router preference\\s*:\\s*(\\w+)', blk)\n    m_l = re.search(r'Router lifetime\\s*:\\s*(\\d+)', blk)\n    if m_p and m_l:\n        info[m_src.group(1).lower()] = (m_p.group(1).lower(), int(m_l.group(1)))\nr1 = info.get('fe80::ff:fe00:4201')\nr2 = info.get('fe80::ff:fe00:4202')\nscore = {'low': 0, 'medium': 1, 'high': 2}\nif modo == 'r2_respaldo':\n    sys.exit(0 if r2 and r2[1] > 0 else 1)\nif modo == 'pref':\n    sys.exit(0 if r1 and r2 and r1[1] > 0 and r2[1] > 0 and score.get(r1[0], -1) > score.get(r2[0], -1) else 1)\nsys.exit(1)\nPY\n}\ncomprueba \"pc1 alcanza la web remota en 20 peticiones seguidas\" bash -c 'for i in $(seq 1 20); do curl -6 -s -m2 http://[2001:db8:ffff::80]/ | grep -qx \"web OK\" || exit 1; done'\ncomprueba \"la salida de pc1 hacia la web remota es por RA a través de r1\" bash -c 'r=$(ip -6 route get 2001:db8:ffff::80 2>/dev/null); grep -q \"via fe80::ff:fe00:4201 \" <<<\"$r\" && grep -q \"proto ra\" <<<\"$r\"'\ncomprueba \"pc1 conserva los dos routers por defecto aprendidos por RA\" bash -c 'rt=$(ip -6 route show default); grep -q \"via fe80::ff:fe00:4201 .*proto ra\" <<<\"$rt\" && grep -q \"via fe80::ff:fe00:4202 .*proto ra\" <<<\"$rt\"'\ncomprueba \"r2 sigue anunciando ruta por defecto de respaldo con vida mayor que cero\" ra_check r2_respaldo\ncomprueba \"los anuncios RA dan mayor prioridad a r1 que a r2\" ra_check pref"
+      },
+      {
+        "node": "pc2",
+        "marca": "node:pc2",
+        "script": "rdisc6 -r 1 -w 2500 eth0 >/dev/null 2>&1 || true\ncomprueba \"pc2 alcanza la web remota en 20 peticiones seguidas\" bash -c 'for i in $(seq 1 20); do curl -6 -s -m2 http://[2001:db8:ffff::80]/ | grep -qx \"web OK\" || exit 1; done'\ncomprueba \"la salida de pc2 hacia la web remota es por RA a través de r1\" bash -c 'r=$(ip -6 route get 2001:db8:ffff::80 2>/dev/null); grep -q \"via fe80::ff:fe00:4201 \" <<<\"$r\" && grep -q \"proto ra\" <<<\"$r\"'\ncomprueba \"pc2 conserva los dos routers por defecto aprendidos por RA\" bash -c 'rt=$(ip -6 route show default); grep -q \"via fe80::ff:fe00:4201 .*proto ra\" <<<\"$rt\" && grep -q \"via fe80::ff:fe00:4202 .*proto ra\" <<<\"$rt\"'"
+      },
+      {
+        "node": "r1",
+        "marca": "node:r1",
+        "script": "comprueba \"radvd sigue activo en r1\" pgrep -x radvd"
+      },
+      {
+        "node": "r2",
+        "marca": "node:r2",
+        "script": "comprueba \"radvd sigue activo en r2\" pgrep -x radvd"
+      }
+    ]
+  },
+  {
+    "id": "ipv6-averia-pd-ruta-vuelta",
+    "reto": "ipv6-averia-pd-ruta-vuelta",
+    "title": "Cliente de fibra nuevo sin salida a Internet",
+    "briefing": "El cliente 4200 de Fibra Meseta se ha dado de alta hoy y no navega: desde su `portatil` no se carga `http://[3fff:fff0::80]/`, aunque el `cpe` del cliente sí llega a `pe`. El CPE tiene su prefijo delegado por el operador y el `portatil` tiene dirección global y ruta por defecto, pero solo alcanza al `cpe` (no recibe respuesta de `pe` ni de Internet). Otros clientes del mismo bloque del operador navegan sin problemas.\n\nEntorno: la allocation del operador es `3fff:520::/32` (RFC 9637); el acceso del cliente es el enlace `3fff:520:0:f01::/64` (`pe` `::1`, `cpe` `::2`), el tránsito hacia Internet es `3fff:520:0:f02::/64` y la web se publica en `3fff:fff0::80`. Política del operador: el prefijo de cada cliente se entrega por DHCPv6-PD (RFC 8415, IA_PD) y se configura en el CPE con lo recibido, nunca a mano; no hay NAT66 (la web tiene que ver la dirección del cliente); el agregado del acceso fijo sigue bloqueado en `pe`; y el encaminamiento tiene que casar con el plan de direccionamiento, sin rutas ajenas al plan.\n\nTrabaja en `pe` como root. Aquí no hay systemd: los demonios se lanzan a mano.",
+    "hints": [
+      "Revisa en `pe` la tabla de rutas IPv6 (`ip -6 route`), el plan de direccionamiento (`/etc/ipam/plan.csv`) y el registro de concesiones del servidor DHCPv6 (`/var/lib/dhcp/dhcpd6.leases`); en `cpe`, mira `/var/lib/dhcp/dhclient6.leases` y en `portatil`, `ip -6 addr` y `ip -6 route`. El `cpe` llega a `pe`: el enlace de acceso funciona, así que comprueba qué hace `pe` con el tráfico de vuelta hacia la dirección del `portatil` con `ip -6 route show match`.",
+      "El servidor `dhcpd` delega al `cpe` el prefijo `3fff:520:10:4200::/56` (aparece como `iaprefix` tanto en `/var/lib/dhcp/dhcpd6.leases` de `pe` como en `/var/lib/dhcp/dhclient6.leases` de `cpe`, y coincide con el cliente 4200 en `/etc/ipam/plan.csv`), pero DHCPv6-PD no instala ninguna ruta en el router. En `pe`, la ruta hacia ese cliente tiene una errata: apunta a `3fff:520:1:4200::/56` (falta el `0` de `:10:`), un prefijo que no existe en el plan. Como la dirección del `portatil` no casa con esa ruta, el tráfico de vuelta cae en `blackhole 3fff:520:10::/48` y se descarta en silencio.",
+      "En `pe`, borra la ruta con errata (`ip -6 route del 3fff:520:1:4200::/56`) y añade la del /56 delegado hacia el `cpe` (`ip -6 route add 3fff:520:10:4200::/56 via 3fff:520:0:f01::2 dev eth0`; también vale usar la dirección link-local del `cpe` en `eth0`). Comprueba con `ip -6 route` que sigue `blackhole 3fff:520:10::/48` y que no queda ninguna ruta a `3fff:520:1:4200::/56`. No cambies el `prefix6` de `/etc/dhcp/dhcpd6.conf` ni el plan. Prueba desde `portatil` con `curl -6 'http://[3fff:fff0::80]/'`."
+    ],
+    "solution_summary": "1. El operador delega el prefijo del cliente por DHCPv6-PD (RFC 8415, opción IA_PD): ISC `dhcpd` entrega el /56 `3fff:520:10:4200::/56` (visible como `iaprefix` en `/var/lib/dhcp/dhcpd6.leases` de `pe` y en `/var/lib/dhcp/dhclient6.leases` de `cpe`) y no instala ninguna ruta por ello: DHCPv6-PD solo transporta la delegación, la ruta de vuelta hacia ese prefijo debe instalarla el operador en su router (estática o por su enrutamiento). El plan de direccionamiento (`/etc/ipam/plan.csv`) es la fuente de verdad de qué prefijo corresponde a cada cliente.\n2. En `pe`, la ruta del cliente estaba escrita con una errata de una cifra: `3fff:520:1:4200::/56` en vez de `3fff:520:10:4200::/56` (falta el `0` del tercer grupo). Ese prefijo no existe en el plan y no cubre la dirección del `portatil`, así que el tráfico de vuelta caía en el `blackhole 3fff:520:10::/48` y el cliente no recibía respuestas ni de `pe` ni de Internet.\n3. Se elimina la ruta con errata y se instala la del /56 realmente delegado hacia el `cpe` por el enlace `acceso` (`via 3fff:520:0:f01::2` o su link-local en `eth0`), después de contrastar el `iaprefix` de las concesiones con el plan del IPAM.\n4. El `blackhole` del agregado `3fff:520:10::/48` se mantiene: protege el espacio de acceso fijo aún no delegado para evitar bucles de encaminamiento (por eso no se sustituye por una ruta del /48 entero hacia el CPE). Con la ruta exacta, el `portatil` carga la web y `www` registra su dirección global real dentro de `3fff:520:10:4200::/56`, sin NAT66.",
+    "difficulty": "Avanzado",
+    "points": 300,
+    "estimated_min": 25,
+    "tipo": "averia",
+    "certs": [
+      "IPv6"
+    ],
+    "objetivos_lpi": [],
+    "tags": [
+      "DHCPv6-PD",
+      "IA_PD",
+      "routing",
+      "radvd",
+      "RFC 8415",
+      "RFC 9637"
+    ],
+    "category": "IPv6 · Operación",
+    "blind_alert": "INCIDENCIA [RED] · El cliente de fibra dado de alta hoy no alcanza la web publicada en Internet.",
+    "redes": [
+      "acceso",
+      "lan-cliente",
+      "transito"
+    ],
+    "red_modo": "manual",
+    "nodos": [
+      {
+        "role": "pe",
+        "distro": "redes",
+        "redes": [
+          "acceso",
+          "transito"
+        ],
+        "ips": {
+          "acceso": "3fff:520:0:f01::1",
+          "transito": "3fff:520:0:f02::1"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "sysctl_rw": true,
+        "preparar": "ip link set eth0 up\nip link set eth1 up\nip -6 addr add 3fff:520:0:f01::1/64 dev eth0 nodad\nip -6 addr add 3fff:520:0:f02::1/64 dev eth1 nodad\nsysctl -qw net.ipv6.conf.all.forwarding=1\nfor i in $(seq 1 20); do ip -6 -o addr show dev eth0 scope link -tentative | grep -q 'inet6 fe80:' && break; sleep 0.5; done\nmkdir -p /etc/ipam /var/lib/dhcp\ncat > /etc/ipam/plan.csv <<'EOF'\nprefijo,uso,notas\n3fff:520::/32,allocation del operador,Fibra Meseta\n3fff:520::/48,backbone y enlaces de acceso,\n3fff:520:0:f01::/64,enlace de acceso del cliente 4200,\n3fff:520:0:f02::/64,transito hacia el punto de interconexion,\n3fff:520:10::/48,acceso fijo: un /56 por cliente,\n3fff:520:10:4200::/56,Cliente 4200,alta hoy\n3fff:fff0::/32,Internet simulado,fuera de la allocation\nEOF\ncat > /etc/dhcp/dhcpd6.conf <<'EOF'\ndefault-lease-time 600;\nmax-lease-time 1200;\nsubnet6 3fff:520:0:f01::/64 {\n    prefix6 3fff:520:10:4200:: 3fff:520:10:4200:: /56;\n}\nEOF\ntouch /var/lib/dhcp/dhcpd6.leases\ndhcpd -6 -cf /etc/dhcp/dhcpd6.conf -lf /var/lib/dhcp/dhcpd6.leases eth0\nip -6 route add blackhole 3fff:520:10::/48\nip -6 route add 3fff:520:1:4200::/56 via 3fff:520:0:f01::2 dev eth0\nip -6 route add 3fff:fff0::/32 via 3fff:520:0:f02::2 dev eth1\nfor i in $(seq 1 20); do ss -uln | grep -q ':547 ' && break; sleep 0.5; done",
+        "runs": "Router del operador · acceso fijo y tránsito",
+        "look": [
+          "la tabla de rutas IPv6",
+          "el plan de direccionamiento del operador",
+          "el registro de concesiones del servidor DHCPv6"
+        ]
+      },
+      {
+        "role": "cpe",
+        "distro": "redes",
+        "redes": [
+          "acceso",
+          "lan-cliente"
+        ],
+        "ips": {
+          "acceso": "3fff:520:0:f01::2",
+          "lan-cliente": "3fff:520:10:4200::1"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "sysctl_rw": true,
+        "preparar": "ip link set eth0 up\nip link set eth1 up\nsysctl -qw net.ipv6.conf.all.forwarding=1\nip -6 addr add 3fff:520:0:f01::2/64 dev eth0 nodad\nip -6 route add default via 3fff:520:0:f01::1\nfor i in $(seq 1 20); do ip -6 -o addr show dev eth0 scope link -tentative | grep -q 'inet6 fe80:' && break; sleep 0.5; done\nmkdir -p /var/lib/dhcp\ncat > /usr/local/sbin/pd-lan <<'FIN'\n#!/bin/bash\n# Configura el lado LAN del CPE con el primer /64 del prefijo delegado (IA_PD).\ncase \"$reason\" in\n  BOUND6|RENEW6|REBIND6) ;;\n  *) exit 0 ;;\nesac\n[ -n \"${new_ip6_prefix:-}\" ] || exit 0\nread -r net addr <<<\"$(python3 -c 'import ipaddress, sys; n = ipaddress.IPv6Network(sys.argv[1], strict=False); p = next(n.subnets(new_prefix=64)); print(p.network_address, p.network_address + 1)' \"$new_ip6_prefix\")\"\n[ -n \"$net\" ] && [ -n \"$addr\" ] || exit 0\ncat > /etc/radvd.conf <<EOF\ninterface eth1 {\n    AdvSendAdvert on;\n    MinRtrAdvInterval 3;\n    MaxRtrAdvInterval 10;\n    AdvDefaultLifetime 30;\n    prefix ${net}/64 {\n        AdvOnLink on;\n        AdvAutonomous on;\n    };\n};\nEOF\nfor old in $(ip -6 -o addr show dev eth1 scope global | awk '{print $4}'); do\n  [ \"$old\" = \"${addr}/64\" ] || ip -6 addr del \"$old\" dev eth1 2>/dev/null || true\ndone\nip -6 addr replace \"${addr}/64\" dev eth1 nodad\npkill -x radvd 2>/dev/null || true\nsleep 1\nradvd -u radvd\nFIN\nchmod +x /usr/local/sbin/pd-lan\nsetsid nohup dhclient -6 -P -nw -sf /usr/local/sbin/pd-lan -lf /var/lib/dhcp/dhclient6.leases eth0 >/tmp/dhclient.log 2>&1 &\nfor i in $(seq 1 30); do\n  ip -6 -o addr show dev eth1 scope global | grep -q 'inet6 3fff:520:10:4200::1/64' && pgrep -x radvd >/dev/null && grep -q 'iaprefix 3fff:520:10:4200::/56' /var/lib/dhcp/dhclient6.leases 2>/dev/null && break\n  sleep 1\ndone",
+        "runs": "CPE del cliente 4200 · pide su prefijo por DHCPv6-PD y lo anuncia en la LAN",
+        "look": [
+          "el registro de concesiones del cliente",
+          "el anuncio de prefijo en la LAN",
+          "la dirección del enlace con el operador"
+        ]
+      },
+      {
+        "role": "www",
+        "distro": "redes",
+        "redes": [
+          "transito"
+        ],
+        "ips": {
+          "transito": "3fff:520:0:f02::2"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "sysctl_rw": true,
+        "preparar": "ip link set eth0 up\nip -6 addr add 3fff:520:0:f02::2/64 dev eth0 nodad\nip -6 addr add 3fff:fff0::80/128 dev lo nodad\nsysctl -qw net.ipv6.conf.all.forwarding=1\nip -6 route add default via 3fff:520:0:f02::1\ncat > /etc/nginx/sites-available/default <<'EOF'\nserver {\n    listen [3fff:fff0::80]:80 default_server;\n    root /var/www/html;\n    index index.html;\n    access_log /var/log/nginx/ipv6op-access.log;\n}\nEOF\necho \"web OK\" > /var/www/html/index.html\nnginx\nfor i in $(seq 1 20); do curl -6 -s -m1 'http://[3fff:fff0::80]/' | grep -qx 'web OK' && break; sleep 0.5; done\n: > /var/log/nginx/ipv6op-access.log",
+        "runs": "Servidor web · Internet simulada del operador",
+        "look": [
+          "el registro de accesos del servidor web",
+          "la tabla de rutas IPv6"
+        ]
+      },
+      {
+        "role": "portatil",
+        "distro": "redes",
+        "redes": [
+          "lan-cliente"
+        ],
+        "ips": {
+          "lan-cliente": "SLAAC"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "sysctl_rw": true,
+        "preparar": "ip link set eth0 up\nsysctl -qw net.ipv6.conf.eth0.disable_ipv6=0 net.ipv6.conf.eth0.autoconf=1 net.ipv6.conf.eth0.accept_ra=1 net.ipv6.conf.eth0.use_tempaddr=0 net.ipv6.conf.eth0.addr_gen_mode=0\nfor i in $(seq 1 30); do\n  rdisc6 -1 -w 1500 eth0 >/dev/null 2>&1 || true\n  ip -6 -o addr show dev eth0 scope global -tentative | grep -q 'inet6 3fff:520:10:4200:' && ip -6 route show default | grep -q ' via fe80:' && break\n  sleep 1\ndone",
+        "runs": "Portátil del cliente · LAN del CPE, se autoconfigura por SLAAC",
+        "look": [
+          "la dirección IPv6 global",
+          "la ruta por defecto",
+          "la salida hacia Internet"
+        ]
+      }
+    ],
+    "enlaces": [
+      {
+        "from": "portatil",
+        "to": "cpe",
+        "via": "ethernet lan-cliente"
+      },
+      {
+        "from": "cpe",
+        "to": "pe",
+        "via": "ethernet acceso"
+      },
+      {
+        "from": "pe",
+        "to": "www",
+        "via": "ethernet transito"
+      }
+    ],
+    "comprobar": [
+      {
+        "node": "portatil",
+        "marca": "node:portatil",
+        "timeout": 45,
+        "script": "web_ok() {\n  local i\n  for i in $(seq 1 4); do\n    curl -6 -s -m2 'http://[3fff:fff0::80]/' | grep -qx 'web OK' && return 0\n    sleep 1\n  done\n  return 1\n}\nglobal_cliente() {\n  ip -6 -o addr show dev eth0 scope global -tentative | grep -qE 'inet6 3fff:520:10:4200:[0-9a-f:]+/64 .*dynamic'\n}\ncomprueba \"el portatil del cliente carga la web publicada por el operador\" web_ok\ncomprueba \"el portatil conserva una dirección global del bloque del cliente\" global_cliente"
+      },
+      {
+        "node": "www",
+        "marca": "node:www",
+        "script": "origen_cliente() {\n  local f=/var/log/nginx/ipv6op-access.log last\n  [ -s \"$f\" ] || return 1\n  last=\"$(tail -n 1 \"$f\")\"\n  python3 - \"$last\" <<'PY'\nimport ipaddress, sys\nparts = sys.argv[1].split()\nif not parts:\n    sys.exit(1)\ntry:\n    ip = ipaddress.IPv6Address(parts[0])\nexcept ValueError:\n    sys.exit(1)\nsys.exit(0 if ip in ipaddress.IPv6Network('3fff:520:10:4200::/56') else 1)\nPY\n}\ncomprueba \"la web ve llegar las peticiones desde el bloque del cliente\" origen_cliente"
+      },
+      {
+        "node": "pe",
+        "marca": "node:pe",
+        "script": "RT_OUT=\"$(ip -6 route show)\"\npe_check() {\n  RT_OUT=\"$RT_OUT\" python3 - \"$1\" <<'PY'\nimport ipaddress, os, sys\nmodo = sys.argv[1]\nagg = ipaddress.IPv6Network('3fff:520:10::/48')\npd = ipaddress.IPv6Network('3fff:520:10:4200::/56')\nerrata = ipaddress.IPv6Network('3fff:520:1::/48')\ncpe_global = ipaddress.IPv6Address('3fff:520:0:f01::2')\nroutes = []\nfor line in os.environ.get('RT_OUT', '').splitlines():\n    toks = line.split()\n    if not toks:\n        continue\n    rtype = toks[0] if toks[0] in ('blackhole', 'unreachable', 'prohibit', 'throw', 'local', 'unicast') else 'unicast'\n    dest_tok = toks[1] if rtype != 'unicast' else toks[0]\n    if dest_tok == 'default':\n        net = ipaddress.IPv6Network('::/0')\n    else:\n        try:\n            net = ipaddress.IPv6Network(dest_tok, strict=False)\n        except ValueError:\n            continue\n    via = toks[toks.index('via') + 1] if 'via' in toks and toks.index('via') + 1 < len(toks) else None\n    dev = toks[toks.index('dev') + 1] if 'dev' in toks and toks.index('dev') + 1 < len(toks) else None\n    routes.append((rtype, net, via, dev))\nif modo == 'blackhole':\n    hay = any(t == 'blackhole' and n == agg for t, n, _, _ in routes)\n    sys.exit(0 if hay else 1)\nif modo == 'vuelta':\n    for t, n, v, d in routes:\n        if t != 'unicast' or n != pd or d != 'eth0' or not v:\n            continue\n        try:\n            vip = ipaddress.IPv6Address(v)\n        except ValueError:\n            continue\n        if vip == cpe_global or vip.is_link_local:\n            sys.exit(0)\n    sys.exit(1)\nif modo == 'sin_parciales':\n    bad = any(t != 'blackhole' and n.subnet_of(agg) and n.prefixlen < 56 for t, n, _, _ in routes)\n    sys.exit(0 if not bad else 1)\nif modo == 'sin_ajenas':\n    bad = any(n.subnet_of(errata) for _, n, _, _ in routes)\n    sys.exit(0 if not bad else 1)\nsys.exit(1)\nPY\n}\ncomprueba \"pe mantiene bloqueado el agregado del acceso fijo\" pe_check blackhole\ncomprueba \"pe tiene una ruta exacta del prefijo delegado al cliente hacia su CPE\" pe_check vuelta\ncomprueba \"pe no encamina el bloque de clientes con agregados más cortos que el prefijo del cliente\" pe_check sin_parciales\ncomprueba \"pe no conserva rutas ajenas al plan\" pe_check sin_ajenas"
+      },
+      {
+        "node": "cpe",
+        "marca": "node:cpe",
+        "script": "prefijo_del_plan() {\n  [ -s /var/lib/dhcp/dhclient6.leases ] || return 1\n  awk '/iaprefix /{p=$2} END { exit (p==\"3fff:520:10:4200::/56\")?0:1 }' /var/lib/dhcp/dhclient6.leases\n}\nlan_anunciada() {\n  rdisc6 -1 -w 2000 eth1 2>/dev/null | grep -q '3fff:520:10:4200::/64'\n}\ncomprueba \"el CPE conserva el prefijo que le delegó el operador\" prefijo_del_plan\ncomprueba \"el CPE sigue anunciando el prefijo del cliente en su LAN\" lan_anunciada"
+      }
+    ]
+  },
+  {
+    "id": "ipv6-averia-ospf6-router-id",
+    "reto": "ipv6-averia-ospf6-router-id",
+    "title": "El router nuevo no aparece en el backbone IPv6",
+    "briefing": "MoiraSys Energía amplía su red IPv6 (allocation `3fff:530::/32`) con un tercer router en el anillo del backbone: `r3` se une a `r1` y a `r2` por enlaces punto a punto y da servicio a la LAN de la ampliación (`3fff:530:3:1::/64`), donde está el servidor nuevo `h3` (`3fff:530:3:1::10`). Los tres routers comparten el área 0 de OSPFv3. Desde el despliegue de `r3`, el puesto `h1` (`3fff:530:1:1::10`) de la LAN antigua (`3fff:530:1:1::/64`) no llega ni al servidor de la ampliación ni a la loopback de gestión de `r3` (`3fff:530::3`): ni `r1` ni `r2` aprenden las rutas de `r3` ni `r3` aprende las del backbone, aunque `r1` y `r2` siguen intercambiando sus rutas entre sí sin problema.\n\nRequisitos de la ampliación: la loopback de gestión de `r3` (`3fff:530::3`) tiene que quedar anunciada como prefijo interno dentro del área 0, el encaminamiento debe aprenderse por OSPFv3 (sin rutas estáticas en `r1` ni `r2` hacia la ampliación ni hacia esa loopback) y, por política de la empresa, `r3` es un router solo-IPv6: no puede tener ninguna dirección IPv4 global en ninguna interfaz.\n\nTrabaja en `r3` como root (puedes inspeccionar `r1` y `r2`). Aquí no hay systemd: FRR ya está corriendo y se administra con `vtysh` (o editando `/etc/frr/frr.conf` y aplicándolo con `vtysh -f /etc/frr/frr.conf`).",
+    "hints": [
+      "En `r1`, ejecuta `vtysh -c \"show ipv6 ospf6 neighbor\"`, `vtysh -c \"show ipv6 ospf6 database router\"` y `vtysh -c \"show ipv6 ospf6 route\"`: verás a `r2` (`0.0.0.2`) con su Router-LSA y sus prefijos, mientras que en el enlace con `r3` (`eth2`) aparece un vecino `0.0.0.0` que no origina ningún LSA ni ruta, y en `r3` `vtysh -c \"show ipv6 ospf6 route\"` sale vacío. Compara `vtysh -c \"show ipv6 ospf6\"`, `vtysh -c \"show ipv6 ospf6 interface\"` y `/etc/frr/frr.conf` entre `r1` y `r3`.",
+      "Hay dos fallos en `r3` propios de una plantilla copiada a medias. (1) OSPFv3 (RFC 5340) sigue usando un `router-id` de 32 bits heredado de OSPFv2: al ser `r3` solo-IPv6 y no declarar `ospf6 router-id`, `ospf6d` arranca con `Router-ID 0.0.0.0`; aunque llega a intercambiar Hellos, no origina su Router-LSA (`No router LSA for area 0` en `/var/log/frr/frr.log`), así que ni `r1`/`r2` aprenden sus rutas ni `r3` puede ejecutar SPF. (2) La interfaz `lo` no está declarada en el área 0, así que `3fff:530::3/128` no se anunciaría como prefijo intra-area aunque arregles el identificador (`eth2`, la LAN nueva, sí está ya en el área 0 como pasiva).",
+      "En `r3`, configura un `router-id` único (distinto de `0.0.0.1` y `0.0.0.2`, por ejemplo `0.0.0.3`) y añade `lo` al área 0 con `vtysh`:\n`vtysh -c \"conf t\" -c \"router ospf6\" -c \"ospf6 router-id 0.0.0.3\" -c \"exit\" -c \"interface lo\" -c \"ipv6 ospf6 area 0\" -c \"end\" -c \"write memory\"`\n(también vale editar `/etc/frr/frr.conf` y aplicar con `vtysh -f /etc/frr/frr.conf`). El identificador nuevo no entra en vigor en caliente: ejecuta `vtysh -c \"clear ipv6 ospf6 process\"` (no uses `frrinit.sh stop` en el contenedor). Espera unos segundos y comprueba en `r1` que `vtysh -c \"show ipv6 ospf6 route\"` muestra `*N IA 3fff:530:3:1::/64` y `*N IA 3fff:530::3/128`, y desde `h1` haz `ping -6 3fff:530:3:1::10` y `ping -6 3fff:530::3`."
+    ],
+    "solution_summary": "1. OSPFv3 (RFC 5340) sigue identificando cada router con un `router-id` de 32 bits heredado de OSPFv2. Como `r3` es un router solo-IPv6 y no tenía `ospf6 router-id` configurado, `ospf6d` arrancó con `Router-ID 0.0.0.0`: aunque intercambiaba Hellos con `r1` y `r2`, no originaba su Router-LSA (`No router LSA for area 0`), dejando la tabla OSPFv3 de `r3` vacía y a `r1`/`r2` sin sus prefijos.\n2. Además, la interfaz `lo` de `r3` no estaba declarada en el área 0, por lo que su dirección de gestión `3fff:530::3/128` tampoco se anunciaba como prefijo interno del área (redistribuir conectadas la inyectaría como ruta externa `E2` en lugar de intra-area `IA`).\n3. Al declarar un `ospf6 router-id` único en `r3` (p. ej. `0.0.0.3`, distinto de `0.0.0.1` y `0.0.0.2`), incluir `interface lo` en el área 0 (`ipv6 ospf6 area 0`) y ejecutar `clear ipv6 ospf6 process` para que el nuevo `router-id` surta efecto, `r3` origina su Router-LSA e Intra-Area-Prefix LSA (RFC 5340).\n4. `r1` y `r2` aprenden `3fff:530:3:1::/64` y `3fff:530::3/128` como rutas intra-area (`IA`) sin rutas estáticas, `r3` aprende `3fff:530:1:1::/64`, `h1` alcanza `h3` y la loopback de gestión de `r3`, y `r3` conserva intacta su política solo-IPv6.",
+    "difficulty": "Avanzado",
+    "points": 300,
+    "estimated_min": 25,
+    "tipo": "averia",
+    "certs": [
+      "IPv6"
+    ],
+    "objetivos_lpi": [],
+    "tags": [
+      "OSPFv3",
+      "FRR",
+      "ospf6d",
+      "router-id",
+      "RFC 5340",
+      "IPv6"
+    ],
+    "category": "IPv6 · Operación",
+    "blind_alert": "INCIDENCIA [RED] · El router de la ampliación no aparece en el backbone IPv6 y los puestos de la LAN antigua no llegan a la red nueva.",
+    "redes": [
+      "lan1",
+      "tr12",
+      "tr13",
+      "tr23",
+      "lan3"
+    ],
+    "red_modo": "manual",
+    "nodos": [
+      {
+        "role": "r1",
+        "distro": "redes",
+        "redes": [
+          "lan1",
+          "tr12",
+          "tr13"
+        ],
+        "ips": {
+          "lan1": "3fff:530:1:1::1",
+          "tr12": "3fff:530:0:12::1",
+          "tr13": "3fff:530:0:13::1"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW",
+          "SYS_ADMIN"
+        ],
+        "sysctl_rw": true,
+        "preparar": "ip link set lo up\nip link set eth0 up\nip link set eth1 up\nip link set eth2 up\nip -6 addr add 3fff:530::1/128 dev lo nodad\nip addr add 192.0.2.1/32 dev lo\nip -6 addr add 3fff:530:1:1::1/64 dev eth0 nodad\nip -6 addr add 3fff:530:0:12::1/64 dev eth1 nodad\nip -6 addr add 3fff:530:0:13::1/64 dev eth2 nodad\nsysctl -qw net.ipv6.conf.all.forwarding=1\nfor dev in eth0 eth1 eth2; do for i in $(seq 1 20); do ip -6 -o addr show dev \"$dev\" scope link -tentative | grep -q 'inet6 fe80:' && break; sleep 0.2; done; done\ncat > /etc/frr/daemons <<'EOF'\nzebra=yes\nospf6d=yes\nvtysh_enable=yes\nEOF\ncat > /etc/frr/frr.conf <<'EOF'\nfrr defaults traditional\nhostname r1\nlog file /var/log/frr/frr.log\n!\ninterface lo\n ipv6 ospf6 area 0\nexit\n!\ninterface eth0\n ipv6 ospf6 area 0\n ipv6 ospf6 passive\nexit\n!\ninterface eth1\n ipv6 ospf6 area 0\n ipv6 ospf6 network point-to-point\nexit\n!\ninterface eth2\n ipv6 ospf6 area 0\n ipv6 ospf6 network point-to-point\nexit\n!\nrouter ospf6\n ospf6 router-id 0.0.0.1\nexit\n!\nEOF\n/usr/lib/frr/frrinit.sh start\nfor i in $(seq 1 20); do pgrep -x ospf6d >/dev/null && timeout 5 vtysh -c \"show ipv6 ospf6 interface\" >/dev/null 2>&1 && break; sleep 0.5; done",
+        "runs": "Router del backbone · dual-stack, une lan1 con el anillo",
+        "look": [
+          "los vecinos del backbone",
+          "las rutas aprendidas por la topología",
+          "la configuración de encaminamiento"
+        ]
+      },
+      {
+        "role": "r2",
+        "distro": "redes",
+        "redes": [
+          "tr12",
+          "tr23"
+        ],
+        "ips": {
+          "tr12": "3fff:530:0:12::2",
+          "tr23": "3fff:530:0:23::2"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW",
+          "SYS_ADMIN"
+        ],
+        "sysctl_rw": true,
+        "setup_timeout": 35,
+        "preparar": "ip link set lo up\nip link set eth0 up\nip link set eth1 up\nip -6 addr add 3fff:530::2/128 dev lo nodad\nip addr add 192.0.2.2/32 dev lo\nip -6 addr add 3fff:530:0:12::2/64 dev eth0 nodad\nip -6 addr add 3fff:530:0:23::2/64 dev eth1 nodad\nsysctl -qw net.ipv6.conf.all.forwarding=1\nfor dev in eth0 eth1; do for i in $(seq 1 20); do ip -6 -o addr show dev \"$dev\" scope link -tentative | grep -q 'inet6 fe80:' && break; sleep 0.2; done; done\ncat > /etc/frr/daemons <<'EOF'\nzebra=yes\nospf6d=yes\nvtysh_enable=yes\nEOF\ncat > /etc/frr/frr.conf <<'EOF'\nfrr defaults traditional\nhostname r2\nlog file /var/log/frr/frr.log\n!\ninterface lo\n ipv6 ospf6 area 0\nexit\n!\ninterface eth0\n ipv6 ospf6 area 0\n ipv6 ospf6 network point-to-point\nexit\n!\ninterface eth1\n ipv6 ospf6 area 0\n ipv6 ospf6 network point-to-point\nexit\n!\nrouter ospf6\n ospf6 router-id 0.0.0.2\nexit\n!\nEOF\n/usr/lib/frr/frrinit.sh start\nfor i in $(seq 1 25); do pgrep -x ospf6d >/dev/null && timeout 5 vtysh -c \"show ipv6 ospf6 neighbor\" 2>/dev/null | awk '$1 == \"0.0.0.1\" && $4 ~ /^Full\\//' | grep -q . && break; sleep 1; done",
+        "runs": "Router del backbone · dual-stack, cierra el triángulo con r3",
+        "look": [
+          "los vecinos del backbone",
+          "las rutas aprendidas por la topología",
+          "la configuración de encaminamiento"
+        ]
+      },
+      {
+        "role": "r3",
+        "distro": "redes",
+        "redes": [
+          "tr13",
+          "tr23",
+          "lan3"
+        ],
+        "ips": {
+          "tr13": "3fff:530:0:13::3",
+          "tr23": "3fff:530:0:23::3",
+          "lan3": "3fff:530:3:1::1"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW",
+          "SYS_ADMIN"
+        ],
+        "sysctl_rw": true,
+        "preparar": "ip link set lo up\nip link set eth0 up\nip link set eth1 up\nip link set eth2 up\nip -6 addr add 3fff:530::3/128 dev lo nodad\nip -6 addr add 3fff:530:0:13::3/64 dev eth0 nodad\nip -6 addr add 3fff:530:0:23::3/64 dev eth1 nodad\nip -6 addr add 3fff:530:3:1::1/64 dev eth2 nodad\nsysctl -qw net.ipv6.conf.all.forwarding=1\nfor dev in eth0 eth1 eth2; do for i in $(seq 1 20); do ip -6 -o addr show dev \"$dev\" scope link -tentative | grep -q 'inet6 fe80:' && break; sleep 0.2; done; done\ncat > /etc/frr/daemons <<'EOF'\nzebra=yes\nospf6d=yes\nvtysh_enable=yes\nEOF\ncat > /etc/frr/frr.conf <<'EOF'\nfrr defaults traditional\nhostname r3\nlog file /var/log/frr/frr.log\n!\ninterface eth0\n ipv6 ospf6 area 0\n ipv6 ospf6 network point-to-point\nexit\n!\ninterface eth1\n ipv6 ospf6 area 0\n ipv6 ospf6 network point-to-point\nexit\n!\ninterface eth2\n ipv6 ospf6 area 0\n ipv6 ospf6 passive\nexit\n!\nrouter ospf6\nexit\n!\nEOF\n/usr/lib/frr/frrinit.sh start\nfor i in $(seq 1 20); do pgrep -x ospf6d >/dev/null && timeout 5 vtysh -c \"show ipv6 ospf6 interface\" >/dev/null 2>&1 && break; sleep 0.5; done",
+        "runs": "Router de la ampliación · solo-IPv6, sirve lan3",
+        "look": [
+          "las direcciones de la interfaz de gestión",
+          "las interfaces que entran en el backbone",
+          "los vecinos del backbone"
+        ]
+      },
+      {
+        "role": "h1",
+        "distro": "redes",
+        "redes": [
+          "lan1"
+        ],
+        "ips": {
+          "lan1": "3fff:530:1:1::10"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip link set eth0 up\nip -6 addr add 3fff:530:1:1::10/64 dev eth0 nodad\nip -6 route replace default via 3fff:530:1:1::1",
+        "runs": "Puesto de la LAN antigua · lan1",
+        "look": [
+          "la conectividad con la red nueva",
+          "la tabla de rutas del puesto"
+        ]
+      },
+      {
+        "role": "h3",
+        "distro": "redes",
+        "redes": [
+          "lan3"
+        ],
+        "ips": {
+          "lan3": "3fff:530:3:1::10"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "preparar": "ip link set eth0 up\nip -6 addr add 3fff:530:3:1::10/64 dev eth0 nodad\nip -6 route replace default via 3fff:530:3:1::1",
+        "runs": "Servidor de la ampliación · lan3",
+        "look": [
+          "la conectividad con la LAN antigua",
+          "la tabla de rutas del puesto"
+        ]
+      }
+    ],
+    "enlaces": [
+      {
+        "from": "h1",
+        "to": "r1",
+        "via": "ethernet lan1"
+      },
+      {
+        "from": "r1",
+        "to": "r2",
+        "via": "ethernet tr12"
+      },
+      {
+        "from": "r1",
+        "to": "r3",
+        "via": "ethernet tr13"
+      },
+      {
+        "from": "r2",
+        "to": "r3",
+        "via": "ethernet tr23"
+      },
+      {
+        "from": "r3",
+        "to": "h3",
+        "via": "ethernet lan3"
+      }
+    ],
+    "comprobar": [
+      {
+        "node": "h1",
+        "marca": "node:h1",
+        "script": "comprueba \"h1 alcanza el servidor de la ampliación\" ping -6 -c1 -W2 3fff:530:3:1::10\ncomprueba \"h1 alcanza la loopback de gestión de r3\" ping -6 -c1 -W2 3fff:530::3"
+      },
+      {
+        "node": "r1",
+        "marca": "node:r1",
+        "script": "for i in $(seq 1 12); do\n  nbr=\"$(timeout 5 vtysh -c 'show ipv6 ospf6 neighbor' 2>/dev/null || true)\"\n  awk '$6 ~ /^eth2\\[/ && $1 != \"0.0.0.0\" && $4 ~ /^Full\\//' <<<\"$nbr\" | grep -q . && break\n  awk '$6 ~ /^eth2\\[/ && $1 != \"0.0.0.0\"' <<<\"$nbr\" | grep -q . || break\n  sleep 1\ndone\nr1_check() {\n  python3 - \"$1\" <<'PY'\nimport ipaddress, re, subprocess, sys\n\ndef run(cmd):\n    return subprocess.run(cmd, capture_output=True, text=True, timeout=5).stdout\n\nmodo = sys.argv[1]\nif modo == \"vecinos\":\n    proc = run([\"vtysh\", \"-c\", \"show ipv6 ospf6\"])\n    m = re.search(r\"Router-ID\\s+(\\d+\\.\\d+\\.\\d+\\.\\d+)\", proc)\n    if not m or m.group(1) != \"0.0.0.1\":\n        sys.exit(1)\n    nbr = run([\"vtysh\", \"-c\", \"show ipv6 ospf6 neighbor\"])\n    r2_full = False\n    r3_ids = set()\n    for line in nbr.splitlines():\n        toks = line.split()\n        if len(toks) < 6 or not toks[3].startswith(\"Full/\"):\n            continue\n        rid, iface = toks[0], toks[5]\n        if iface.startswith(\"eth1[\") and rid == \"0.0.0.2\":\n            r2_full = True\n        if iface.startswith(\"eth2[\") and re.fullmatch(r\"(?:\\d{1,3}\\.){3}\\d{1,3}\", rid):\n            if rid not in {\"0.0.0.0\", \"0.0.0.1\", \"0.0.0.2\"}:\n                r3_ids.add(rid)\n    if not (r2_full and r3_ids):\n        sys.exit(1)\n    rtr_db = run([\"vtysh\", \"-c\", \"show ipv6 ospf6 database router\"])\n    advs = {toks[2] for line in rtr_db.splitlines() for toks in [line.split()] if len(toks) >= 3 and toks[0] == \"Rtr\"}\n    sys.exit(0 if (r3_ids & advs) else 1)\n\nif modo == \"lan3\":\n    rt = run([\"vtysh\", \"-c\", \"show ipv6 ospf6 route\"])\n    kr = run([\"ip\", \"-6\", \"route\", \"show\", \"3fff:530:3:1::/64\"])\n    hay_ia = bool(re.search(r\"^\\*N\\s+IA\\s+3fff:530:3:1::/64\\b\", rt, re.M))\n    hay_kern = \"proto ospf\" in kr\n    sys.exit(0 if (hay_ia and hay_kern) else 1)\n\nif modo == \"loopback_ia\":\n    rt = run([\"vtysh\", \"-c\", \"show ipv6 ospf6 route\"])\n    intra = run([\"vtysh\", \"-c\", \"show ipv6 ospf6 database intra-prefix detail\"])\n    kr = run([\"ip\", \"-6\", \"route\", \"show\", \"3fff:530::3\"])\n    hay_ia = bool(re.search(r\"^\\*N\\s+IA\\s+3fff:530::3/128\\b\", rt, re.M))\n    hay_intra = \"Prefix: 3fff:530::3/128\" in intra\n    sin_ext = not re.search(r\"^\\s*\\*?N\\s+E[12]\\s+3fff:530::3/128\\b\", rt, re.M)\n    hay_kern = \"proto ospf\" in kr\n    sys.exit(0 if (hay_ia and hay_intra and sin_ext and hay_kern) else 1)\n\nif modo == \"sin_estaticas\":\n    targets = [ipaddress.IPv6Network(\"3fff:530:3::/48\"), ipaddress.IPv6Network(\"3fff:530::3/128\")]\n    kr = run([\"ip\", \"-6\", \"route\", \"show\"])\n    for line in kr.splitlines():\n        toks = line.split()\n        if not toks:\n            continue\n        dest = toks[0]\n        if dest in (\"blackhole\", \"unreachable\", \"prohibit\", \"throw\", \"local\", \"unicast\"):\n            dest = toks[1] if len(toks) > 1 else \"\"\n        if dest == \"default\":\n            net = ipaddress.IPv6Network(\"::/0\")\n        else:\n            try:\n                net = ipaddress.IPv6Network(dest, strict=False)\n            except ValueError:\n                continue\n        if any(net.overlaps(t) for t in targets):\n            proto = toks[toks.index(\"proto\") + 1] if \"proto\" in toks and toks.index(\"proto\") + 1 < len(toks) else \"\"\n            if proto not in (\"ospf\", \"kernel\"):\n                sys.exit(1)\n    sys.exit(0)\n\nsys.exit(1)\nPY\n}\ncomprueba \"r1 ve a r2 y a r3 como routers distintos y operativos en el área 0\" r1_check vecinos\ncomprueba \"r1 aprende por OSPFv3 la LAN de la ampliación\" r1_check lan3\ncomprueba \"r1 aprende la loopback de gestión de r3 como prefijo interno del área 0\" r1_check loopback_ia\ncomprueba \"r1 no usa rutas estáticas hacia la ampliación ni hacia la loopback de r3\" r1_check sin_estaticas"
+      },
+      {
+        "node": "r2",
+        "marca": "node:r2",
+        "script": "for i in $(seq 1 12); do\n  nbr=\"$(timeout 5 vtysh -c 'show ipv6 ospf6 neighbor' 2>/dev/null || true)\"\n  awk '$6 ~ /^eth1\\[/ && $1 != \"0.0.0.0\" && $4 ~ /^Full\\//' <<<\"$nbr\" | grep -q . && break\n  awk '$6 ~ /^eth1\\[/ && $1 != \"0.0.0.0\"' <<<\"$nbr\" | grep -q . || break\n  sleep 1\ndone\nr2_check() {\n  python3 - \"$1\" <<'PY'\nimport ipaddress, re, subprocess, sys\n\ndef run(cmd):\n    return subprocess.run(cmd, capture_output=True, text=True, timeout=5).stdout\n\nmodo = sys.argv[1]\nif modo == \"vecinos\":\n    proc = run([\"vtysh\", \"-c\", \"show ipv6 ospf6\"])\n    m = re.search(r\"Router-ID\\s+(\\d+\\.\\d+\\.\\d+\\.\\d+)\", proc)\n    if not m or m.group(1) != \"0.0.0.2\":\n        sys.exit(1)\n    nbr = run([\"vtysh\", \"-c\", \"show ipv6 ospf6 neighbor\"])\n    r1_full = False\n    r3_ids = set()\n    for line in nbr.splitlines():\n        toks = line.split()\n        if len(toks) < 6 or not toks[3].startswith(\"Full/\"):\n            continue\n        rid, iface = toks[0], toks[5]\n        if iface.startswith(\"eth0[\") and rid == \"0.0.0.1\":\n            r1_full = True\n        if iface.startswith(\"eth1[\") and re.fullmatch(r\"(?:\\d{1,3}\\.){3}\\d{1,3}\", rid):\n            if rid not in {\"0.0.0.0\", \"0.0.0.1\", \"0.0.0.2\"}:\n                r3_ids.add(rid)\n    if not (r1_full and r3_ids):\n        sys.exit(1)\n    rtr_db = run([\"vtysh\", \"-c\", \"show ipv6 ospf6 database router\"])\n    advs = {toks[2] for line in rtr_db.splitlines() for toks in [line.split()] if len(toks) >= 3 and toks[0] == \"Rtr\"}\n    sys.exit(0 if (r3_ids & advs) else 1)\n\nif modo == \"rutas\":\n    rt = run([\"vtysh\", \"-c\", \"show ipv6 ospf6 route\"])\n    kr_lan = run([\"ip\", \"-6\", \"route\", \"show\", \"3fff:530:3:1::/64\"])\n    kr_lo = run([\"ip\", \"-6\", \"route\", \"show\", \"3fff:530::3\"])\n    hay_lan = bool(re.search(r\"^\\*N\\s+IA\\s+3fff:530:3:1::/64\\b\", rt, re.M)) and \"proto ospf\" in kr_lan\n    hay_lo = bool(re.search(r\"^\\*N\\s+IA\\s+3fff:530::3/128\\b\", rt, re.M)) and \"proto ospf\" in kr_lo\n    sys.exit(0 if (hay_lan and hay_lo) else 1)\n\nif modo == \"sin_estaticas\":\n    targets = [ipaddress.IPv6Network(\"3fff:530:3::/48\"), ipaddress.IPv6Network(\"3fff:530::3/128\")]\n    kr = run([\"ip\", \"-6\", \"route\", \"show\"])\n    for line in kr.splitlines():\n        toks = line.split()\n        if not toks:\n            continue\n        dest = toks[0]\n        if dest in (\"blackhole\", \"unreachable\", \"prohibit\", \"throw\", \"local\", \"unicast\"):\n            dest = toks[1] if len(toks) > 1 else \"\"\n        if dest == \"default\":\n            net = ipaddress.IPv6Network(\"::/0\")\n        else:\n            try:\n                net = ipaddress.IPv6Network(dest, strict=False)\n            except ValueError:\n                continue\n        if any(net.overlaps(t) for t in targets):\n            proto = toks[toks.index(\"proto\") + 1] if \"proto\" in toks and toks.index(\"proto\") + 1 < len(toks) else \"\"\n            if proto not in (\"ospf\", \"kernel\"):\n                sys.exit(1)\n    sys.exit(0)\n\nsys.exit(1)\nPY\n}\ncomprueba \"r2 ve a r1 y a r3 como routers distintos y operativos en el área 0\" r2_check vecinos\ncomprueba \"r2 aprende por OSPFv3 la LAN de la ampliación y la loopback de gestión de r3\" r2_check rutas\ncomprueba \"r2 no usa rutas estáticas hacia la ampliación ni hacia la loopback de r3\" r2_check sin_estaticas"
+      },
+      {
+        "node": "r3",
+        "marca": "node:r3",
+        "script": "r3_check() {\n  python3 - \"$1\" <<'PY'\nimport re, subprocess, sys\n\ndef run(cmd):\n    return subprocess.run(cmd, capture_output=True, text=True, timeout=5).stdout\n\nmodo = sys.argv[1]\nif modo == \"router_propio\":\n    proc = run([\"vtysh\", \"-c\", \"show ipv6 ospf6\"])\n    m = re.search(r\"Router-ID\\s+(\\d+\\.\\d+\\.\\d+\\.\\d+)\", proc)\n    sys.exit(0 if (m and m.group(1) not in {\"0.0.0.0\", \"0.0.0.1\", \"0.0.0.2\"}) else 1)\n\nif modo == \"ospf_activo\":\n    if subprocess.run([\"pgrep\", \"-x\", \"ospf6d\"], capture_output=True).returncode != 0:\n        sys.exit(1)\n    rt = run([\"vtysh\", \"-c\", \"show ipv6 ospf6 route\"])\n    kr = run([\"ip\", \"-6\", \"route\", \"show\", \"3fff:530:1:1::/64\"])\n    hay_ia = bool(re.search(r\"^\\*N\\s+IA\\s+3fff:530:1:1::/64\\b\", rt, re.M))\n    hay_kern = \"proto ospf\" in kr\n    sys.exit(0 if (hay_ia and hay_kern) else 1)\n\nsys.exit(1)\nPY\n}\nsolo_ipv6() {\n  ! ip -4 -o addr show | awk '$4 !~ /^127\\./ {found=1} END {exit !found}'\n}\ncomprueba \"r3 participa en el área 0 como un router propio distinto de r1 y de r2\" r3_check router_propio\ncomprueba \"r3 aprende por OSPFv3 la LAN antigua y mantiene activo el servicio de encaminamiento\" r3_check ospf_activo\ncomprueba \"r3 sigue siendo un router solo-IPv6 sin direcciones IPv4 globales\" solo_ipv6"
+      }
+    ]
+  },
+  {
+    "id": "ipv6-averia-bgp-sin-prefijos",
+    "reto": "ipv6-averia-bgp-sin-prefijos",
+    "title": "Sin salida a la web remota del proveedor",
+    "briefing": "En Vertizal Comunicaciones, el puesto `pc` de la oficina (`3fff:540:1:1::10/64`) no alcanza la web remota `http://[3fff:fff1::80]/` que publica su proveedor de tránsito. El router de borde `borde` mantiene la sesión BGP con el proveedor `isp` (AS `64496`, enlace `3fff:540:ffff::/64`) en estado establecido, pero la oficina se queda sin salida IPv6. El espacio propio de la empresa es el agregado `3fff:540::/32` (AS `64510`) y debe anunciarse al proveedor únicamente ese agregado por BGP (sin prefijos más específicos ni rutas estáticas); los puestos deben salir por la ruta por defecto que anuncia el proveedor y llegar a la web remota con su dirección real de la oficina (sin NAT66). Trabaja en `borde` como root: aquí no hay systemd, FRR ya está en marcha y se gestiona con `vtysh` (o editando `/etc/frr/frr.conf` y cargándolo con `vtysh -f /etc/frr/frr.conf`). Usa `pc` para probar la conectividad.",
+    "hints": [
+      "En `borde`, mira el estado de la sesión y las familias activas con `vtysh -c 'show bgp summary'`, `vtysh -c 'show bgp ipv6 unicast summary'` y `vtysh -c 'show bgp neighbors 3fff:540:ffff::1'`. Comprueba también la configuración activa (`vtysh -c 'show running-config'`), la tabla IPv6 (`ip -6 route`) y qué aprende y anuncia BGP (`vtysh -c 'show bgp ipv6 unicast'` y `vtysh -c 'show bgp ipv6 unicast neighbors 3fff:540:ffff::1 advertised-routes'`). En `pc`, prueba `curl -6 -s -m3 http://[3fff:fff1::80]/`.",
+      "Hay dos fallos encadenados en `borde`. (1) Con `frr defaults traditional` (`bgp default ipv4-unicast`), un vecino IPv6 queda activado por defecto en `address-family ipv4 unicast` y NO en `ipv6 unicast`: la sesión sube en `Established`, pero `show bgp neighbors 3fff:540:ffff::1` muestra `Address Family IPv6 Unicast: received` (no anunciada) y no se intercambia ningún prefijo IPv6. (2) Aunque actives la familia IPv6, `network 3fff:540::/32` solo origina el prefijo si existe una ruta exacta a `3fff:540::/32` en la RIB: en `borde` solo existen las subredes `/64` conectadas, así que no se anuncia el agregado (y el proveedor rechaza prefijos más específicos como `/48` o `/64`).",
+      "En `borde`, activa el vecino en `ipv6 unicast` (y, opcionalmente, desactívalo en `ipv4 unicast`) y añade una ruta de descarte (`blackhole`) para el agregado:\n`vtysh -c 'conf t' -c 'router bgp 64510' -c 'address-family ipv4 unicast' -c 'no neighbor 3fff:540:ffff::1 activate' -c 'exit-address-family' -c 'address-family ipv6 unicast' -c 'neighbor 3fff:540:ffff::1 activate' -c 'exit-address-family' -c 'exit' -c 'ipv6 route 3fff:540::/32 blackhole' -c 'end' -c 'write memory'`\n(también vale `ip -6 route add blackhole 3fff:540::/32` en el kernel o `Null0` en FRR; no uses `frrinit.sh stop` en el contenedor). Espera unos 5 s a que renegocie la sesión y comprueba con `vtysh -c 'show ipv6 route ::/0'` que recibes `::/0` por BGP y con `vtysh -c 'show bgp ipv6 unicast neighbors 3fff:540:ffff::1 advertised-routes'` que originas `3fff:540::/32` (path vacío, weight `32768`)."
+    ],
+    "solution_summary": "1. El vecino IPv6 `3fff:540:ffff::1` estaba declarado en `borde`, pero no activado en `address-family ipv6 unicast`: con `bgp default ipv4-unicast` (valor por defecto de `frr defaults traditional`), FRR activa el vecino solo en `ipv4 unicast`. La sesión BGP alcanza `Established`, pero no negocia la capacidad IPv6 Unicast (RFC 4760, Multi-Protocol BGP) y no se intercambia ningún prefijo IPv6.\n2. Aunque se active la familia IPv6 y `borde` pase a aprender `::/0` del proveedor, `network 3fff:540::/32` solo origina el anuncio si ese prefijo exacto existe en la RIB (RFC 4271). Como `borde` solo tenía las subredes `/64` conectadas y el proveedor filtra con `prefix-list` cualquier prefijo distinto de `3fff:540::/32` (bloque de documentación RFC 9637), el agregado no se originaba y el tráfico de vuelta no regresaba.\n3. Al activar el vecino en `address-family ipv6 unicast` y crear una ruta `blackhole` para `3fff:540::/32` (con `ipv6 route 3fff:540::/32 blackhole` en `staticd` o `ip -6 route add blackhole 3fff:540::/32` en el kernel), FRR renegocia la sesión, `borde` aprende `::/0` por BGP y origina únicamente `3fff:540::/32` hacia el AS `64496`.\n4. El proveedor instala `3fff:540::/32` por BGP hacia `borde` y el puesto `pc` carga `http://[3fff:fff1::80]/` quedando registrada en nginx su dirección IPv6 real dentro de `3fff:540:1:1::/64`, sin NAT66.",
+    "difficulty": "Avanzado",
+    "points": 300,
+    "estimated_min": 25,
+    "tipo": "averia",
+    "certs": [
+      "IPv6"
+    ],
+    "objetivos_lpi": [],
+    "tags": [
+      "BGP",
+      "FRR",
+      "IPv6",
+      "enrutamiento",
+      "tránsito",
+      "RFC 4760"
+    ],
+    "category": "IPv6 · Operación",
+    "blind_alert": "INCIDENCIA [RED] · La oficina no alcanza la web remota que publica el proveedor de tránsito.",
+    "redes": [
+      "transito",
+      "lan"
+    ],
+    "red_modo": "manual",
+    "nodos": [
+      {
+        "role": "isp",
+        "distro": "redes",
+        "redes": [
+          "transito"
+        ],
+        "ips": {
+          "transito": "3fff:540:ffff::1"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW",
+          "SYS_ADMIN"
+        ],
+        "sysctl_rw": true,
+        "preparar": "ip link set lo up\nip link set eth0 up\nip -6 addr add 3fff:540:ffff::1/64 dev eth0 nodad\nip -6 addr add 3fff:fff1::80/128 dev lo nodad\nsysctl -qw net.ipv6.conf.all.forwarding=1\nfor i in $(seq 1 20); do ip -6 -o addr show dev eth0 scope link -tentative | grep -q 'inet6 fe80:' && break; sleep 0.2; done\ncat > /etc/frr/daemons <<'EOF'\nzebra=yes\nbgpd=yes\nstaticd=yes\nvtysh_enable=yes\nEOF\ncat > /etc/frr/frr.conf <<'EOF'\nfrr defaults traditional\nhostname isp\nlog file /var/log/frr/frr.log\n!\ninterface eth0\n ipv6 address 3fff:540:ffff::1/64\nexit\n!\nipv6 prefix-list CLIENTE-64510 seq 5 permit 3fff:540::/32\nipv6 prefix-list CLIENTE-64510 seq 10 deny any\n!\nrouter bgp 64496\n bgp router-id 192.0.2.1\n no bgp ebgp-requires-policy\n neighbor 3fff:540:ffff::2 remote-as 64510\n !\n address-family ipv6 unicast\n  neighbor 3fff:540:ffff::2 activate\n  neighbor 3fff:540:ffff::2 default-originate\n  neighbor 3fff:540:ffff::2 prefix-list CLIENTE-64510 in\n exit-address-family\n!\nEOF\ncat > /etc/nginx/sites-available/default <<'EOF'\nserver {\n    listen [3fff:fff1::80]:80 default_server;\n    root /var/www/html;\n    index index.html;\n    access_log /var/log/nginx/access.log;\n}\nEOF\necho \"web OK\" > /var/www/html/index.html\nnginx\n/usr/lib/frr/frrinit.sh start\nfor i in $(seq 1 20); do curl -6 -s -m1 http://[3fff:fff1::80]/ | grep -qx \"web OK\" && pgrep -x bgpd >/dev/null && timeout 5 vtysh -c 'show bgp summary' >/dev/null 2>&1 && break; sleep 0.5; done\n: > /var/log/nginx/access.log",
+        "runs": "Proveedor de tránsito · AS 64496 y la web remota",
+        "look": [
+          "las rutas que aprende del cliente",
+          "el registro de accesos de la web"
+        ]
+      },
+      {
+        "role": "borde",
+        "distro": "redes",
+        "redes": [
+          "transito",
+          "lan"
+        ],
+        "ips": {
+          "transito": "3fff:540:ffff::2",
+          "lan": "3fff:540:1:1::1"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW",
+          "SYS_ADMIN"
+        ],
+        "sysctl_rw": true,
+        "setup_timeout": 35,
+        "preparar": "ip link set lo up\nip link set eth0 up\nip link set eth1 up\nip -6 addr add 3fff:540:ffff::2/64 dev eth0 nodad\nip -6 addr add 3fff:540:1:1::1/64 dev eth1 nodad\nsysctl -qw net.ipv6.conf.all.forwarding=1\nfor dev in eth0 eth1; do for i in $(seq 1 20); do ip -6 -o addr show dev \"$dev\" scope link -tentative | grep -q 'inet6 fe80:' && break; sleep 0.2; done; done\ncat > /etc/frr/daemons <<'EOF'\nzebra=yes\nbgpd=yes\nstaticd=yes\nvtysh_enable=yes\nEOF\ncat > /etc/frr/frr.conf <<'EOF'\nfrr defaults traditional\nhostname borde\nlog file /var/log/frr/frr.log\n!\ninterface eth0\n ipv6 address 3fff:540:ffff::2/64\nexit\n!\ninterface eth1\n ipv6 address 3fff:540:1:1::1/64\nexit\n!\nrouter bgp 64510\n bgp router-id 192.0.2.2\n no bgp ebgp-requires-policy\n neighbor 3fff:540:ffff::1 remote-as 64496\n !\n address-family ipv6 unicast\n  network 3fff:540::/32\n exit-address-family\n!\nEOF\n/usr/lib/frr/frrinit.sh start\nfor i in $(seq 1 30); do timeout 5 vtysh -c 'show bgp neighbors 3fff:540:ffff::1' 2>/dev/null | grep -q 'BGP state = Established' && break; sleep 0.5; done",
+        "runs": "Router de borde · AS 64510, une la LAN con el tránsito",
+        "look": [
+          "la sesión con el proveedor",
+          "los prefijos anunciados y recibidos",
+          "la tabla de rutas IPv6"
+        ]
+      },
+      {
+        "role": "pc",
+        "distro": "redes",
+        "redes": [
+          "lan"
+        ],
+        "ips": {
+          "lan": "3fff:540:1:1::10"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "sysctl_rw": true,
+        "preparar": "ip link set eth0 up\nip -6 addr add 3fff:540:1:1::10/64 dev eth0 nodad\nip -6 route replace default via 3fff:540:1:1::1\nsysctl -qw net.ipv6.conf.eth0.accept_ra=0 net.ipv6.conf.eth0.autoconf=0\nfor i in $(seq 1 15); do ping -6 -c1 -W2 3fff:540:1:1::1 >/dev/null 2>&1 && break; sleep 0.5; done",
+        "runs": "Puesto de trabajo · LAN de la oficina",
+        "look": [
+          "la salida hacia la web remota"
+        ]
+      }
+    ],
+    "enlaces": [
+      {
+        "from": "pc",
+        "to": "borde",
+        "via": "ethernet lan"
+      },
+      {
+        "from": "borde",
+        "to": "isp",
+        "via": "ethernet transito"
+      }
+    ],
+    "comprobar": [
+      {
+        "node": "pc",
+        "marca": "node:pc",
+        "script": "web_ok() {\n  local i\n  for i in $(seq 1 2); do\n    curl -6 -s -m3 'http://[3fff:fff1::80]/' | grep -qx 'web OK' && return 0\n    sleep 1\n  done\n  return 1\n}\ncomprueba \"pc carga la web remota del proveedor\" web_ok"
+      },
+      {
+        "node": "borde",
+        "marca": "node:borde",
+        "script": "borde_check() {\n  python3 - \"$1\" <<'PY'\nimport json, subprocess, sys\n\ndef run_json(cmd):\n    out = subprocess.run(cmd, capture_output=True, text=True, timeout=5).stdout\n    try:\n        return json.loads(out)\n    except ValueError:\n        return None\n\nmodo = sys.argv[1]\nif modo == \"default\":\n    rt = run_json([\"vtysh\", \"-c\", \"show ipv6 route ::/0 json\"])\n    bgp = run_json([\"vtysh\", \"-c\", \"show bgp ipv6 unicast ::/0 json\"])\n    kr = subprocess.run([\"ip\", \"-6\", \"route\", \"show\", \"default\"], capture_output=True, text=True, timeout=5).stdout\n    if not isinstance(rt, dict) or not isinstance(bgp, dict):\n        sys.exit(1)\n    entries = rt.get(\"::/0\", [])\n    fib_bgp = any(\n        e.get(\"protocol\") == \"bgp\" and e.get(\"selected\") and e.get(\"installed\")\n        and any(nh.get(\"fib\") and nh.get(\"interfaceName\") == \"eth0\" for nh in e.get(\"nexthops\", []))\n        for e in entries\n    )\n    from_isp = any(\n        p.get(\"valid\") and p.get(\"bestpath\", {}).get(\"overall\")\n        and p.get(\"peer\", {}).get(\"peerId\") == \"3fff:540:ffff::1\"\n        and \"64496\" in str(p.get(\"aspath\", {}).get(\"string\", \"\")).split()\n        for p in bgp.get(\"paths\", [])\n    )\n    kern_bgp = \"proto bgp\" in kr\n    sys.exit(0 if (fib_bgp and from_isp and kern_bgp) else 1)\n\nif modo == \"adv\":\n    summ = run_json([\"vtysh\", \"-c\", \"show bgp ipv6 unicast summary json\"])\n    if not isinstance(summ, dict):\n        sys.exit(1)\n    peer = summ.get(\"peers\", {}).get(\"3fff:540:ffff::1\", {})\n    if peer.get(\"state\") != \"Established\":\n        sys.exit(1)\n    adv_doc = run_json([\"vtysh\", \"-c\", \"show bgp ipv6 unicast neighbors 3fff:540:ffff::1 advertised-routes json\"])\n    if not isinstance(adv_doc, dict):\n        sys.exit(1)\n    routes = adv_doc.get(\"advertisedRoutes\")\n    if not isinstance(routes, dict):\n        sys.exit(1)\n    own = {\n        pfx: info for pfx, info in routes.items()\n        if not (pfx == \"::/0\" and \"64496\" in str(info.get(\"path\", \"\")).split())\n    }\n    if set(own.keys()) != {\"3fff:540::/32\"}:\n        sys.exit(1)\n    r32 = own[\"3fff:540::/32\"]\n    if not (r32.get(\"valid\") and r32.get(\"best\") and str(r32.get(\"path\", \"\")).strip() == \"\"):\n        sys.exit(1)\n    sys.exit(0)\n\nsys.exit(1)\nPY\n}\nnula_ok() {\n  ip -6 route show 3fff:540::/32 2>/dev/null | grep -qE '^(blackhole|unreachable|prohibit) 3fff:540::/32( |$)'\n}\ncomprueba \"borde aprende por BGP la ruta por defecto del proveedor\" borde_check default\ncomprueba \"borde anuncia al proveedor solo el agregado 3fff:540::/32\" borde_check adv\ncomprueba \"borde tiene una ruta para el agregado 3fff:540::/32\" nula_ok"
+      },
+      {
+        "node": "isp",
+        "marca": "node:isp",
+        "script": "isp_check() {\n  python3 - \"$1\" <<'PY'\nimport datetime, ipaddress, json, re, subprocess, sys\n\ndef run_json(cmd):\n    out = subprocess.run(cmd, capture_output=True, text=True, timeout=5).stdout\n    try:\n        return json.loads(out)\n    except ValueError:\n        return None\n\nmodo = sys.argv[1]\nif modo == \"bgp\":\n    bgp = run_json([\"vtysh\", \"-c\", \"show bgp ipv6 unicast 3fff:540::/32 json\"])\n    rt = run_json([\"vtysh\", \"-c\", \"show ipv6 route 3fff:540::/32 json\"])\n    kr = subprocess.run([\"ip\", \"-6\", \"route\", \"show\", \"3fff:540::/32\"], capture_output=True, text=True, timeout=5).stdout\n    if not isinstance(bgp, dict) or not isinstance(rt, dict):\n        sys.exit(1)\n    from_cli = any(\n        p.get(\"valid\") and p.get(\"bestpath\", {}).get(\"overall\")\n        and p.get(\"peer\", {}).get(\"peerId\") == \"3fff:540:ffff::2\"\n        and \"64510\" in str(p.get(\"aspath\", {}).get(\"string\", \"\")).split()\n        for p in bgp.get(\"paths\", [])\n    )\n    fib_bgp = any(\n        e.get(\"protocol\") == \"bgp\" and e.get(\"selected\") and e.get(\"installed\")\n        for e in rt.get(\"3fff:540::/32\", [])\n    )\n    kern_bgp = \"proto bgp\" in kr\n    sys.exit(0 if (from_cli and fib_bgp and kern_bgp) else 1)\n\nif modo == \"log\":\n    try:\n        with open(\"/var/log/nginx/access.log\", encoding=\"utf-8\", errors=\"replace\") as f:\n            lines = [ln.strip() for ln in f if ln.strip()]\n    except OSError:\n        sys.exit(1)\n    if not lines:\n        sys.exit(1)\n    last = lines[-1]\n    parts = last.split()\n    try:\n        ip = ipaddress.IPv6Address(parts[0])\n    except (IndexError, ValueError):\n        sys.exit(1)\n    if ip not in ipaddress.IPv6Network(\"3fff:540:1:1::/64\"):\n        sys.exit(1)\n    m = re.search(r\"\\[([^\\]]+)\\]\", last)\n    if not m:\n        sys.exit(1)\n    try:\n        ts = datetime.datetime.strptime(m.group(1), \"%d/%b/%Y:%H:%M:%S %z\")\n    except ValueError:\n        sys.exit(1)\n    now = datetime.datetime.now(datetime.timezone.utc)\n    sys.exit(0 if abs((now - ts).total_seconds()) <= 30 else 1)\n\nsys.exit(1)\nPY\n}\ncomprueba \"el proveedor aprende el agregado 3fff:540::/32 por BGP\" isp_check bgp\ncomprueba \"la web remota registra el acceso desde la oficina\" isp_check log"
+      }
+    ]
+  },
+  {
+    "id": "ipv6-averia-multihoming-origen",
+    "reto": "ipv6-averia-multihoming-origen",
+    "title": "La segunda línea de la oficina no saca tráfico a Internet",
+    "briefing": "En la oficina de Arinsal Datos hay dos líneas contratadas con dos proveedores: `isp-a` e `isp-b`. El router `gw` está conectado a las dos, y el puesto `pc` tiene una dirección IPv6 de cada uno: `3fff:550:a:100::10` (del prefijo que asignó `isp-a`) y `3fff:560:b:200::10` (de `isp-b`). La web remota `http://[3fff:fff2::80]/` responde cuando la petición sale con la dirección de `isp-a`, pero la misma petición con la dirección de `isp-b` no llega y el monitor de la oficina marca esa línea en rojo. Los dos proveedores aplican filtrado de origen BCP38 a la entrada del cliente: descartan todo paquete cuya dirección de origen no pertenezca al prefijo que ellos mismos han asignado. Eso no se toca: mantén los filtros de entrada de `isp-a` e `isp-b` tal cual y no cambies el direccionamiento de `gw` ni de `pc`. Tampoco vale el NAT ni ninguna traducción de direcciones: la web remota tiene que anotar en su registro las direcciones de origen reales de los puestos. Deja las dos direcciones de `pc` llegando a la web remota, cada una por la línea del proveedor que asignó su prefijo. Trabaja en `gw` como root (aquí no hay systemd: lo que configures queda aplicado al momento).",
+    "hints": [
+      "En `pc`, haz la misma petición forzando cada una de sus dos direcciones de origen (`curl -6 --interface 3fff:550:a:100::10 http://[3fff:fff2::80]/` y lo mismo con `3fff:560:b:200::10`): una responde y la otra no. En `gw`, mira la tabla de rutas IPv6 y las reglas de encaminamiento (`ip -6 route` e `ip -6 rule`); en `isp-a` e `isp-b`, revisa el contador de descartes del filtro de entrada (`nft list ruleset`).",
+      "Hoy `gw` tiene una sola ruta por defecto, por el enlace hacia `isp-a`: los paquetes con dirección de origen del prefijo de `isp-b` salen por la línea equivocada y el filtro BCP38 de `isp-a` los descarta antes de llegar a la web. Falta policy routing por origen: el router tiene que mirar la dirección de origen y, para el prefijo de `isp-b`, usar una tabla de rutas propia que apunte a `isp-b`; la de `isp-a` se queda como está.",
+      "En `gw`, como root: `ip -6 rule add from 3fff:560:b:200::/56 table 100 pref 1000`, `ip -6 route add 3fff:560:b:200::/64 dev eth0 table 100` y `ip -6 route add default via 3fff:560:ffff:b::2 dev eth2 table 100`. Comprueba con `ip -6 route get 3fff:fff2::80 from 3fff:560:b:200::10` (tiene que salir por `dev eth2`) y repite las dos peticiones desde `pc`."
+    ],
+    "solution_summary": "1. `gw` tenía una sola ruta por defecto, por el enlace `ua` hacia `isp-a`, así que reenviaba también los paquetes cuya dirección de origen pertenece al prefijo de `isp-b` por la línea de `isp-a`. El filtro de entrada BCP38 de `isp-a` (RFC 2827 / RFC 3704) solo admite orígenes de su propio prefijo y los descartaba en la cadena de reenvío (`hook forward`), por lo que la web remota nunca los veía.\n2. La solución es policy routing por origen con `iproute2`: una regla `from 3fff:560:b:200::/56` que manda esas búsquedas a la tabla `100`, donde el `default` apunta a `isp-b` y el prefijo de la LAN va por `eth0` (también sirve crear dos tablas simétricas o una ruta por origen SADR). El tráfico con origen de `isp-a` sigue usando la tabla `main` y su ruta por `isp-a`. Cada paquete sale así por el proveedor que le dio el prefijo de su dirección de origen.\n3. Con las dos líneas usadas según el origen, las dos direcciones de `pc` alcanzan `3fff:fff2::80`, el registro de la web remota anota las dos direcciones reales (sin NAT66, que además rompería el principio extremo a extremo y la selección de origen del RFC 6724) y los filtros BCP38 de `isp-a` e `isp-b` quedan intactos.",
+    "difficulty": "Avanzado",
+    "points": 300,
+    "estimated_min": 30,
+    "tipo": "averia",
+    "certs": [
+      "IPv6"
+    ],
+    "objetivos_lpi": [],
+    "tags": [
+      "multihoming",
+      "policy routing",
+      "BCP38",
+      "iproute2",
+      "nftables",
+      "IPv6"
+    ],
+    "category": "IPv6 · Operación",
+    "blind_alert": "INCIDENCIA [RED] · Una de las dos líneas de la oficina no saca tráfico: la web remota solo responde a una de las dos direcciones del puesto.",
+    "redes": [
+      "ofi",
+      "ua",
+      "ub",
+      "neta",
+      "netb"
+    ],
+    "red_modo": "manual",
+    "nodos": [
+      {
+        "role": "gw",
+        "distro": "redes",
+        "redes": [
+          "ofi",
+          "ua",
+          "ub"
+        ],
+        "ips": {
+          "ofi": "3fff:550:a:100::1",
+          "ua": "3fff:550:ffff:a::1",
+          "ub": "3fff:560:ffff:b::1"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "sysctl_rw": true,
+        "preparar": "ip link set eth0 up\nip link set eth1 up\nip link set eth2 up\nsysctl -qw net.ipv6.conf.all.forwarding=1 net.ipv6.conf.all.accept_ra=0 net.ipv6.conf.eth0.accept_ra=0 net.ipv6.conf.eth1.accept_ra=0 net.ipv6.conf.eth2.accept_ra=0\nip -6 addr add 3fff:550:a:100::1/64 dev eth0 nodad\nip -6 addr add 3fff:560:b:200::1/64 dev eth0 nodad\nip -6 addr add 3fff:550:ffff:a::1/64 dev eth1 nodad\nip -6 addr add 3fff:560:ffff:b::1/64 dev eth2 nodad\nip -6 route add default via 3fff:550:ffff:a::2 dev eth1",
+        "runs": "Router de la oficina · LAN con dos prefijos y una línea hacia cada proveedor",
+        "look": [
+          "la tabla de rutas IPv6",
+          "las reglas de encaminamiento",
+          "las direcciones de la LAN"
+        ]
+      },
+      {
+        "role": "isp-a",
+        "distro": "redes",
+        "redes": [
+          "ua",
+          "neta"
+        ],
+        "ips": {
+          "ua": "3fff:550:ffff:a::2",
+          "neta": "3fff:550:ffff:e::1"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "sysctl_rw": true,
+        "preparar": "ip link set eth0 up\nip link set eth1 up\nsysctl -qw net.ipv6.conf.all.forwarding=1 net.ipv6.conf.all.accept_ra=0 net.ipv6.conf.eth0.accept_ra=0 net.ipv6.conf.eth1.accept_ra=0\nip -6 addr add 3fff:550:ffff:a::2/64 dev eth0 nodad\nip -6 addr add 3fff:550:ffff:e::1/64 dev eth1 nodad\nip -6 route add 3fff:550:a:100::/56 via 3fff:550:ffff:a::1 dev eth0\nip -6 route add 3fff:fff2::/32 via 3fff:550:ffff:e::2 dev eth1\nnft -f - <<'NFT'\ntable ip6 bcp38\ndelete table ip6 bcp38\ntable ip6 bcp38 {\n  chain entrada {\n    type filter hook forward priority filter; policy accept;\n    iifname \"eth0\" ip6 saddr { 3fff:550:a:100::/56, 3fff:550:ffff:a::/64 } accept\n    iifname \"eth0\" counter drop\n  }\n}\nNFT\nfor i in $(seq 1 10); do ping -6 -c1 -W1 3fff:550:ffff:a::1 >/dev/null 2>&1 && break; sleep 0.5; done",
+        "runs": "Proveedor A · filtra a la entrada el origen del cliente y enruta su prefijo",
+        "look": [
+          "el filtro de entrada de la interfaz del cliente",
+          "el contador de descartes"
+        ]
+      },
+      {
+        "role": "isp-b",
+        "distro": "redes",
+        "redes": [
+          "ub",
+          "netb"
+        ],
+        "ips": {
+          "ub": "3fff:560:ffff:b::2",
+          "netb": "3fff:560:ffff:e::1"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "sysctl_rw": true,
+        "preparar": "ip link set eth0 up\nip link set eth1 up\nsysctl -qw net.ipv6.conf.all.forwarding=1 net.ipv6.conf.all.accept_ra=0 net.ipv6.conf.eth0.accept_ra=0 net.ipv6.conf.eth1.accept_ra=0\nip -6 addr add 3fff:560:ffff:b::2/64 dev eth0 nodad\nip -6 addr add 3fff:560:ffff:e::1/64 dev eth1 nodad\nip -6 route add 3fff:560:b:200::/56 via 3fff:560:ffff:b::1 dev eth0\nip -6 route add 3fff:fff2::/32 via 3fff:560:ffff:e::2 dev eth1\nnft -f - <<'NFT'\ntable ip6 bcp38\ndelete table ip6 bcp38\ntable ip6 bcp38 {\n  chain entrada {\n    type filter hook forward priority filter; policy accept;\n    iifname \"eth0\" ip6 saddr { 3fff:560:b:200::/56, 3fff:560:ffff:b::/64 } accept\n    iifname \"eth0\" counter drop\n  }\n}\nNFT\nfor i in $(seq 1 10); do ping -6 -c1 -W1 3fff:560:ffff:b::1 >/dev/null 2>&1 && break; sleep 0.5; done",
+        "runs": "Proveedor B · filtra a la entrada el origen del cliente y enruta su prefijo",
+        "look": [
+          "el filtro de entrada de la interfaz del cliente",
+          "el contador de descartes"
+        ]
+      },
+      {
+        "role": "www",
+        "distro": "redes",
+        "redes": [
+          "neta",
+          "netb"
+        ],
+        "ips": {
+          "neta": "3fff:550:ffff:e::2",
+          "netb": "3fff:560:ffff:e::2"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "sysctl_rw": true,
+        "preparar": "ip link set lo up\nip link set eth0 up\nip link set eth1 up\nsysctl -qw net.ipv6.conf.all.accept_ra=0 net.ipv6.conf.eth0.accept_ra=0 net.ipv6.conf.eth1.accept_ra=0 net.ipv6.conf.eth0.autoconf=0 net.ipv6.conf.eth1.autoconf=0\nip -6 addr add 3fff:550:ffff:e::2/64 dev eth0 nodad\nip -6 addr add 3fff:560:ffff:e::2/64 dev eth1 nodad\nip -6 addr add 3fff:fff2::80/128 dev lo nodad\nip -6 route add 3fff:550::/32 via 3fff:550:ffff:e::1 dev eth0\nip -6 route add 3fff:560::/32 via 3fff:560:ffff:e::1 dev eth1\ncat > /etc/nginx/sites-available/default <<'EOF'\nserver {\n    listen [3fff:fff2::80]:80 default_server;\n    root /var/www/html;\n    index index.html;\n    access_log /var/log/nginx/access.log;\n}\nEOF\necho 'web OK' > /var/www/html/index.html\nnginx\nfor i in $(seq 1 20); do curl -6 -s -m1 http://[3fff:fff2::80]/ | grep -qx 'web OK' && break; sleep 0.5; done\n: > /var/log/nginx/access.log",
+        "runs": "Web remota en Internet · anota la dirección de origen de cada petición",
+        "look": [
+          "el registro de accesos del servidor web",
+          "la tabla de rutas IPv6"
+        ]
+      },
+      {
+        "role": "pc",
+        "distro": "redes",
+        "redes": [
+          "ofi"
+        ],
+        "ips": {
+          "ofi": "3fff:550:a:100::10"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "sysctl_rw": true,
+        "preparar": "ip link set eth0 up\nsysctl -qw net.ipv6.conf.all.accept_ra=0 net.ipv6.conf.all.autoconf=0 net.ipv6.conf.eth0.accept_ra=0 net.ipv6.conf.eth0.autoconf=0\nip -6 addr add 3fff:550:a:100::10/64 dev eth0 nodad\nip -6 addr add 3fff:560:b:200::10/64 dev eth0 nodad\nip -6 route add default via 3fff:550:a:100::1 dev eth0\nfor i in $(seq 1 15); do curl -6 -s -m2 --interface 3fff:550:a:100::10 http://[3fff:fff2::80]/ | grep -qx 'web OK' && break; sleep 0.5; done\ncurl -6 -s -m1 --interface 3fff:560:b:200::10 http://[3fff:fff2::80]/ >/dev/null 2>&1 || true",
+        "runs": "Puesto de trabajo · una dirección IPv6 por proveedor y salida por defecto hacia el router",
+        "look": [
+          "la dirección de origen de cada petición",
+          "la tabla de rutas IPv6"
+        ]
+      }
+    ],
+    "enlaces": [
+      {
+        "from": "pc",
+        "to": "gw",
+        "via": "ethernet ofi"
+      },
+      {
+        "from": "gw",
+        "to": "isp-a",
+        "via": "ethernet ua"
+      },
+      {
+        "from": "gw",
+        "to": "isp-b",
+        "via": "ethernet ub"
+      },
+      {
+        "from": "isp-a",
+        "to": "www",
+        "via": "ethernet neta"
+      },
+      {
+        "from": "isp-b",
+        "to": "www",
+        "via": "ethernet netb"
+      }
+    ],
+    "comprobar": [
+      {
+        "node": "www",
+        "script": "wc -l < /var/log/nginx/access.log > /tmp/.log_mark 2>/dev/null || echo 0 > /tmp/.log_mark"
+      },
+      {
+        "node": "pc",
+        "marca": "node:pc",
+        "script": "comprueba \"la web remota responde a pc desde su dirección de isp-a\" bash -c 'for i in $(seq 1 3); do curl -6 -s -m2 --interface 3fff:550:a:100::10 http://[3fff:fff2::80]/ | grep -qx \"web OK\" && exit 0; sleep 1; done; exit 1'\ncomprueba \"la web remota responde a pc desde su dirección de isp-b\" bash -c 'for i in $(seq 1 3); do curl -6 -s -m2 --interface 3fff:560:b:200::10 http://[3fff:fff2::80]/ | grep -qx \"web OK\" && exit 0; sleep 1; done; exit 1'"
+      },
+      {
+        "node": "gw",
+        "marca": "node:gw",
+        "script": "comprueba \"en gw, el tráfico con dirección de origen de isp-b sale por la línea de isp-b\" bash -c 'r=$(ip -6 route get 3fff:fff2::80 from 3fff:560:b:200::10 iif eth0 2>/dev/null); grep -qE \"(^| )dev eth2( |$)\" <<<\"$r\"'\ncomprueba \"en gw, el tráfico con dirección de origen de isp-a sale por la línea de isp-a\" bash -c 'r=$(ip -6 route get 3fff:fff2::80 from 3fff:550:a:100::10 iif eth0 2>/dev/null); grep -qE \"(^| )dev eth1( |$)\" <<<\"$r\"'"
+      },
+      {
+        "node": "www",
+        "marca": "node:www",
+        "script": "log_reciente() {\n  local src=\"$1\" m=0 i\n  [ -r /tmp/.log_mark ] && m=$(cat /tmp/.log_mark 2>/dev/null || echo 0)\n  [[ \"$m\" =~ ^[0-9]+$ ]] || m=0\n  for i in 1 2 3; do\n    python3 - \"$src\" \"$m\" <<'PY' && return 0\nimport ipaddress, sys\nwant = ipaddress.IPv6Address(sys.argv[1])\nmark = int(sys.argv[2])\ntry:\n    with open('/var/log/nginx/access.log', encoding='utf-8', errors='replace') as f:\n        lines = f.readlines()[mark:]\nexcept OSError:\n    sys.exit(1)\nfor line in lines:\n    parts = line.split()\n    if len(parts) < 9:\n        continue\n    try:\n        ip = ipaddress.IPv6Address(parts[0])\n    except ValueError:\n        continue\n    if ip == want and ' \"GET / ' in line and '\" 200 ' in line:\n        sys.exit(0)\nsys.exit(1)\nPY\n    sleep 0.2\n  done\n  return 1\n}\ncomprueba \"el registro de la web remota anota las peticiones con la dirección de origen de isp-a\" log_reciente 3fff:550:a:100::10\ncomprueba \"el registro de la web remota anota las peticiones con la dirección de origen de isp-b\" log_reciente 3fff:560:b:200::10"
+      },
+      {
+        "node": "isp-a",
+        "marca": "node:isp-a",
+        "script": "bcp38_ok() {\n  python3 - \"$1\" \"$2\" \"$3\" <<'PY'\nimport ipaddress, json, subprocess, sys\nown_cli = ipaddress.IPv6Address(sys.argv[1])\nown_lnk = ipaddress.IPv6Address(sys.argv[2])\nother_cli = ipaddress.IPv6Address(sys.argv[3])\nbogus = ipaddress.IPv6Address('3fff:999::1')\nout = subprocess.run(['nft', '-j', 'list', 'ruleset'], capture_output=True, text=True, timeout=5)\nif out.returncode != 0:\n    sys.exit(1)\ndoc = json.loads(out.stdout)\ndef match_str(val, right):\n    if isinstance(right, str):\n        return val == right\n    if isinstance(right, dict) and 'set' in right:\n        return any(match_str(val, x) for x in right['set'])\n    return False\ndef match_ip(ip, right):\n    if isinstance(right, str):\n        try:\n            return ip == ipaddress.IPv6Address(right)\n        except ValueError:\n            return False\n    if isinstance(right, dict):\n        if 'prefix' in right:\n            net = ipaddress.IPv6Network(f\"{right['prefix']['addr']}/{right['prefix']['len']}\", strict=False)\n            return ip in net\n        if 'range' in right and len(right['range']) == 2:\n            return ipaddress.IPv6Address(right['range'][0]) <= ip <= ipaddress.IPv6Address(right['range'][1])\n        if 'set' in right:\n            return any(match_ip(ip, x) for x in right['set'])\n    return False\nchains = []\nrules = {}\nfor item in doc.get('nftables', []):\n    if 'chain' in item:\n        c = item['chain']\n        if c.get('family') in ('ip6', 'inet') and c.get('type') == 'filter' and c.get('hook') == 'forward':\n            key = (c['family'], c['table'], c['name'])\n            chains.append((c.get('prio', 0), key, c.get('policy', 'accept')))\n            rules[key] = []\n    elif 'rule' in item:\n        r = item['rule']\n        key = (r['family'], r['table'], r['chain'])\n        if key in rules:\n            rules[key].append(r.get('expr', []))\nchains.sort(key=lambda x: x[0])\ndef eval_pkt(iif, saddr, expect_drop):\n    for _, key, policy in chains:\n        verdict = policy\n        for exprs in rules[key]:\n            action = None\n            for e in exprs:\n                if 'accept' in e:\n                    action = 'accept'\n                elif 'drop' in e or 'reject' in e:\n                    action = 'drop'\n            if not action:\n                continue\n            matched = True\n            for e in exprs:\n                if 'match' not in e:\n                    continue\n                m = e['match']\n                left, op, right = m.get('left'), m.get('op', '=='), m.get('right')\n                if left == {'meta': {'key': 'iifname'}}:\n                    res = match_str(iif, right)\n                elif left == {'payload': {'protocol': 'ip6', 'field': 'saddr'}}:\n                    res = match_ip(saddr, right)\n                else:\n                    res = (action == 'accept') if expect_drop else (action == 'drop')\n                if op == '!=':\n                    res = not res\n                elif op not in ('==', 'in'):\n                    res = (action == 'accept') if expect_drop else (action == 'drop')\n                if not res:\n                    matched = False\n                    break\n            if matched:\n                verdict = action\n                break\n        if verdict == 'drop':\n            return 'drop'\n    return 'accept'\nverdicts = (\n    eval_pkt('eth0', own_cli, False) == 'accept',\n    eval_pkt('eth0', own_lnk, False) == 'accept',\n    eval_pkt('eth0', other_cli, True) == 'drop',\n    eval_pkt('eth0', bogus, True) == 'drop',\n)\nsys.exit(0 if all(verdicts) else 1)\nPY\n}\ncomprueba \"el filtro de entrada de isp-a sigue descartando orígenes ajenos a su prefijo\" bcp38_ok 3fff:550:a:100::10 3fff:550:ffff:a::1 3fff:560:b:200::10"
+      },
+      {
+        "node": "isp-b",
+        "marca": "node:isp-b",
+        "script": "bcp38_ok() {\n  python3 - \"$1\" \"$2\" \"$3\" <<'PY'\nimport ipaddress, json, subprocess, sys\nown_cli = ipaddress.IPv6Address(sys.argv[1])\nown_lnk = ipaddress.IPv6Address(sys.argv[2])\nother_cli = ipaddress.IPv6Address(sys.argv[3])\nbogus = ipaddress.IPv6Address('3fff:999::1')\nout = subprocess.run(['nft', '-j', 'list', 'ruleset'], capture_output=True, text=True, timeout=5)\nif out.returncode != 0:\n    sys.exit(1)\ndoc = json.loads(out.stdout)\ndef match_str(val, right):\n    if isinstance(right, str):\n        return val == right\n    if isinstance(right, dict) and 'set' in right:\n        return any(match_str(val, x) for x in right['set'])\n    return False\ndef match_ip(ip, right):\n    if isinstance(right, str):\n        try:\n            return ip == ipaddress.IPv6Address(right)\n        except ValueError:\n            return False\n    if isinstance(right, dict):\n        if 'prefix' in right:\n            net = ipaddress.IPv6Network(f\"{right['prefix']['addr']}/{right['prefix']['len']}\", strict=False)\n            return ip in net\n        if 'range' in right and len(right['range']) == 2:\n            return ipaddress.IPv6Address(right['range'][0]) <= ip <= ipaddress.IPv6Address(right['range'][1])\n        if 'set' in right:\n            return any(match_ip(ip, x) for x in right['set'])\n    return False\nchains = []\nrules = {}\nfor item in doc.get('nftables', []):\n    if 'chain' in item:\n        c = item['chain']\n        if c.get('family') in ('ip6', 'inet') and c.get('type') == 'filter' and c.get('hook') == 'forward':\n            key = (c['family'], c['table'], c['name'])\n            chains.append((c.get('prio', 0), key, c.get('policy', 'accept')))\n            rules[key] = []\n    elif 'rule' in item:\n        r = item['rule']\n        key = (r['family'], r['table'], r['chain'])\n        if key in rules:\n            rules[key].append(r.get('expr', []))\nchains.sort(key=lambda x: x[0])\ndef eval_pkt(iif, saddr, expect_drop):\n    for _, key, policy in chains:\n        verdict = policy\n        for exprs in rules[key]:\n            action = None\n            for e in exprs:\n                if 'accept' in e:\n                    action = 'accept'\n                elif 'drop' in e or 'reject' in e:\n                    action = 'drop'\n            if not action:\n                continue\n            matched = True\n            for e in exprs:\n                if 'match' not in e:\n                    continue\n                m = e['match']\n                left, op, right = m.get('left'), m.get('op', '=='), m.get('right')\n                if left == {'meta': {'key': 'iifname'}}:\n                    res = match_str(iif, right)\n                elif left == {'payload': {'protocol': 'ip6', 'field': 'saddr'}}:\n                    res = match_ip(saddr, right)\n                else:\n                    res = (action == 'accept') if expect_drop else (action == 'drop')\n                if op == '!=':\n                    res = not res\n                elif op not in ('==', 'in'):\n                    res = (action == 'accept') if expect_drop else (action == 'drop')\n                if not res:\n                    matched = False\n                    break\n            if matched:\n                verdict = action\n                break\n        if verdict == 'drop':\n            return 'drop'\n    return 'accept'\nverdicts = (\n    eval_pkt('eth0', own_cli, False) == 'accept',\n    eval_pkt('eth0', own_lnk, False) == 'accept',\n    eval_pkt('eth0', other_cli, True) == 'drop',\n    eval_pkt('eth0', bogus, True) == 'drop',\n)\nsys.exit(0 if all(verdicts) else 1)\nPY\n}\ncomprueba \"el filtro de entrada de isp-b sigue descartando orígenes ajenos a su prefijo\" bcp38_ok 3fff:560:b:200::10 3fff:560:ffff:b::1 3fff:550:a:100::10"
+      }
+    ]
+  },
+  {
+    "id": "ipv6-averia-rdnss-bind",
+    "reto": "ipv6-averia-rdnss-bind",
+    "title": "Sin resolución interna en los puestos de la LAN",
+    "briefing": "En Nortea Logística, los puestos de la `lan` (`3fff:570:1:1::/64`) se configuran por SLAAC: del anuncio de router de `r` reciben su dirección IPv6 y el servidor DNS (opción RDNSS). En esta imagen no hay `rdnssd`, así que ese DNS no aparece en `/etc/resolv.conf`: se consulta directamente contra la dirección anunciada. Desde `pc`, `intranet.lab.example` no resuelve. La política de la empresa exige que el anuncio de router entregue **un único** servidor DNS IPv6: el de `dns`, autoritativo de la zona `lab.example` en la red de servicios (`3fff:570:0:53::/64`, con `192.0.2.35` para IPv4). El servidor DNS antiguo (`3fff:570:0:53::9`) está retirado y esa dirección no debe volver a asignarse a nadie. `dns` debe seguir resolviendo la zona por IPv4. Tienes terminal como root en `r` y en `dns` (y puedes probar desde `pc`); aquí no hay systemd, los demonios se relanzan o recargan a mano.",
+    "hints": [
+      "En `pc`, mira la dirección IPv6 de la interfaz y el anuncio de router que recibe (`rdisc6 -1 eth0`); en `r`, revisa qué servidor DNS se anuncia a la LAN; en `dns`, comprueba qué dirección IPv6 tiene la interfaz y si `named` atiende también por IPv6 (`ss -uln`). Consulta siempre el servidor anunciado con `dig -6` y `@` delante de su dirección: en esta imagen no hay `rdnssd` y no aparecerá en `/etc/resolv.conf`.",
+      "Hay dos fallos en equipos distintos: (a) en `r`, el bloque `RDNSS` de `/etc/radvd.conf` anuncia el servidor DNS antiguo (`3fff:570:0:53::9`), que ya no tiene nadie, en vez del de `dns` (`3fff:570:0:53::35`); (b) en `dns`, `/etc/bind/named.conf.options` tiene `listen-on-v6 { none; };`, así que `named` no abre el puerto 53 en IPv6 aunque la máquina tenga dirección.",
+      "En `r`, deja un solo bloque `RDNSS 3fff:570:0:53::35 { AdvRDNSSLifetime 20; };` en `/etc/radvd.conf` y relanza el demonio (`pkill -x radvd; sleep 1; radvd -u radvd`). En `dns`, cambia `listen-on-v6 { none; };` por `listen-on-v6 { any; };` (o `{ 3fff:570:0:53::35; }`) en `/etc/bind/named.conf.options` y recarga BIND con `rndc reload` (o relanza con `pkill -x named; sleep 1; named -u bind`). Desde `pc`, solicita un anuncio nuevo con `rdisc6 -1 eth0` y comprueba la resolución con `dig -6 @3fff:570:0:53::35 AAAA intranet.lab.example`."
+    ],
+    "solution_summary": "1. El anuncio de router de `r` llevaba una opción RDNSS con la dirección del servidor DNS antiguo (`3fff:570:0:53::9`), retirado y sin ningún equipo detrás: los puestos recibían un resolutor que no responde. Según RFC 8106 (opción RDNSS en los Router Advertisements), el router debe anunciar únicamente el servidor DNS vigente, `3fff:570:0:53::35`.\n2. En `dns`, `named` tenía `listen-on-v6 { none; };` en `/etc/bind/named.conf.options`, de modo que no abría el puerto 53 sobre IPv6 aunque la máquina tuviera dirección IPv6: las consultas al RDNSS por IPv6 recibían rechazo de conexión.\n3. Con un único bloque `RDNSS 3fff:570:0:53::35 { AdvRDNSSLifetime 20; };` en `/etc/radvd.conf` (relanzando `radvd`) y `listen-on-v6 { any; };` (o `{ 3fff:570:0:53::35; }`) seguido de `rndc reload` en `dns`, `pc` recibe el RDNSS correcto y resuelve `intranet.lab.example` (`3fff:570:0:53::80`) por IPv6, mientras la zona sigue resolviendo por IPv4 y la dirección del servidor retirado permanece libre.",
+    "difficulty": "Intermedio",
+    "points": 250,
+    "estimated_min": 25,
+    "tipo": "averia",
+    "certs": [
+      "IPv6"
+    ],
+    "objetivos_lpi": [],
+    "tags": [
+      "IPv6",
+      "radvd",
+      "RDNSS",
+      "BIND",
+      "RFC 8106"
+    ],
+    "category": "IPv6 · Operación",
+    "blind_alert": "INCIDENCIA [RED] · Los puestos de la LAN no resuelven el nombre interno de la empresa.",
+    "redes": [
+      "lan",
+      "srv"
+    ],
+    "red_modo": "manual",
+    "nodos": [
+      {
+        "role": "r",
+        "distro": "redes",
+        "redes": [
+          "lan",
+          "srv"
+        ],
+        "ips": {
+          "lan": "3fff:570:1:1::1",
+          "srv": "3fff:570:0:53::1"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "sysctl_rw": true,
+        "preparar": "ip link set eth0 up\nip link set eth1 up\nsysctl -qw net.ipv6.conf.all.disable_ipv6=0 net.ipv6.conf.eth0.disable_ipv6=0 net.ipv6.conf.eth1.disable_ipv6=0\nsysctl -qw net.ipv6.conf.all.accept_ra=0 net.ipv6.conf.eth0.accept_ra=0 net.ipv6.conf.eth1.accept_ra=0\nsysctl -qw net.ipv6.conf.all.forwarding=1\nip -6 addr add 3fff:570:1:1::1/64 dev eth0 nodad\nip -6 addr add 3fff:570:0:53::1/64 dev eth1 nodad\nip addr add 192.0.2.1/24 dev eth1\ncat > /etc/radvd.conf <<'EOF'\ninterface eth0 {\n    AdvSendAdvert on;\n    MinRtrAdvInterval 3;\n    MaxRtrAdvInterval 10;\n    AdvDefaultLifetime 30;\n    RDNSS 3fff:570:0:53::9 {\n        AdvRDNSSLifetime 20;\n    };\n    prefix 3fff:570:1:1::/64 {\n        AdvOnLink on;\n        AdvAutonomous on;\n        AdvValidLifetime 300;\n        AdvPreferredLifetime 150;\n    };\n};\nEOF\nradvd -u radvd\nfor i in $(seq 1 20); do pgrep -x radvd >/dev/null && break; sleep 0.5; done\npgrep -x radvd >/dev/null || { echo 'radvd no arranca' >&2; exit 1; }",
+        "runs": "Router · anuncia por RA el prefijo de la LAN y el DNS de los puestos",
+        "look": [
+          "los anuncios de router que salen a la LAN",
+          "las direcciones de las interfaces",
+          "el estado de los demonios"
+        ]
+      },
+      {
+        "role": "dns",
+        "distro": "redes",
+        "redes": [
+          "srv"
+        ],
+        "ips": {
+          "srv": "3fff:570:0:53::35"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "sysctl_rw": true,
+        "preparar": "ip link set eth0 up\nsysctl -qw net.ipv6.conf.all.disable_ipv6=0 net.ipv6.conf.eth0.disable_ipv6=0\nsysctl -qw net.ipv6.conf.all.accept_ra=0 net.ipv6.conf.eth0.accept_ra=0 net.ipv6.conf.eth0.autoconf=0\nsysctl -qw net.ipv6.conf.all.forwarding=0\nip -6 addr add 3fff:570:0:53::35/64 dev eth0 nodad\nip addr add 192.0.2.35/24 dev eth0\nip -6 route add default via 3fff:570:0:53::1 dev eth0\nip route add default via 192.0.2.1 dev eth0\nmkdir -p /run/named /var/cache/bind\ncat > /etc/bind/named.conf <<'EOF'\ninclude \"/etc/bind/named.conf.options\";\ninclude \"/etc/bind/named.conf.local\";\nEOF\ncat > /etc/bind/named.conf.options <<'EOF'\noptions {\n\tdirectory \"/var/cache/bind\";\n\tlisten-on { 192.0.2.35; 127.0.0.1; };\n\tlisten-on-v6 { none; };\n\trecursion yes;\n\tallow-query { any; };\n\tallow-recursion { 3fff:570:1:1::/64; 3fff:570:0:53::/64; 192.0.2.0/24; 127.0.0.1; ::1; };\n\tdnssec-validation no;\n};\nEOF\nif [ -f /etc/bind/rndc.key ]; then\ncat >> /etc/bind/named.conf.options <<'EOF'\ninclude \"/etc/bind/rndc.key\";\ncontrols { inet 127.0.0.1 port 953 allow { 127.0.0.1; } keys { \"rndc-key\"; }; };\nEOF\nfi\ncat > /etc/bind/named.conf.local <<'EOF'\nzone \"lab.example\" {\n\ttype master;\n\tfile \"/etc/bind/db.lab.example\";\n};\nEOF\ncat > /etc/bind/db.lab.example <<'EOF'\n$TTL 300\n@ IN SOA ns.lab.example. hostmaster.lab.example. ( 2024110101 3600 900 604800 300 )\n@ IN NS ns.lab.example.\nns IN A 192.0.2.35\nns IN AAAA 3fff:570:0:53::35\nintranet IN A 192.0.2.80\nintranet IN AAAA 3fff:570:0:53::80\nEOF\nchown bind:bind /etc/bind/db.lab.example /etc/bind/named.conf /etc/bind/named.conf.local /etc/bind/named.conf.options\nchown -R bind:bind /run/named /var/cache/bind\nnamed -u bind\nfor i in $(seq 1 30); do dig -4 +short +time=1 +tries=1 @192.0.2.35 A intranet.lab.example 2>/dev/null | grep -qx '192.0.2.80' && break; sleep 0.5; done\ndig -4 +short +time=1 +tries=1 @192.0.2.35 A intranet.lab.example 2>/dev/null | grep -qx '192.0.2.80' || { echo 'named no responde en IPv4' >&2; exit 1; }",
+        "runs": "Servidor DNS autoritativo de la zona lab.example",
+        "look": [
+          "la configuración del servidor DNS",
+          "las direcciones IPv6 e IPv4 de la interfaz"
+        ]
+      },
+      {
+        "role": "pc",
+        "distro": "redes",
+        "redes": [
+          "lan"
+        ],
+        "ips": {
+          "lan": "SLAAC"
+        },
+        "caps": [
+          "NET_ADMIN",
+          "NET_RAW"
+        ],
+        "sysctl_rw": true,
+        "preparar": "ip link set eth0 up\nsysctl -qw net.ipv6.conf.all.disable_ipv6=0 net.ipv6.conf.eth0.disable_ipv6=0\nsysctl -qw net.ipv6.conf.all.forwarding=0 net.ipv6.conf.eth0.forwarding=0\nsysctl -qw net.ipv6.conf.eth0.autoconf=1 net.ipv6.conf.eth0.accept_ra=1 net.ipv6.conf.eth0.use_tempaddr=0 net.ipv6.conf.eth0.addr_gen_mode=0\nfor i in $(seq 1 30); do\n  ip -6 -o addr show dev eth0 scope global -tentative | grep -q 'inet6 3fff:570:1:1:' && ip -6 route show default | grep -q '^default via' && break\n  rdisc6 -1 -w 1500 eth0 >/dev/null 2>&1 || true\n  sleep 1\ndone\nip -6 -o addr show dev eth0 scope global -tentative | grep -q 'inet6 3fff:570:1:1:' && ip -6 route show default | grep -q '^default via' || { echo 'pc sin SLAAC o ruta por defecto' >&2; exit 1; }",
+        "runs": "Puesto de trabajo · obtiene dirección por SLAAC en la LAN",
+        "look": [
+          "la configuración IPv6 de la interfaz",
+          "el anuncio de router recibido",
+          "la resolución de intranet.lab.example"
+        ]
+      }
+    ],
+    "enlaces": [
+      {
+        "from": "pc",
+        "to": "r",
+        "via": "ethernet lan"
+      },
+      {
+        "from": "r",
+        "to": "dns",
+        "via": "ethernet srv"
+      }
+    ],
+    "comprobar": [
+      {
+        "node": "pc",
+        "marca": "node:pc",
+        "script": "RA_OUT=\"\"\nfor i in 1 2 3; do\n  RA_OUT=\"$(rdisc6 -1 -w 3000 eth0 2>/dev/null || true)\"\n  grep -qi 'Hop limit' <<<\"$RA_OUT\" && break\n  sleep 1\ndone\nrdnss_activos() {\n  python3 - \"$RA_OUT\" <<'PY'\nimport ipaddress, re, sys\nlines = sys.argv[1].splitlines()\nactivos = []\npend = []\nfor raw in lines:\n    m = re.match(r'^\\s*Recursive DNS server\\s*:\\s*(\\S+)', raw, re.I)\n    if m:\n        try:\n            pend.append(str(ipaddress.IPv6Address(m.group(1))))\n        except ValueError:\n            pend.append(m.group(1).strip().lower())\n        continue\n    ml = re.match(r'^\\s*DNS servers? lifetime\\s*:\\s*(\\S+)', raw, re.I)\n    if ml:\n        val = ml.group(1).lower()\n        vivo = (val == \"infinite\") or (val.isdigit() and int(val) > 0)\n        if vivo:\n            activos.extend(pend)\n        pend = []\nif pend:\n    activos.extend(pend)\nfor a in activos:\n    print(a)\nPY\n}\nunico() {\n  local lista\n  lista=\"$(rdnss_activos)\"\n  [ -n \"$lista\" ] && [ \"$(wc -l <<<\"$lista\")\" -eq 1 ]\n}\nes_el_del_servidor() {\n  local lista\n  lista=\"$(rdnss_activos)\"\n  [ \"$lista\" = \"3fff:570:0:53::35\" ]\n}\nresuelve() {\n  local lista d resp\n  lista=\"$(rdnss_activos)\"\n  [ -n \"$lista\" ] || return 1\n  while IFS= read -r d; do\n    [ -n \"$d\" ] || continue\n    resp=\"$(dig -6 +short +time=2 +tries=1 @\"$d\" AAAA intranet.lab.example 2>/dev/null || true)\"\n    python3 - \"$resp\" <<'PY' || return 1\nimport ipaddress, sys\nwant = ipaddress.IPv6Address(\"3fff:570:0:53::80\")\nfor line in sys.argv[1].splitlines():\n    s = line.strip()\n    if not s:\n        continue\n    try:\n        if ipaddress.IPv6Address(s) == want:\n            sys.exit(0)\n    except ValueError:\n        pass\nsys.exit(1)\nPY\n  done <<<\"$lista\"\n  return 0\n}\nsin_retirado() {\n  ! ping -6 -c1 -W1 3fff:570:0:53::9 >/dev/null 2>&1 || return 1\n  local r\n  r=\"$(dig -6 +short +time=1 +tries=1 @3fff:570:0:53::9 AAAA intranet.lab.example 2>/dev/null | grep -v '^;' | tr -d '[:space:]')\"\n  [ -z \"$r\" ]\n}\ncomprueba \"el anuncio de router de la LAN entrega un único servidor DNS IPv6\" unico\ncomprueba \"el servidor DNS anunciado a la LAN es el de dns\" es_el_del_servidor\ncomprueba \"pc resuelve intranet.lab.example por IPv6\" resuelve\ncomprueba \"la dirección del servidor DNS retirado no responde en la red\" sin_retirado"
+      },
+      {
+        "node": "r",
+        "marca": "node:r",
+        "script": "ipv4_ok() { [ \"$(dig -4 +short +time=2 +tries=1 @192.0.2.35 A intranet.lab.example 2>/dev/null | grep -v '^;' | head -n1)\" = \"192.0.2.80\" ]; }\ncomprueba \"el DNS sigue resolviendo la zona por IPv4\" ipv4_ok\ncomprueba \"el servicio de anuncios de router sigue en marcha\" pgrep -x radvd"
+      },
+      {
+        "node": "dns",
+        "marca": "node:dns",
+        "script": "sin_dir_retirada() {\n  python3 - <<'PY'\nimport ipaddress, subprocess, sys\nout = subprocess.check_output([\"ip\", \"-6\", \"-o\", \"addr\", \"show\"], text=True)\nretirado = ipaddress.IPv6Address(\"3fff:570:0:53::9\")\nfor line in out.splitlines():\n    parts = line.split()\n    if \"inet6\" not in parts:\n        continue\n    addr = parts[parts.index(\"inet6\") + 1]\n    try:\n        if ipaddress.IPv6Interface(addr).ip == retirado:\n            sys.exit(1)\n    except ValueError:\n        pass\nsys.exit(0)\nPY\n}\ncomprueba \"el servidor DNS sigue en marcha\" pgrep -x named\ncomprueba \"dns no tiene asignada la dirección del servidor DNS retirado\" sin_dir_retirada"
+      }
+    ]
+  }
+]

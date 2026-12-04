@@ -103,6 +103,10 @@ class LaunchRequest(BaseModel):
     record: bool = True  # False = lanzamiento de prueba: no suma XP ni historial
 
 
+class StepRequest(BaseModel):
+    step: str | None = None  # id del paso; sin él, el paso actual
+
+
 class MentorRequest(BaseModel):
     question: str = ""
     lang: str = "es"
@@ -190,6 +194,24 @@ async def api_reveal() -> JSONResponse:
 @app.post("/api/lab/giveup")
 async def api_giveup() -> JSONResponse:
     res = engine.give_up()
+    if not res.get("ok"):
+        return JSONResponse({"ok": False, "error": res["error"]}, status_code=res.get("status", 400))
+    return JSONResponse(res)
+
+
+@app.post("/api/lab/step/verify")
+async def api_step_verify(req: StepRequest | None = None) -> JSONResponse:
+    """Laboratorio guiado: comprueba un paso (por defecto el actual)."""
+    res = engine.verify_step(req.step if req else None)
+    if not res.get("ok"):
+        return JSONResponse({"ok": False, "error": res["error"]}, status_code=res.get("status", 400))
+    return JSONResponse(res)
+
+
+@app.post("/api/lab/step/giveup")
+async def api_step_giveup(req: StepRequest | None = None) -> JSONResponse:
+    """Laboratorio guiado: «Me rindo» en un paso (por defecto el actual); enseña su solución."""
+    res = engine.give_up_step(req.step if req else None)
     if not res.get("ok"):
         return JSONResponse({"ok": False, "error": res["error"]}, status_code=res.get("status", 400))
     return JSONResponse(res)
