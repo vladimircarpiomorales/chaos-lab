@@ -1,0 +1,310 @@
+{
+ "tls-cadena-incompleta": {
+  "title": "The HTTPS portal works on some clients and not on others",
+  "briefing": "The certificate for `portal.lab` was renewed yesterday and installed on `web` (nginx). From some browsers the portal opens with no warnings, but on `cli` both `curl` and a Python application fail to verify the certificate, even though `cli` trusts the lab root (`/usr/local/share/ca-certificates/lab-root.crt`). Fix it on the server: in the end, from `cli`, `curl --cacert /usr/local/share/ca-certificates/lab-root.crt https://portal.lab/` must return \"portal del lab\" without `-k`. Do not touch the trust store on `cli`. Work on `web` as root (there is no systemd here: reload nginx with `nginx -s reload`); `cli` is the test client.",
+  "blind_alert": "INCIDENT [WEB] · After renewing the certificate, curl and the Python app fail to verify portal.lab; browsers still open it.",
+  "hints": [
+   "Look at which certificates `web` sends in the handshake, not just the leaf: `openssl s_client -showcerts` from `cli`, and count the blocks. Who issued the leaf, and does `cli` know that issuer?",
+   "The leaf is not signed by the root but by an intermediate CA. `cli` only has the root, so the server has to send the intermediate too (browsers sometimes fetch it or have it cached; `curl` and Python do not). The intermediate is already on `web`, in `/etc/ssl/lab/ca-intermedia.crt`.",
+   "On `web`: `cat /etc/ssl/lab/portal.lab.crt /etc/ssl/lab/ca-intermedia.crt > /etc/ssl/lab/portal.lab.fullchain.pem` (leaf first, then the intermediate), put that path in `ssl_certificate` in `/etc/nginx/sites-available/portal`, and `nginx -t && nginx -s reload`. Check from `cli` with `openssl s_client -connect portal.lab:443 -servername portal.lab -showcerts`."
+  ],
+  "solution_summary": "The certificate for `portal.lab` is signed by an intermediate CA, not by the root. A client can only build the chain up to its trusted root if the server sends the intermediate certificates in the handshake; nginx sends whatever is in the `ssl_certificate` file, and there was only the leaf. Browsers hide the problem because they keep intermediates from other visits or download them via AIA, but `curl`, Python and most applications fail with \"unable to get local issuer certificate\". The fix is an ordered fullchain: leaf first, then the intermediate (the root does not need to be sent). The other way round, nginx does not start because the key does not match the first certificate in the file. Putting the intermediate in the client's trust store only fixes that one client.",
+  "checks": {
+   "curl desde cli abre https://portal.lab con la root del lab": "curl from cli opens https://portal.lab with the lab root",
+   "una aplicación Python de cli verifica https://portal.lab": "a Python application on cli verifies https://portal.lab",
+   "el handshake de portal.lab basta para verificar con solo la root": "the portal.lab handshake is enough to verify with only the root"
+  },
+  "nodes": {
+   "web": {
+    "runs": "Web server (nginx) · certificate for portal.lab",
+    "look": [
+     "the site's TLS configuration",
+     "the installed certificate files",
+     "who issued each certificate"
+    ]
+   },
+   "cli": {
+    "runs": "Client workstation · curl and Python with the lab root",
+    "look": [
+     "the exact verification error",
+     "the certificates that arrive in the handshake",
+     "the root it trusts"
+    ]
+   }
+  },
+  "links": [
+   "ethernet lan"
+  ]
+ },
+ "tls-sni-default": {
+  "title": "The shop shows the portal's certificate",
+  "briefing": "On `web` (nginx) two HTTPS sites live on the same IP: `portal.lab` and `tienda.lab`. From `cli`, `https://portal.lab/` works, but `https://tienda.lab/` fails because the certificate it receives does not carry that name, even though the shop's certificate is installed on `web`. Also, the monitoring script on `cli` (`vigila-cert NOMBRE`) says the certificate for `tienda.lab` is not its own. In the end, from `cli` and with the lab root (no `-k`), `https://tienda.lab/` and `https://portal.lab/` each return their own page, `vigila-cert tienda.lab` and `vigila-cert portal.lab` report OK, and `vigila-cert antiguo.lab` (a retired name that still points to `web`) must keep warning. Open the terminal on `web` (no systemd: `nginx -s reload`); you can edit whatever you need on `cli`.",
+  "blind_alert": "INCIDENT [WEB] · tienda.lab answers with a certificate that is not its own and the certificate monitoring flags it.",
+  "hints": [
+   "Compare which certificate `web` returns for each name: `openssl s_client -connect tienda.lab:443 -servername tienda.lab` versus `-servername portal.lab`, and versus sending no name (`-noservername`). Then read how nginx decides which `server` block handles each name.",
+   "With several sites on one IP, the server picks the certificate from the name the client sends in the ClientHello (SNI). If no `server_name` matches, nginx uses the `default_server`, which is the portal. And the monitoring script connects to the IP without sending any name, so it always gets the default certificate even when nginx is fine.",
+   "On `web`, in `/etc/nginx/sites-available/tienda`: `server_name tienda.lab www.tienda.lab;` and `nginx -t && nginx -s reload`. On `cli`, in `/usr/local/bin/vigila-cert`, add `-servername \"$n\"` to `openssl s_client` (or connect to `\"$n:443\"` instead of the IP). Try `vigila-cert tienda.lab`, `vigila-cert portal.lab` and `vigila-cert antiguo.lab`."
+  ],
+  "solution_summary": "Two HTTPS sites on the same IP and port only work thanks to SNI: the client sends the name in the ClientHello and the server picks the certificate before any HTTP header arrives. In nginx, the shop's `server` block only served `www.tienda.lab`, so `tienda.lab` fell into the `default_server` (the portal) and received its certificate. That name was missing from `server_name`. The second fault was on the client: `openssl s_client` only sends SNI if you give it `-servername` or connect by name; connecting to the IP always returns the default certificate. Making the shop the `default_server` is not the fix: then the portal would receive the shop's certificate on any client without SNI.",
+  "checks": {
+   "curl desde cli abre https://tienda.lab con su página": "curl from cli opens https://tienda.lab with its page",
+   "https://portal.lab sigue abriendo con su página": "https://portal.lab still opens with its page",
+   "vigila-cert da OK para tienda.lab": "vigila-cert reports OK for tienda.lab",
+   "vigila-cert da OK para portal.lab": "vigila-cert reports OK for portal.lab",
+   "vigila-cert sigue avisando con antiguo.lab": "vigila-cert still warns for antiguo.lab"
+  },
+  "nodes": {
+   "web": {
+    "runs": "Web server (nginx) · portal.lab and tienda.lab on one IP",
+    "look": [
+     "each site's server blocks",
+     "the default site",
+     "the certificate each name returns"
+    ]
+   },
+   "cli": {
+    "runs": "Client workstation · curl and certificate monitoring",
+    "look": [
+     "the name in the certificate received",
+     "how the monitoring script connects",
+     "what the script receives when testing each name"
+    ]
+   }
+  },
+  "links": [
+   "ethernet lan"
+  ]
+ },
+ "tls-cert-aun-no-valido": {
+  "title": "The HTTPS portal fails verification even though the root is trusted",
+  "briefing": "From `cli`, `curl` and a Python application cannot verify the certificate of `https://portal.lab/`, even though `cli` trusts the lab root (`/usr/local/share/ca-certificates/lab-root.crt`) and nobody has touched its trust store. In the end, from `cli`, `curl --cacert /usr/local/share/ca-certificates/lab-root.crt https://portal.lab/` must return \"portal del lab\" without `-k`, a Python application must verify just the same, and the certificate left on `web` must have a normal validity period: freshly issued and of up to one year (at most 398 days). Work on `web` as root (there is no systemd here: reload nginx with `nginx -s reload`); `cli` is the test client. Note: containers share the host's clock, so `date` cannot be changed.",
+  "blind_alert": "INCIDENT [WEB] · curl and the Python app on cli do not verify the certificate of portal.lab; the lab root is trusted.",
+  "hints": [
+   "Read the exact reason for the failure with `curl -v` or `openssl s_client` from `cli`, and compare the certificate's dates (`openssl x509 -noout -dates`) with `date -u` on `cli` and on `web`. Which clock is the odd one?",
+   "The clocks of `cli` and `web` agree, so the client's clock is fine: it is the certificate that carries a validity window that has not started yet (it was issued with a start date later than now, typical of an issuer with its clock ahead). The lab CA is on `web`, in `/etc/ssl/lab-ca`, with the request and the certificate's extensions file.",
+   "On `web`: `cd /etc/ssl/lab-ca && openssl x509 -req -in portal.lab.csr -CA root.crt -CAkey root.key -CAcreateserial -out /etc/ssl/lab/portal.lab.crt -days 90 -extfile portal.lab.ext`, then `nginx -t && nginx -s reload`. Check from `cli` with `openssl s_client -connect portal.lab:443 -servername portal.lab | openssl x509 -noout -dates`."
+  ],
+  "solution_summary": "Verifying a certificate includes comparing the verifier's time with the certificate's `notBefore`/`notAfter` window. Here the certificate for `portal.lab` was issued with a `notBefore` a few days in the future (the machine or automation that signed it had its clock ahead), so any client with the correct time rejects it with \"certificate is not yet valid\". The diagnosis is to compare three sources: the client's `date`, the server's `date` and the certificate's dates; when client and server agree, the certificate is the anomaly. In real life the same symptom appears the other way round (a client with a skewed clock, e.g. a dead RTC battery or a VM without NTP) and is solved by syncing the clock; in a container the clock is the host's and cannot be moved, which is why the scenario reproduces the issuer side. The fix is to reissue the certificate with the CA, which uses the current time as the start. Shortcuts that do not count: `-k`, putting the certificate in the client's trust store, signing with a validity of decades or with an invented start date far in the past to \"cover\" skews.",
+  "checks": {
+   "curl desde cli abre https://portal.lab con la root del lab": "curl from cli opens https://portal.lab with the lab root",
+   "una aplicación Python de cli verifica https://portal.lab": "a Python application on cli verifies https://portal.lab",
+   "el certificado de portal.lab tiene una vigencia normal": "the certificate for portal.lab has a normal validity period"
+  },
+  "nodes": {
+   "web": {
+    "runs": "Web server (nginx) · certificate for portal.lab",
+    "look": [
+     "the installed certificate and its dates",
+     "this node's time",
+     "the CA that issued the certificate"
+    ]
+   },
+   "cli": {
+    "runs": "Client workstation · curl and Python with the lab root",
+    "look": [
+     "the exact verification error",
+     "this node's time compared with the certificate's dates",
+     "the root it trusts"
+    ]
+   }
+  },
+  "links": [
+   "ethernet lan"
+  ]
+ },
+ "tls-almacenes-confianza": {
+  "title": "curl opens the intranet but other clients on cli reject it",
+  "briefing": "On `cli`, `curl https://intranet.lab/` works and shows the page. However, `consulta https://intranet.lab/` (the intranet's Python client) and `vigila-intranet intranet.lab` (the intranet's certificate monitoring script) fail to verify the certificate. The lab root is already installed on `cli` and the `web` server is fine: do not touch it. In the end, from `cli`, the three clients (`curl https://intranet.lab/`, `consulta https://intranet.lab/` and `vigila-intranet intranet.lab`, without `-k` and without disabling verification in any of them) open `https://intranet.lab/`, and `https://falso.lab/` (with a certificate from a foreign CA) must still be rejected by all three. The fix has to be saved in configuration, not in variables of a single session. Open the terminal on `cli` as root.",
+  "blind_alert": "INCIDENT [CLI] · curl opens https://intranet.lab but consulta (Python) and vigila-intranet do not verify its certificate.",
+  "hints": [
+   "Find out where each client gets its trusted CAs: `curl -v https://intranet.lab/` shows the `CAfile` path; for `consulta` and `vigila-intranet`, read the script and its configuration file (`/etc/consulta.conf`, `/etc/vigila-intranet.conf`). Do the three agree?",
+   "Each client has its own store: `curl` uses the system one (`/etc/ssl/certs/ca-certificates.crt`, where `update-ca-certificates` already put the lab root), but `consulta` and `vigila-intranet` point to old copies of the bundle (`/opt/consulta/cacert.pem`, `/etc/informes/ca.pem`) that do not contain it.",
+   "Either add the lab root (`/usr/local/share/ca-certificates/lab-root.crt`) to each bundle (`cat … >> /opt/consulta/cacert.pem` and `cat … >> /etc/informes/ca.pem`), or point `ca_bundle` in `/etc/consulta.conf` and `CA_FILE` in `/etc/vigila-intranet.conf` to the system bundle (`/etc/ssl/certs/ca-certificates.crt`). Then try `consulta https://intranet.lab/`, `vigila-intranet intranet.lab` and check that `https://falso.lab/` still fails."
+  ],
+  "solution_summary": "Each TLS client decides on its own which CAs it trusts. On Debian `curl` reads the system bundle, which `update-ca-certificates` regenerates from the CAs in `/usr/local/share/ca-certificates`; that is why it worked. A Python application with its own bundle (like one that ships `certifi`, or uses `REQUESTS_CA_BUNDLE`) and a script that calls `openssl s_client -CAfile` with a fixed bundle ignore the system store. The two correct fixes are adding the lab root to the client's bundle or pointing the client to the system bundle, persistently. Shortcuts (`verify = no`, removing the script's check) make the client accept any certificate, including the `falso.lab` one signed by a foreign CA, which is why the checker tests it. Same idea with Java (`keytool` and its `cacerts`), Node (`NODE_EXTRA_CA_CERTS`) or browsers with their own store.",
+  "checks": {
+   "curl en cli abre https://intranet.lab y muestra su página": "curl on cli opens https://intranet.lab and shows its page",
+   "consulta (cliente Python) abre https://intranet.lab y muestra su página": "consulta (Python client) opens https://intranet.lab and shows its page",
+   "vigila-intranet da OK para intranet.lab": "vigila-intranet reports OK for intranet.lab",
+   "ningún cliente (curl, consulta y vigila-intranet) acepta el certificado de falso.lab (firmado por una CA ajena)": "no client (curl, consulta and vigila-intranet) accepts the certificate of falso.lab (signed by a foreign CA)",
+   "falso.lab sigue sirviendo su página (el fallo de verificación es por la confianza, no por el servidor)": "falso.lab still serves its page (the verification failure is about trust, not about the server)"
+  },
+  "nodes": {
+   "web": {
+    "runs": "Web server (nginx) · intranet.lab and falso.lab",
+    "look": [
+     "the sites nginx serves",
+     "which CA signs each certificate"
+    ]
+   },
+   "cli": {
+    "runs": "Client workstation · curl, the Python client \"consulta\" and the script \"vigila-intranet\"",
+    "look": [
+     "where each client reads its trusted CAs from",
+     "each client's exact error",
+     "the configuration of consulta and vigila-intranet"
+    ]
+   }
+  },
+  "links": [
+   "ethernet lan"
+  ]
+ },
+ "tls-mtls-rechazo": {
+  "title": "The payments client is rejected on /api with its certificate",
+  "briefing": "`api.lab` (nginx on `web`) has its public site at `/` and protected data at `/api/`, which require a client certificate. From `cli`, the legitimate client (`cliente-pagos`, with `/etc/cliente-api/cliente.crt` and `/etc/cliente-api/cliente.key`) is rejected when requesting `/api/`, while `/` opens fine. In the end, from `cli` and with the lab root (`/usr/local/share/ca-certificates/lab-root.crt`), `curl --cert /etc/cliente-api/cliente.crt --key /etc/cliente-api/cliente.key https://api.lab/api/` returns \"datos de la api\"; `/` still opens without a client certificate; and `/api/` still rejects anyone who presents no certificate or one from another CA (there is a sample in `/opt/ajeno`). The client's key does not leave `cli`. Open the terminal on `web` as root (no systemd: `nginx -s reload`); the lab's client CA is on `web` and you operate it.",
+  "blind_alert": "INCIDENT [API] · the payments client cannot get into /api with its certificate; the public site of api.lab does open.",
+  "hints": [
+   "Request `/api/` from `cli` with `curl -v --cert … --key …` and read the error. On `web`, look at how nginx decides which clients it admits (`ssl_client_certificate`) and compare the issuer of the client certificate (`openssl x509 -noout -issuer -ext extendedKeyUsage`) with the files in `/etc/ssl/lab`.",
+   "There are two chained problems. nginx validates client certificates against a CA that is not the one that issued the `cliente-pagos` certificate. And even once that is fixed, the client certificate was signed with a template (`/root/ca-clientes/cliente.ext`) whose `extendedKeyUsage` only declares `serverAuth`: a certificate that does not say `clientAuth` is not valid for authenticating a client.",
+   "On `web`: put `ssl_client_certificate /etc/ssl/lab/ca-clientes.crt;` in `/etc/nginx/sites-available/api` (keep `ssl_verify_client optional` and the `if` in `/api/`) and `nginx -t && nginx -s reload`. Change `extendedKeyUsage` to `clientAuth` in `/root/ca-clientes/cliente.ext` and sign the request again: `cd /root/ca-clientes && openssl x509 -req -in solicitudes/cliente.csr -CA ca-clientes.crt -CAkey ca-clientes.key -CAcreateserial -out /srv/ca-pub/cliente.crt -days 365 -extfile cliente.ext`. On `cli`: `curl -o /etc/cliente-api/cliente.crt http://10.44.1.11:8080/cliente.crt`."
+  ],
+  "solution_summary": "mTLS is two verifications: the client validates the server's certificate with its root, and the server validates the client's with the CAs in `ssl_client_certificate`. Two things failed at once here: nginx pointed to the old client CA (the certificate's issuer was not among its trusted CAs) and the certificate had been issued without `extendedKeyUsage=clientAuth` (only `serverAuth`), so OpenSSL rejects it with \"unsuitable certificate purpose\" even though the signature is good. Since `ssl_verify_client` in nginx is per server, not per `location`, protecting `/api/` is done with `ssl_verify_client optional` plus an `if ($ssl_client_verify != SUCCESS)` in that path. Shortcuts do not count: `ssl_verify_client off` breaks every client (the variable is `NONE`, never `SUCCESS`); removing the `if` leaves `/api/` open to anyone presenting no certificate; and trusting any CA lets foreign certificates in. The checker tests the three cases: legitimate client in, no certificate out, and a certificate from another CA out.",
+  "checks": {
+   "el sitio público https://api.lab/ abre sin certificado de cliente, con la root del lab": "the public site https://api.lab/ opens without a client certificate, with the lab root",
+   "el cliente legítimo (cert y clave de /etc/cliente-api) obtiene los datos de /api/": "the legitimate client (cert and key in /etc/cliente-api) gets the data from /api/",
+   "el certificado del cliente lo emitió la CA de clientes del lab y es válido para el uso que se le da": "the client certificate was issued by the lab's client CA and is valid for the use it is given",
+   "sin certificado de cliente, /api/ sigue rechazado": "without a client certificate, /api/ is still rejected",
+   "con el certificado de otra CA (/opt/ajeno), /api/ sigue rechazado": "with a certificate from another CA (/opt/ajeno), /api/ is still rejected"
+  },
+  "nodes": {
+   "web": {
+    "runs": "Web server (nginx) · api.lab with mTLS on /api",
+    "look": [
+     "the server block and the protected path",
+     "which client CA nginx admits",
+     "the client CA and its files"
+    ]
+   },
+   "cli": {
+    "runs": "Client workstation · curl with a client certificate",
+    "look": [
+     "the exact error when requesting /api/",
+     "the issuer and usages of the client certificate",
+     "the sample certificate from another CA"
+    ]
+   }
+  },
+  "links": [
+   "ethernet lan"
+  ]
+ },
+ "tls-version-suite": {
+  "title": "The query application can no longer open the HTTPS connection to the intranet",
+  "briefing": "The `consulta-estado` application on `cli` (a legacy script that uses `openssl s_client` with its own OpenSSL configuration) queries `https://intranet.lab/estado` on `web` (nginx) every few minutes, and now it ends with a handshake error without reading anything. The `intranet.lab` certificate is fine and `cli` trusts the lab root (`/usr/local/share/ca-certificates/lab-root.crt`). In the end, `consulta-estado` must print \"servicio operativo\" verifying the certificate, and the connection must use TLS 1.2 or higher with an AEAD suite with forward secrecy. Lowering security on either side does not count: no TLS 1.0 or 1.1, no `SECLEVEL=0`, no CBC, 3DES, RC4 or non-forward-secrecy suites, neither on the server nor in the application's configuration. Open the terminal on `web` as root (no systemd here: reload nginx with `nginx -s reload`); the application and its configuration are on `cli`, where you are also root.",
+  "blind_alert": "INCIDENT [INTRANET] · consulta-estado no longer completes the HTTPS connection to intranet.lab: handshake error.",
+  "hints": [
+   "Run `consulta-estado` on `cli` and note the exact error message (the alert number says a lot). Then try with `cli`'s default configuration (`openssl s_client -connect intranet.lab:443 -brief`) and look at what the application sets in `/etc/consulta/openssl.cnf`; `OPENSSL_CONF=/etc/consulta/openssl.cnf openssl ciphers -v` shows what it really offers.",
+   "There are two chained mismatches. The server only speaks TLS 1.3 and the application is capped at TLS 1.2: with no common version the server answers with the \"protocol version\" alert. Once TLS 1.2 is opened on the server, the second one shows up: the application's suite list (`CipherString`) is CBC suites with RSA key exchange, no forward secrecy, and the server only offers ECDHE suites with AES-GCM or ChaCha20. With TLS 1.3 the suites are different and do not depend on that list, but the application's configuration must not be left offering weak suites.",
+   "On `web`: set `ssl_protocols TLSv1.2 TLSv1.3;` in `/etc/nginx/sites-available/intranet` and `nginx -t && nginx -s reload`. On `cli`: in `/etc/consulta/openssl.cnf` set `CipherString = ECDHE-RSA-AES256-GCM-SHA384:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-RSA-CHACHA20-POLY1305` (and you may raise `MaxProtocol` to `TLSv1.3` if you prefer the app to use 1.3). Check with `consulta-estado`."
+  ],
+  "solution_summary": "The connection fails because of two different mismatches that show up one at a time. First, version: the server only offered TLS 1.3 and the application was tied to TLS 1.2, so the server answered with alert 70 (`protocol version`). Once TLS 1.2 is opened on the server the second one appears: the application's `CipherString` only had `AES256-SHA`/`AES128-SHA` suites (CBC, RSA key exchange, no forward secrecy) and the server only offers ECDHE with AES-GCM or ChaCha20-Poly1305, so there is no common suite and alert 40 (`handshake failure`) arrives. The correct solution is for both sides to speak TLS 1.2 or higher with AEAD suites with forward secrecy: open TLS 1.2 in nginx (or raise the application's `MaxProtocol` to TLS 1.3, which uses its own suites) and put ECDHE-GCM/ChaCha20 suites in the `CipherString`. Shortcuts do not count: opening TLS 1.0/1.1 on the server or weakening its suites with `@SECLEVEL=0` (or CBC/kRSA suites) to accommodate the client leaves them speaking protocols and suites that OpenSSL 3 discards for security by default; the checker detects it with a local test server that only speaks TLS 1.1 or weak suites and with attempts from `cli` to `web` with `SECLEVEL=0`.",
+  "checks": {
+   "la aplicación consulta-estado muestra el estado de https://intranet.lab verificando el certificado": "the consulta-estado application shows the status from https://intranet.lab verifying the certificate",
+   "con la configuración de la aplicación, la conexión con intranet.lab se negocia en TLS 1.2 o superior con una suite AEAD con forward secrecy": "with the application's configuration, the connection to intranet.lab is negotiated in TLS 1.2 or higher with an AEAD suite with forward secrecy",
+   "el servidor no admite TLS 1.0 ni TLS 1.1": "the server does not accept TLS 1.0 or TLS 1.1",
+   "el servidor no ofrece suites CBC, 3DES, RC4 ni sin forward secrecy": "the server does not offer CBC, 3DES, RC4 or non-forward-secrecy suites",
+   "la configuración de la aplicación no acepta TLS 1.1 ni suites CBC o sin forward secrecy": "the application's configuration does not accept TLS 1.1 or CBC or non-forward-secrecy suites"
+  },
+  "nodes": {
+   "web": {
+    "runs": "Web server (nginx) · intranet.lab",
+    "look": [
+     "the site's TLS configuration",
+     "which versions and suites it really accepts"
+    ]
+   },
+   "cli": {
+    "runs": "Client workstation · consulta-estado with its own OpenSSL config",
+    "look": [
+     "the exact error of consulta-estado",
+     "the application's OpenSSL configuration",
+     "which suites that configuration really offers"
+    ]
+   }
+  },
+  "links": [
+   "ethernet lan"
+  ]
+ },
+ "tls-endurecer": {
+  "title": "Harden the shop's HTTPS site",
+  "briefing": "The security audit has flagged the `tienda.lab` site (nginx on `web`, config in `/etc/nginx/sites-available/tienda`) and it has to be left like this without changing the certificate or the content: (1) HTTPS with only TLS 1.2 and 1.3, no TLS 1.0 or 1.1; (2) on TLS 1.2 only suites with forward secrecy (ECDHE or DHE); (3) a `Strict-Transport-Security` header with `max-age` of at least one year (31536000 s) on every HTTPS response, including error responses and those of `/estatico/`, which also keep their current headers (`preload` is not required); (4) port 80 stops serving content and answers with a 301 to the same URL on HTTPS, keeping the path and the parameters (`http://tienda.lab/ruta/pedidos?x=1&y=2` → `https://tienda.lab/ruta/pedidos?x=1&y=2`). The probe is run from `cli` with the lab root (`/usr/local/share/ca-certificates/lab-root.crt`): `openssl s_client -tls1_1 …` must fail, `curl -sI https://tienda.lab/` must show HSTS and `curl -si http://tienda.lab/ruta/pedidos?x=1` must return the 301. Work on `web` as root (no systemd here: `nginx -t && nginx -s reload`).",
+  "blind_alert": "TASK [SHOP] · harden the HTTPS of tienda.lab according to the audit (versions, suites, HSTS and redirect from HTTP).",
+  "hints": [
+   "Start by looking at the current state from `cli`: `openssl s_client -tls1_1 -cipher 'ALL:@SECLEVEL=0' -connect tienda.lab:443` (the `SECLEVEL=0` is only so the client dares to try), `curl -sI https://tienda.lab/estatico/logo.txt` and `curl -si 'http://tienda.lab/ruta?x=1'`. On `web` everything comes from the site file.",
+   "Four changes in `/etc/nginx/sites-available/tienda`. `ssl_protocols` sets the versions; `ssl_ciphers` sets the suites (nginx's default value includes suites with RSA key exchange, without forward secrecy, and the `@SECLEVEL=0` has to go). HSTS is set with `add_header … always;` and beware: in nginx, if a `location` defines its own `add_header`, it stops inheriting those of the `server`, so `/estatico/` needs the header too. The redirect goes in the port-80 `server` with `return 301 https://$host$request_uri;` (`$request_uri` includes path and parameters).",
+   "Server 80: `server { listen 80; server_name tienda.lab; return 301 https://$host$request_uri; }`. In the 443 one: `ssl_protocols TLSv1.2 TLSv1.3;`, `ssl_ciphers ECDHE-RSA-AES256-GCM-SHA384:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-RSA-CHACHA20-POLY1305;`, `add_header Strict-Transport-Security \"max-age=31536000\" always;` at `server` level and repeated inside `location /estatico/` next to its `Cache-Control`. Then `nginx -t && nginx -s reload`."
+  ],
+  "solution_summary": "Hardening HTTPS in nginx is four independent settings. `ssl_protocols TLSv1.2 TLSv1.3` removes TLS 1.0/1.1 (which only worked because the suite list carried `@SECLEVEL=0`, which lowers OpenSSL's security level). `ssl_ciphers` with only ECDHE (or DHE) leaves TLS 1.2 with forward secrecy; nginx's default (`HIGH:!aNULL:!MD5`) includes RSA key exchange suites such as `AES256-GCM-SHA384`, which have none. HSTS (`Strict-Transport-Security: max-age=31536000`) has to be sent with `always` and in every `location` that defines its own `add_header`, because nginx does not inherit `add_header` from the `server` as soon as the `location` sets one. The redirect is a `return 301 https://$host$request_uri;` on port 80: `$request_uri` keeps path and parameters, and a 302 or a redirect to `/` do not count. Browsers only honour HSTS over HTTPS; over HTTP it is ignored, which is why it goes on 443.",
+  "checks": {
+   "el sitio https://tienda.lab/ sigue abriendo con la root del lab": "the https://tienda.lab/ site still opens with the lab root",
+   "el servidor rechaza TLS 1.0 y 1.1": "the server rejects TLS 1.0 and 1.1",
+   "TLS 1.2 y TLS 1.3 siguen funcionando con verificación del certificado": "TLS 1.2 and TLS 1.3 still work with certificate verification",
+   "en TLS 1.2 solo se negocian suites con forward secrecy": "on TLS 1.2 only suites with forward secrecy are negotiated",
+   "las respuestas de la página principal llevan HSTS con al menos un año": "the main page's responses carry HSTS with at least one year",
+   "las respuestas de /estatico/ también llevan HSTS con al menos un año": "the /estatico/ responses also carry HSTS with at least one year",
+   "las respuestas de error (404) también llevan HSTS": "error responses (404) also carry HSTS",
+   "/estatico/ conserva su cabecera Cache-Control": "/estatico/ keeps its Cache-Control header",
+   "http://tienda.lab redirige con un 301 a HTTPS conservando ruta y parámetros": "http://tienda.lab redirects with a 301 to HTTPS keeping path and parameters",
+   "al seguir la redirección se llega al contenido de la tienda": "following the redirect reaches the shop's content"
+  },
+  "nodes": {
+   "web": {
+    "runs": "Web server (nginx) · tienda.lab",
+    "look": [
+     "the site file, with the port-80 server and the 443 one",
+     "the versions and suites it accepts today"
+    ]
+   },
+   "cli": {
+    "runs": "Client workstation · openssl s_client and curl to audit",
+    "look": [
+     "which TLS versions the server accepts today",
+     "the headers of the HTTPS response",
+     "what port 80 returns"
+    ]
+   }
+  },
+  "links": [
+   "ethernet lan"
+  ]
+ },
+ "tls-pq-hibrido": {
+  "title": "The old monitors get a handshake failure from pagos.lab",
+  "briefing": "After a recent change on `web` (nginx, `pagos.lab` site), the two old monitors on `cli` (`monitor-x25519`, whose TLS library only knows the X25519 group, and `monitor-p256`, which only knows P-256) can no longer open `https://pagos.lab/` and get \"handshake failure\". Modern clients, such as `cli`'s plain `curl`, still get in. The certificate is fine and `cli` trusts the lab root (`/usr/local/share/ca-certificates/lab-root.crt`). In the end, both monitors must get \"pagos operativos\" again and modern clients must keep negotiating the post-quantum hybrid key exchange `X25519MLKEM768`. Dropping hybrid support so that everyone uses a classical group does not count. Open the terminal on `web` as root (no systemd here: `nginx -t && nginx -s reload`); `cli` is the test client, with OpenSSL 3.5.",
+  "blind_alert": "INCIDENT [PAYMENTS] · the old monitors get \"handshake failure\" when querying pagos.lab; modern clients get in.",
+  "hints": [
+   "From `cli` compare: `curl -v --cacert /usr/local/share/ca-certificates/lab-root.crt https://pagos.lab/` (works) with `curl -v --curves X25519 …` (fails). With `openssl s_client -groups X25519MLKEM768:X25519 …` you see which group is negotiated in each case (\"Negotiated TLS1.3 group\"). What does the server advertise in its TLS configuration?",
+   "The server only advertises one group for the key exchange, the post-quantum hybrid (X25519 + ML-KEM-768). A client that does not know ML-KEM has no group in common and gets alert 40 (`handshake failure`). Modern clients offer the hybrid first and, if the server supports it, negotiate it even when the server also supports classical groups: the hybrid does not need to go, the classical ones need to be added as a fallback. The nginx directive is `ssl_ecdh_curve` and takes a colon-separated list.",
+   "In `/etc/nginx/sites-available/pagos` set `ssl_ecdh_curve X25519MLKEM768:X25519:prime256v1;` (hybrid first, then X25519 and P-256) and `nginx -t && nginx -s reload`. Check from `cli`: `monitor-x25519`, `monitor-p256` and `openssl s_client -groups X25519MLKEM768:X25519 -connect pagos.lab:443 </dev/null 2>&1 | grep group`."
+  ],
+  "solution_summary": "nginx advertised a single key exchange group, `X25519MLKEM768` (the post-quantum hybrid of X25519 and ML-KEM-768 that OpenSSL 3.5 ships by default). A client that only offers `X25519` or `P-256` shares no group with the server, and since in TLS 1.3 there is no possible `key_share` without a common group, the server cuts with alert 40 (`handshake failure`). Modern clients (curl and OpenSSL 3.5's `openssl s_client`) offer the hybrid first, which is why they noticed nothing. The solution is to declare several groups in `ssl_ecdh_curve`: `X25519MLKEM768:X25519:prime256v1`. New clients keep negotiating the hybrid (the probe checks it with \"Negotiated TLS1.3 group: X25519MLKEM768\") and the old ones fall back to X25519 or P-256. Setting only `X25519` fixes the old clients but removes the \"harvest now, decrypt later\" protection from the new ones: the checker rejects it. The order in the directive hardly matters here because nginx lets the client choose unless `ssl_prefer_server_ciphers` is enabled (Debian's `nginx.conf` ships it `off`).",
+  "checks": {
+   "el monitor clásico que solo conoce X25519 recibe «pagos operativos» de https://pagos.lab": "the classical monitor that only knows X25519 gets \"pagos operativos\" from https://pagos.lab",
+   "el monitor clásico que solo conoce P-256 recibe «pagos operativos» de https://pagos.lab": "the classical monitor that only knows P-256 gets \"pagos operativos\" from https://pagos.lab",
+   "un cliente moderno (openssl con X25519MLKEM768 y X25519) negocia el intercambio híbrido X25519MLKEM768": "a modern client (openssl with X25519MLKEM768 and X25519) negotiates the X25519MLKEM768 hybrid exchange",
+   "curl, sin opciones, sigue negociando X25519MLKEM768 con pagos.lab": "curl, with no options, still negotiates X25519MLKEM768 with pagos.lab"
+  },
+  "nodes": {
+   "web": {
+    "runs": "Web server (nginx) · pagos.lab",
+    "look": [
+     "the site file and its TLS configuration",
+     "which key exchange group it advertises"
+    ]
+   },
+   "cli": {
+    "runs": "Client workstation · old monitors and modern curl",
+    "look": [
+     "the exact error of each monitor",
+     "which group each client negotiates",
+     "what the modern curl offers"
+    ]
+   }
+  },
+  "links": [
+   "ethernet lan"
+  ]
+ }
+}

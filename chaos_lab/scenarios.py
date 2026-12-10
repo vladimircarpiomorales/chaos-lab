@@ -2079,6 +2079,7 @@ SCENARIO_CATALOG += load_pack("arranque")
 SCENARIO_CATALOG += load_pack("lpic1_vm")
 SCENARIO_CATALOG += load_pack("lpic2_vm")
 SCENARIO_CATALOG += load_pack("ipv6")
+SCENARIO_CATALOG += load_pack("tls")
 
 # Packs personales que no se publican (chaos_lab/packs/*_local.json, en .gitignore):
 # material de repaso propio que solo existe en la máquina de quien lo tiene.

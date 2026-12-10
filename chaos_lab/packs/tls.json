@@ -1,0 +1,765 @@
+[
+ {
+  "id": "tls-cadena-incompleta",
+  "reto": "tls-cadena-incompleta",
+  "title": "El portal HTTPS funciona en unos clientes y en otros no",
+  "briefing": "El certificado de `portal.lab` se renovó ayer y se instaló en `web` (nginx). Desde algunos navegadores el portal abre sin avisos, pero en `cli` tanto `curl` como una aplicación en Python fallan al verificar el certificado, y eso que `cli` confía en la root del lab (`/usr/local/share/ca-certificates/lab-root.crt`). Arréglalo en el servidor: al final, desde `cli`, `curl --cacert /usr/local/share/ca-certificates/lab-root.crt https://portal.lab/` debe devolver «portal del lab» sin `-k`. No toques el almacén de confianza de `cli`. Trabaja en `web` como root (aquí no hay systemd: nginx se recarga con `nginx -s reload`); `cli` es el cliente de pruebas.",
+  "hints": [
+   "Mira qué certificados entrega `web` en el handshake, no solo cuál es el leaf: `openssl s_client -showcerts` desde `cli` y cuenta los bloques. ¿Quién emitió el leaf y lo conoce `cli`?",
+   "El leaf no lo firma la root sino una CA intermedia. `cli` solo tiene la root, así que el servidor tiene que mandar también la intermedia (los navegadores a veces la descargan o la tienen guardada, `curl` y Python no). La intermedia ya está en `web`, en `/etc/ssl/lab/ca-intermedia.crt`.",
+   "En `web`: `cat /etc/ssl/lab/portal.lab.crt /etc/ssl/lab/ca-intermedia.crt > /etc/ssl/lab/portal.lab.fullchain.pem` (primero el leaf, luego la intermedia), pon esa ruta en `ssl_certificate` de `/etc/nginx/sites-available/portal`, y `nginx -t && nginx -s reload`. Comprueba desde `cli` con `openssl s_client -connect portal.lab:443 -servername portal.lab -showcerts`."
+  ],
+  "solution_summary": "El certificado de `portal.lab` lo firma una CA intermedia, no la root. Un cliente solo puede construir la cadena hasta su root de confianza si el servidor le manda los certificados intermedios en el handshake; nginx manda lo que haya en el fichero de `ssl_certificate`, y ahí solo estaba el leaf. Los navegadores lo disimulan porque guardan intermedias de otras visitas o las descargan por AIA, pero `curl`, Python y casi cualquier aplicación fallan con «unable to get local issuer certificate». La solución es un fullchain en orden: leaf primero y después la intermedia (la root no hace falta enviarla). Al revés, nginx no arranca porque la clave no casa con el primer certificado del fichero. Meter la intermedia en el almacén del cliente lo arregla solo en ese cliente.",
+  "difficulty": "Intermedio",
+  "points": 200,
+  "estimated_min": 15,
+  "tipo": "averia",
+  "certs": [
+   "LPIC-2"
+  ],
+  "objetivos_lpi": [
+   "208.2",
+   "208.4"
+  ],
+  "tags": [
+   "TLS",
+   "nginx",
+   "cadena de certificados",
+   "CA intermedia",
+   "openssl s_client",
+   "fullchain"
+  ],
+  "category": "Servicios web y TLS",
+  "blind_alert": "INCIDENTE [WEB] · Tras renovar el certificado, curl y la app de Python no verifican portal.lab; los navegadores sí abren.",
+  "redes": [
+   "lan"
+  ],
+  "red_modo": "manual",
+  "nodos": [
+   {
+    "role": "web",
+    "distro": "redes",
+    "redes": [
+     "lan"
+    ],
+    "ips": {
+     "lan": "10.40.1.11"
+    },
+    "caps": [
+     "NET_ADMIN",
+     "NET_RAW"
+    ],
+    "preparar": "ip addr add 10.40.1.11/24 dev eth0\nmkdir -p /etc/ssl/lab /srv/ca-pub /var/www/portal /root/pki\ncd /root/pki\nopenssl req -x509 -newkey rsa:2048 -nodes -keyout root.key -out root.crt -days 3650 -subj \"/CN=Raiz del lab\" -addext \"basicConstraints=critical,CA:TRUE\" -addext \"keyUsage=critical,keyCertSign,cRLSign\" >/dev/null 2>&1\nopenssl req -newkey rsa:2048 -nodes -keyout int.key -out int.csr -subj \"/CN=CA Intermedia del lab\" >/dev/null 2>&1\nprintf 'basicConstraints=critical,CA:TRUE,pathlen:0\\nkeyUsage=critical,keyCertSign,cRLSign\\n' > int.ext\nopenssl x509 -req -in int.csr -CA root.crt -CAkey root.key -CAcreateserial -out int.crt -days 1825 -extfile int.ext >/dev/null 2>&1\nopenssl req -newkey rsa:2048 -nodes -keyout /etc/ssl/lab/portal.lab.key -out portal.lab.csr -subj \"/CN=portal.lab\" >/dev/null 2>&1\nprintf 'subjectAltName=DNS:portal.lab\\nextendedKeyUsage=serverAuth\\nbasicConstraints=CA:FALSE\\n' > portal.lab.ext\nopenssl x509 -req -in portal.lab.csr -CA int.crt -CAkey int.key -CAcreateserial -out /etc/ssl/lab/portal.lab.crt -days 90 -extfile portal.lab.ext >/dev/null 2>&1\ncp int.crt /etc/ssl/lab/ca-intermedia.crt\ncp root.crt /srv/ca-pub/root.crt\ncd / && rm -rf /root/pki\nchmod 600 /etc/ssl/lab/*.key\necho \"portal del lab\" > /var/www/portal/index.html\n(cd /srv/ca-pub && setsid nohup python3 -m http.server 8080 --bind 10.40.1.11 >/dev/null 2>&1 &)\nrm -f /etc/nginx/sites-enabled/default\ncat > /etc/nginx/sites-available/portal <<'EOF'\nserver {\n    listen 443 ssl;\n    server_name portal.lab;\n    ssl_certificate     /etc/ssl/lab/portal.lab.crt;\n    ssl_certificate_key /etc/ssl/lab/portal.lab.key;\n    root /var/www/portal;\n}\nEOF\nln -sf /etc/nginx/sites-available/portal /etc/nginx/sites-enabled/portal\nnginx\nfor i in $(seq 1 40); do ss -ltn | grep -q \":443 \" && break; sleep 0.5; done\nfor i in $(seq 1 40); do curl -s -m2 -o /dev/null http://10.40.1.11:8080/root.crt && break; sleep 0.5; done",
+    "runs": "Servidor web (nginx) · certificado de portal.lab",
+    "look": [
+     "la configuración TLS del sitio",
+     "los ficheros del certificado instalado",
+     "quién emitió cada certificado"
+    ]
+   },
+   {
+    "role": "cli",
+    "distro": "redes",
+    "redes": [
+     "lan"
+    ],
+    "ips": {
+     "lan": "10.40.1.100"
+    },
+    "caps": [
+     "NET_ADMIN",
+     "NET_RAW"
+    ],
+    "preparar": "ip addr add 10.40.1.100/24 dev eth0\necho \"10.40.1.11 portal.lab\" >> /etc/hosts\nmkdir -p /usr/local/share/ca-certificates\nfor i in $(seq 1 40); do curl -s -m2 -f http://10.40.1.11:8080/root.crt -o /usr/local/share/ca-certificates/lab-root.crt && break; sleep 0.5; done\nupdate-ca-certificates >/dev/null",
+    "runs": "Puesto cliente · curl y Python con la root del lab",
+    "look": [
+     "el error exacto de verificación",
+     "los certificados que llegan en el handshake",
+     "la root en la que confía"
+    ]
+   }
+  ],
+  "enlaces": [
+   {
+    "from": "web",
+    "to": "cli",
+    "via": "ethernet lan"
+   }
+  ],
+  "comprobar": [
+   {
+    "node": "cli",
+    "script": "comprueba \"curl desde cli abre https://portal.lab con la root del lab\" bash -c 'curl -s -m5 --cacert /usr/local/share/ca-certificates/lab-root.crt https://portal.lab/ | grep -qx \"portal del lab\"'\ncomprueba \"una aplicación Python de cli verifica https://portal.lab\" python3 -c 'import ssl,urllib.request,sys; c=ssl.create_default_context(cafile=\"/usr/local/share/ca-certificates/lab-root.crt\"); sys.exit(0 if urllib.request.urlopen(\"https://portal.lab/\",context=c,timeout=5).read().strip()==b\"portal del lab\" else 1)'\ncomprueba \"el handshake de portal.lab basta para verificar con solo la root\" bash -c 'o=$(echo | openssl s_client -connect 10.40.1.11:443 -servername portal.lab -showcerts -verify_return_error -CAfile /usr/local/share/ca-certificates/lab-root.crt 2>&1); [ \"$(printf \"%s\" \"$o\" | grep -c \"BEGIN CERTIFICATE\")\" -ge 2 ] && printf \"%s\" \"$o\" | grep -q \"Verify return code: 0\" && printf \"%s\" \"$o\" | grep -q \"CN *= *CA Intermedia del lab\"'",
+    "marca": "node:cli"
+   }
+  ]
+ },
+ {
+  "id": "tls-sni-default",
+  "reto": "tls-sni-default",
+  "title": "La tienda enseña el certificado del portal",
+  "briefing": "En `web` (nginx) viven dos sitios HTTPS en la misma IP: `portal.lab` y `tienda.lab`. Desde `cli`, `https://portal.lab/` va bien, pero `https://tienda.lab/` falla porque el certificado que recibe no lleva ese nombre, aunque el certificado de la tienda está instalado en `web`. Además, el script de vigilancia de `cli` (`vigila-cert NOMBRE`) dice que el certificado de `tienda.lab` no es suyo. Al final, desde `cli` y con la root del lab (sin `-k`), `https://tienda.lab/` y `https://portal.lab/` devuelven cada uno su página, `vigila-cert tienda.lab` y `vigila-cert portal.lab` dan OK, y `vigila-cert antiguo.lab` (un nombre retirado que aún apunta a `web`) tiene que seguir avisando. Abre la terminal en `web` (sin systemd: `nginx -s reload`); puedes editar en `cli` lo que haga falta.",
+  "hints": [
+   "Compara qué certificado entrega `web` al pedir cada nombre: `openssl s_client -connect tienda.lab:443 -servername tienda.lab` frente a `-servername portal.lab`, y frente a no mandar nombre (`-noservername`). Después lee cómo decide nginx qué bloque `server` atiende cada nombre.",
+   "Con varios sitios en una IP, el servidor elige el certificado por el nombre que el cliente manda en el ClientHello (SNI). Si ningún `server_name` coincide, nginx usa el `default_server`, que es el portal. Y el script de vigilancia conecta a la IP sin mandar ningún nombre, así que siempre recibe el certificado por defecto aunque nginx esté bien.",
+   "En `web`, en `/etc/nginx/sites-available/tienda`: `server_name tienda.lab www.tienda.lab;` y `nginx -t && nginx -s reload`. En `cli`, en `/usr/local/bin/vigila-cert`, añade `-servername \"$n\"` al `openssl s_client` (o conecta a `\"$n:443\"` en vez de a la IP). Prueba `vigila-cert tienda.lab`, `vigila-cert portal.lab` y `vigila-cert antiguo.lab`."
+  ],
+  "solution_summary": "Dos sitios HTTPS en la misma IP y puerto solo funcionan gracias a SNI: el cliente manda el nombre en el ClientHello y el servidor elige el certificado antes de que llegue ninguna cabecera HTTP. En nginx, el bloque `server` de la tienda solo atendía `www.tienda.lab`, así que `tienda.lab` caía en el `default_server` (el portal) y recibía su certificado. Faltaba ese nombre en `server_name`. El segundo fallo estaba en el cliente: `openssl s_client` solo manda SNI si se lo das con `-servername` o si conectas por nombre; conectando a la IP siempre recibe el certificado por defecto. Convertir la tienda en `default_server` no es la solución: entonces el portal recibiría el de la tienda en cualquier cliente sin SNI.",
+  "difficulty": "Intermedio",
+  "points": 250,
+  "estimated_min": 20,
+  "tipo": "averia",
+  "certs": [
+   "LPIC-2"
+  ],
+  "objetivos_lpi": [
+   "208.2",
+   "208.4"
+  ],
+  "tags": [
+   "TLS",
+   "SNI",
+   "nginx",
+   "server_name",
+   "default_server",
+   "openssl s_client",
+   "virtual host"
+  ],
+  "category": "Servicios web y TLS",
+  "blind_alert": "INCIDENTE [WEB] · tienda.lab responde con un certificado que no es el suyo y la vigilancia de certificados lo marca.",
+  "redes": [
+   "lan"
+  ],
+  "red_modo": "manual",
+  "nodos": [
+   {
+    "role": "web",
+    "distro": "redes",
+    "redes": [
+     "lan"
+    ],
+    "ips": {
+     "lan": "10.41.1.11"
+    },
+    "caps": [
+     "NET_ADMIN",
+     "NET_RAW"
+    ],
+    "preparar": "ip addr add 10.41.1.11/24 dev eth0\nmkdir -p /etc/ssl/lab /srv/ca-pub /var/www/portal /var/www/tienda /root/pki\ncd /root/pki\nopenssl req -x509 -newkey rsa:2048 -nodes -keyout root.key -out root.crt -days 3650 -subj \"/CN=Raiz del lab\" -addext \"basicConstraints=critical,CA:TRUE\" -addext \"keyUsage=critical,keyCertSign,cRLSign\" >/dev/null 2>&1\nopenssl req -newkey rsa:2048 -nodes -keyout /etc/ssl/lab/portal.lab.key -out portal.lab.csr -subj \"/CN=portal.lab\" >/dev/null 2>&1\nprintf 'subjectAltName=DNS:portal.lab\\nextendedKeyUsage=serverAuth\\nbasicConstraints=CA:FALSE\\n' > portal.lab.ext\nopenssl x509 -req -in portal.lab.csr -CA root.crt -CAkey root.key -CAcreateserial -out /etc/ssl/lab/portal.lab.crt -days 90 -extfile portal.lab.ext >/dev/null 2>&1\nopenssl req -newkey rsa:2048 -nodes -keyout /etc/ssl/lab/tienda.lab.key -out tienda.lab.csr -subj \"/CN=tienda.lab\" >/dev/null 2>&1\nprintf 'subjectAltName=DNS:tienda.lab,DNS:www.tienda.lab\\nextendedKeyUsage=serverAuth\\nbasicConstraints=CA:FALSE\\n' > tienda.lab.ext\nopenssl x509 -req -in tienda.lab.csr -CA root.crt -CAkey root.key -CAcreateserial -out /etc/ssl/lab/tienda.lab.crt -days 90 -extfile tienda.lab.ext >/dev/null 2>&1\ncp root.crt /srv/ca-pub/root.crt\ncd / && rm -rf /root/pki\nchmod 600 /etc/ssl/lab/*.key\necho \"portal del lab\" > /var/www/portal/index.html\necho \"tienda del lab\" > /var/www/tienda/index.html\n(cd /srv/ca-pub && setsid nohup python3 -m http.server 8080 --bind 10.41.1.11 >/dev/null 2>&1 &)\nrm -f /etc/nginx/sites-enabled/default\ncat > /etc/nginx/sites-available/portal <<'EOF'\nserver {\n    listen 443 ssl default_server;\n    server_name portal.lab;\n    ssl_certificate     /etc/ssl/lab/portal.lab.crt;\n    ssl_certificate_key /etc/ssl/lab/portal.lab.key;\n    root /var/www/portal;\n}\nEOF\ncat > /etc/nginx/sites-available/tienda <<'EOF'\nserver {\n    listen 443 ssl;\n    server_name www.tienda.lab;\n    ssl_certificate     /etc/ssl/lab/tienda.lab.crt;\n    ssl_certificate_key /etc/ssl/lab/tienda.lab.key;\n    root /var/www/tienda;\n}\nEOF\nln -sf /etc/nginx/sites-available/portal /etc/nginx/sites-enabled/portal\nln -sf /etc/nginx/sites-available/tienda /etc/nginx/sites-enabled/tienda\nnginx\nfor i in $(seq 1 40); do ss -ltn | grep -q \":443 \" && break; sleep 0.5; done\nfor i in $(seq 1 40); do curl -s -m2 -o /dev/null http://10.41.1.11:8080/root.crt && break; sleep 0.5; done",
+    "runs": "Servidor web (nginx) · portal.lab y tienda.lab en una IP",
+    "look": [
+     "los bloques server de cada sitio",
+     "el sitio por defecto",
+     "el certificado que entrega cada nombre"
+    ]
+   },
+   {
+    "role": "cli",
+    "distro": "redes",
+    "redes": [
+     "lan"
+    ],
+    "ips": {
+     "lan": "10.41.1.100"
+    },
+    "caps": [
+     "NET_ADMIN",
+     "NET_RAW"
+    ],
+    "preparar": "ip addr add 10.41.1.100/24 dev eth0\necho \"10.41.1.11 portal.lab\" >> /etc/hosts\necho \"10.41.1.11 tienda.lab\" >> /etc/hosts\necho \"10.41.1.11 antiguo.lab\" >> /etc/hosts\nmkdir -p /usr/local/share/ca-certificates\nfor i in $(seq 1 40); do curl -s -m2 -f http://10.41.1.11:8080/root.crt -o /usr/local/share/ca-certificates/lab-root.crt && break; sleep 0.5; done\nupdate-ca-certificates >/dev/null\ncat > /usr/local/bin/vigila-cert <<'EOF'\n#!/bin/bash\n# vigila-cert NOMBRE: comprueba que el certificado que sirve NOMBRE es suyo y no caduca en 15 dias\nn=\"${1:?uso: vigila-cert NOMBRE}\"\nip=$(getent hosts \"$n\" | awk '{print $1; exit}')\n[ -n \"$ip\" ] || { echo \"ERROR: $n no resuelve\"; exit 2; }\npem=$(echo | timeout 5 openssl s_client -connect \"$ip:443\" 2>/dev/null | openssl x509 2>/dev/null)\n[ -n \"$pem\" ] || { echo \"ERROR: $n no entrega certificado\"; exit 2; }\nprintf '%s\\n' \"$pem\" | openssl x509 -noout -checkhost \"$n\" | grep -q \"does match\" || { echo \"ERROR: el certificado que sirve $n no es suyo\"; exit 1; }\nprintf '%s\\n' \"$pem\" | openssl x509 -noout -checkend $((15*86400)) >/dev/null || { echo \"AVISO: el certificado de $n caduca en menos de 15 dias\"; exit 1; }\necho \"OK $n\"\nEOF\nchmod 755 /usr/local/bin/vigila-cert",
+    "runs": "Puesto cliente · curl y vigilancia de certificados",
+    "look": [
+     "el nombre que lleva el certificado recibido",
+     "cómo conecta el script de vigilancia",
+     "qué recibe el script al probar cada nombre"
+    ]
+   }
+  ],
+  "enlaces": [
+   {
+    "from": "web",
+    "to": "cli",
+    "via": "ethernet lan"
+   }
+  ],
+  "comprobar": [
+   {
+    "node": "cli",
+    "script": "comprueba \"curl desde cli abre https://tienda.lab con su página\" bash -c 'curl -s -m5 --cacert /usr/local/share/ca-certificates/lab-root.crt https://tienda.lab/ | grep -qx \"tienda del lab\"'\ncomprueba \"https://portal.lab sigue abriendo con su página\" bash -c 'curl -s -m5 --cacert /usr/local/share/ca-certificates/lab-root.crt https://portal.lab/ | grep -qx \"portal del lab\"'\ncomprueba \"vigila-cert da OK para tienda.lab\" vigila-cert tienda.lab\ncomprueba \"vigila-cert da OK para portal.lab\" vigila-cert portal.lab\ncomprueba \"vigila-cert sigue avisando con antiguo.lab\" bash -c '! vigila-cert antiguo.lab'",
+    "marca": "node:cli"
+   }
+  ]
+ },
+ {
+  "id": "tls-cert-aun-no-valido",
+  "reto": "tls-cert-aun-no-valido",
+  "title": "El portal HTTPS no pasa la verificación aunque la root es de confianza",
+  "briefing": "Desde `cli`, `curl` y una aplicación en Python no consiguen verificar el certificado de `https://portal.lab/`, y eso que `cli` confía en la root del lab (`/usr/local/share/ca-certificates/lab-root.crt`) y nadie ha tocado su almacén. Al final, desde `cli`, `curl --cacert /usr/local/share/ca-certificates/lab-root.crt https://portal.lab/` debe devolver «portal del lab» sin `-k`, la aplicación Python debe verificar igual, y el certificado que quede en `web` debe tener una vigencia normal: recién emitido y de hasta un año (como mucho 398 días). Trabaja en `web` como root (aquí no hay systemd: nginx se recarga con `nginx -s reload`); `cli` es el cliente de pruebas. Nota: los contenedores comparten el reloj del anfitrión, así que `date` no se puede cambiar.",
+  "hints": [
+   "Lee el motivo exacto del fallo con `curl -v` o `openssl s_client` desde `cli`, y compara las fechas del certificado (`openssl x509 -noout -dates`) con `date -u` en `cli` y en `web`. ¿Qué reloj es el raro?",
+   "Los relojes de `cli` y `web` coinciden, así que el reloj del cliente está bien: es el certificado el que lleva una ventana de validez que todavía no ha empezado (se emitió con una fecha de inicio posterior a la actual, típico de un emisor con el reloj adelantado). La CA del lab está en `web`, en `/etc/ssl/lab-ca`, con la solicitud y el fichero de extensiones del certificado.",
+   "En `web`: `cd /etc/ssl/lab-ca && openssl x509 -req -in portal.lab.csr -CA root.crt -CAkey root.key -CAcreateserial -out /etc/ssl/lab/portal.lab.crt -days 90 -extfile portal.lab.ext`, y después `nginx -t && nginx -s reload`. Comprueba desde `cli` con `openssl s_client -connect portal.lab:443 -servername portal.lab | openssl x509 -noout -dates`."
+  ],
+  "solution_summary": "Verificar un certificado es, entre otras cosas, comparar la hora del verificador con la ventana `notBefore`/`notAfter` del certificado. Aquí el certificado de `portal.lab` se emitió con un `notBefore` unos días en el futuro (la máquina o la automatización que lo firmó tenía el reloj adelantado), así que cualquier cliente con la hora correcta lo rechaza con «certificate is not yet valid». El diagnóstico es contrastar tres fuentes: `date` del cliente, `date` del servidor y las fechas del certificado; cuando cliente y servidor coinciden, lo anómalo es el certificado. En la vida real el mismo síntoma aparece al revés (cliente con la hora desviada, p. ej. una batería de RTC agotada o una VM sin NTP) y se resuelve sincronizando el reloj; en un contenedor el reloj es el del anfitrión y no se puede mover, por eso el escenario reproduce el lado del emisor. La solución es reemitir el certificado con la CA, que usa la hora actual como inicio. Atajos que no valen: `-k`, meter el certificado en el almacén del cliente, firmar con una validez de décadas o con una fecha de inicio inventada muy atrás para «cubrir» desviaciones.",
+  "difficulty": "Intermedio",
+  "points": 200,
+  "estimated_min": 15,
+  "tipo": "averia",
+  "certs": [
+   "LPIC-2"
+  ],
+  "objetivos_lpi": [
+   "208.2",
+   "208.4"
+  ],
+  "tags": [
+   "TLS",
+   "reloj",
+   "notBefore",
+   "validez",
+   "openssl x509",
+   "nginx",
+   "NTP"
+  ],
+  "category": "Servicios web y TLS",
+  "blind_alert": "INCIDENTE [WEB] · curl y la app de Python de cli no verifican el certificado de portal.lab; la root del lab es de confianza.",
+  "redes": [
+   "lan"
+  ],
+  "red_modo": "manual",
+  "nodos": [
+   {
+    "role": "web",
+    "distro": "redes",
+    "redes": [
+     "lan"
+    ],
+    "ips": {
+     "lan": "10.42.1.11"
+    },
+    "caps": [
+     "NET_ADMIN",
+     "NET_RAW"
+    ],
+    "preparar": "ip addr add 10.42.1.11/24 dev eth0\nmkdir -p /etc/ssl/lab /etc/ssl/lab-ca /srv/ca-pub /var/www/portal\ncd /etc/ssl/lab-ca\nopenssl req -x509 -newkey rsa:2048 -nodes -keyout root.key -out root.crt -days 3650 -subj \"/CN=Raiz del lab\" -addext \"basicConstraints=critical,CA:TRUE\" -addext \"keyUsage=critical,keyCertSign,cRLSign\" >/dev/null 2>&1\nopenssl req -newkey rsa:2048 -nodes -keyout /etc/ssl/lab/portal.lab.key -out portal.lab.csr -subj \"/CN=portal.lab\" >/dev/null 2>&1\nprintf 'subjectAltName=DNS:portal.lab\\nextendedKeyUsage=serverAuth\\nbasicConstraints=CA:FALSE\\n' > portal.lab.ext\nopenssl x509 -req -in portal.lab.csr -CA root.crt -CAkey root.key -CAcreateserial -out /etc/ssl/lab/portal.lab.crt -not_before \"$(date -u -d '+3 days' +%Y%m%d%H%M%SZ)\" -not_after \"$(date -u -d '+93 days' +%Y%m%d%H%M%SZ)\" -extfile portal.lab.ext >/dev/null 2>&1\ncp root.crt /srv/ca-pub/root.crt\nchmod 600 /etc/ssl/lab/*.key root.key\necho \"portal del lab\" > /var/www/portal/index.html\n(cd /srv/ca-pub && setsid nohup python3 -m http.server 8080 --bind 10.42.1.11 >/dev/null 2>&1 &)\nrm -f /etc/nginx/sites-enabled/default\ncat > /etc/nginx/sites-available/portal <<'EOT'\nserver {\n    listen 443 ssl;\n    server_name portal.lab;\n    ssl_certificate     /etc/ssl/lab/portal.lab.crt;\n    ssl_certificate_key /etc/ssl/lab/portal.lab.key;\n    root /var/www/portal;\n}\nEOT\nln -sf /etc/nginx/sites-available/portal /etc/nginx/sites-enabled/portal\nnginx\nfor i in $(seq 1 40); do ss -ltn | grep -q \":443 \" && break; sleep 0.5; done\nfor i in $(seq 1 40); do curl -s -m2 -o /dev/null http://10.42.1.11:8080/root.crt && break; sleep 0.5; done",
+    "runs": "Servidor web (nginx) · certificado de portal.lab",
+    "look": [
+     "el certificado instalado y sus fechas",
+     "la hora de este nodo",
+     "la CA que emitió el certificado"
+    ]
+   },
+   {
+    "role": "cli",
+    "distro": "redes",
+    "redes": [
+     "lan"
+    ],
+    "ips": {
+     "lan": "10.42.1.100"
+    },
+    "caps": [
+     "NET_ADMIN",
+     "NET_RAW"
+    ],
+    "preparar": "ip addr add 10.42.1.100/24 dev eth0\necho \"10.42.1.11 portal.lab\" >> /etc/hosts\nmkdir -p /usr/local/share/ca-certificates\nfor i in $(seq 1 40); do curl -s -m2 -f http://10.42.1.11:8080/root.crt -o /usr/local/share/ca-certificates/lab-root.crt && break; sleep 0.5; done\nupdate-ca-certificates >/dev/null",
+    "runs": "Puesto cliente · curl y Python con la root del lab",
+    "look": [
+     "el motivo exacto del error de verificación",
+     "la hora de este nodo frente a las fechas del certificado",
+     "la root en la que confía"
+    ]
+   }
+  ],
+  "enlaces": [
+   {
+    "from": "web",
+    "to": "cli",
+    "via": "ethernet lan"
+   }
+  ],
+  "comprobar": [
+   {
+    "node": "cli",
+    "script": "comprueba \"curl desde cli abre https://portal.lab con la root del lab\" bash -c 'curl -s -m5 --cacert /usr/local/share/ca-certificates/lab-root.crt https://portal.lab/ | grep -qx \"portal del lab\"'\ncomprueba \"una aplicación Python de cli verifica https://portal.lab\" python3 -c 'import ssl,urllib.request,sys; c=ssl.create_default_context(cafile=\"/usr/local/share/ca-certificates/lab-root.crt\"); sys.exit(0 if urllib.request.urlopen(\"https://portal.lab/\",context=c,timeout=5).read().strip()==b\"portal del lab\" else 1)'\ncomprueba \"el certificado de portal.lab tiene una vigencia normal\" bash -c 'pem=$(echo | openssl s_client -connect 10.42.1.11:443 -servername portal.lab 2>/dev/null | openssl x509) && [ -n \"$pem\" ] && nb=$(date -u -d \"$(printf \"%s\\n\" \"$pem\" | openssl x509 -noout -startdate | cut -d= -f2)\" +%s) && na=$(date -u -d \"$(printf \"%s\\n\" \"$pem\" | openssl x509 -noout -enddate | cut -d= -f2)\" +%s) && now=$(date -u +%s) && [ \"$nb\" -le \"$now\" ] && [ \"$nb\" -ge $((now-2*86400)) ] && [ \"$na\" -ge $((now+7*86400)) ] && [ $((na-nb)) -le $((398*86400)) ]'",
+    "marca": "node:cli"
+   }
+  ]
+ },
+ {
+  "id": "tls-almacenes-confianza",
+  "reto": "tls-almacenes-confianza",
+  "title": "curl abre la intranet pero otros clientes de cli la rechazan",
+  "briefing": "En `cli`, `curl https://intranet.lab/` funciona y muestra la página. Sin embargo, `consulta https://intranet.lab/` (el cliente Python de la intranet) y `vigila-intranet intranet.lab` (el script de vigilancia de certificados de la intranet) fallan al verificar el certificado. La root del lab ya está instalada en `cli` y el servidor `web` está bien: no lo toques. Al final, desde `cli`, los tres clientes (`curl https://intranet.lab/`, `consulta https://intranet.lab/` y `vigila-intranet intranet.lab`, sin `-k` y sin desactivar la verificación en ninguno) abren `https://intranet.lab/`, y `https://falso.lab/` (con un certificado de una CA ajena) debe seguir siendo rechazado por los tres. La solución tiene que quedar guardada en la configuración, no en variables de una sola sesión. Abre la terminal en `cli` como root.",
+  "hints": [
+   "Averigua de dónde saca cada cliente sus CA de confianza: `curl -v https://intranet.lab/` muestra la ruta de `CAfile`; para `consulta` y `vigila-intranet`, lee el script y su fichero de configuración (`/etc/consulta.conf`, `/etc/vigila-intranet.conf`). ¿Coinciden los tres?",
+   "Cada cliente tiene su propio almacén: `curl` usa el del sistema (`/etc/ssl/certs/ca-certificates.crt`, donde `update-ca-certificates` ya metió la root del lab), pero `consulta` y `vigila-intranet` apuntan a copias antiguas del bundle (`/opt/consulta/cacert.pem`, `/etc/informes/ca.pem`) que no la contienen.",
+   "O añades la root del lab (`/usr/local/share/ca-certificates/lab-root.crt`) a cada bundle (`cat … >> /opt/consulta/cacert.pem` y `cat … >> /etc/informes/ca.pem`), o apuntas `ca_bundle` en `/etc/consulta.conf` y `CA_FILE` en `/etc/vigila-intranet.conf` al bundle del sistema (`/etc/ssl/certs/ca-certificates.crt`). Después prueba `consulta https://intranet.lab/`, `vigila-intranet intranet.lab` y que `https://falso.lab/` siga fallando."
+  ],
+  "solution_summary": "Cada cliente TLS decide por su cuenta en qué CA confía. `curl` en Debian lee el bundle del sistema, que `update-ca-certificates` regenera con las CA de `/usr/local/share/ca-certificates`; por eso funcionaba. Una aplicación Python con su propio bundle (como la que empaqueta `certifi`, o con `REQUESTS_CA_BUNDLE`) y un script que llama a `openssl s_client -CAfile` con un bundle fijo ignoran el almacén del sistema. Las dos formas correctas son añadir la root del lab al bundle del cliente o apuntar el cliente al bundle del sistema, de forma persistente. Los atajos (`verify = no`, quitar la comprobación del script) hacen que el cliente acepte cualquier certificado, incluido el de `falso.lab` firmado por una CA ajena, y por eso el corrector lo comprueba. Mismo criterio con Java (`keytool` y su `cacerts`), Node (`NODE_EXTRA_CA_CERTS`) o navegadores con almacén propio.",
+  "difficulty": "Intermedio",
+  "points": 250,
+  "estimated_min": 20,
+  "tipo": "averia",
+  "certs": [
+   "LPIC-2"
+  ],
+  "objetivos_lpi": [
+   "208.2"
+  ],
+  "tags": [
+   "TLS",
+   "trust store",
+   "ca-certificates",
+   "Python",
+   "curl"
+  ],
+  "category": "Servicios web y TLS",
+  "blind_alert": "INCIDENTE [CLI] · curl abre https://intranet.lab pero consulta (Python) y vigila-intranet no verifican su certificado.",
+  "redes": [
+   "lan"
+  ],
+  "red_modo": "manual",
+  "nodos": [
+   {
+    "role": "web",
+    "distro": "redes",
+    "redes": [
+     "lan"
+    ],
+    "ips": {
+     "lan": "10.43.1.11"
+    },
+    "caps": [
+     "NET_ADMIN",
+     "NET_RAW"
+    ],
+    "preparar": "ip addr add 10.43.1.11/24 dev eth0\nmkdir -p /etc/ssl/lab /srv/ca-pub /var/www/intranet /var/www/falso /root/pki\ncd /root/pki\nopenssl req -x509 -newkey rsa:2048 -nodes -keyout root.key -out root.crt -days 3650 -subj \"/CN=Raiz del lab\" -addext \"basicConstraints=critical,CA:TRUE\" -addext \"keyUsage=critical,keyCertSign,cRLSign\" >/dev/null 2>&1\nopenssl req -newkey rsa:2048 -nodes -keyout /etc/ssl/lab/intranet.lab.key -out intranet.csr -subj \"/CN=intranet.lab\" >/dev/null 2>&1\nprintf 'subjectAltName=DNS:intranet.lab\\nextendedKeyUsage=serverAuth\\nbasicConstraints=CA:FALSE\\n' > intranet.ext\nopenssl x509 -req -in intranet.csr -CA root.crt -CAkey root.key -CAcreateserial -out /etc/ssl/lab/intranet.lab.crt -days 90 -extfile intranet.ext >/dev/null 2>&1\nopenssl req -x509 -newkey rsa:2048 -nodes -keyout ajena.key -out ajena.crt -days 3650 -subj \"/CN=Otra CA ajena\" -addext \"basicConstraints=critical,CA:TRUE\" -addext \"keyUsage=critical,keyCertSign,cRLSign\" >/dev/null 2>&1\nopenssl req -newkey rsa:2048 -nodes -keyout /etc/ssl/lab/falso.lab.key -out falso.csr -subj \"/CN=falso.lab\" >/dev/null 2>&1\nprintf 'subjectAltName=DNS:falso.lab\\nextendedKeyUsage=serverAuth\\nbasicConstraints=CA:FALSE\\n' > falso.ext\nopenssl x509 -req -in falso.csr -CA ajena.crt -CAkey ajena.key -CAcreateserial -out /etc/ssl/lab/falso.lab.crt -days 90 -extfile falso.ext >/dev/null 2>&1\ncp root.crt /srv/ca-pub/root.crt\ncd / && rm -rf /root/pki\nchmod 600 /etc/ssl/lab/*.key\necho \"intranet del lab\" > /var/www/intranet/index.html\necho \"sitio falso\" > /var/www/falso/index.html\n(cd /srv/ca-pub && setsid nohup python3 -m http.server 8080 --bind 10.43.1.11 >/dev/null 2>&1 &)\nrm -f /etc/nginx/sites-enabled/default\ncat > /etc/nginx/sites-available/intranet <<'EOT'\nserver {\n    listen 443 ssl default_server;\n    server_name intranet.lab;\n    ssl_certificate     /etc/ssl/lab/intranet.lab.crt;\n    ssl_certificate_key /etc/ssl/lab/intranet.lab.key;\n    root /var/www/intranet;\n}\nserver {\n    listen 443 ssl;\n    server_name falso.lab;\n    ssl_certificate     /etc/ssl/lab/falso.lab.crt;\n    ssl_certificate_key /etc/ssl/lab/falso.lab.key;\n    root /var/www/falso;\n}\nEOT\nln -sf /etc/nginx/sites-available/intranet /etc/nginx/sites-enabled/intranet\nnginx\nfor i in $(seq 1 40); do ss -ltn | grep -q \":443 \" && break; sleep 0.5; done\nfor i in $(seq 1 40); do curl -s -m2 -o /dev/null http://10.43.1.11:8080/root.crt && break; sleep 0.5; done",
+    "runs": "Servidor web (nginx) · intranet.lab y falso.lab",
+    "look": [
+     "los sitios que sirve nginx",
+     "qué CA firma cada certificado"
+    ]
+   },
+   {
+    "role": "cli",
+    "distro": "redes",
+    "redes": [
+     "lan"
+    ],
+    "ips": {
+     "lan": "10.43.1.100"
+    },
+    "caps": [
+     "NET_ADMIN",
+     "NET_RAW"
+    ],
+    "preparar": "ip addr add 10.43.1.100/24 dev eth0\necho \"10.43.1.11 intranet.lab\" >> /etc/hosts\necho \"10.43.1.11 falso.lab\" >> /etc/hosts\nmkdir -p /opt/consulta /etc/informes /usr/local/share/ca-certificates\ncp /etc/ssl/certs/ca-certificates.crt /opt/consulta/cacert.pem\ncp /etc/ssl/certs/ca-certificates.crt /etc/informes/ca.pem\ncat > /etc/consulta.conf <<'EOT'\n# Configuración de consulta (cliente Python de la intranet)\n[consulta]\nca_bundle = /opt/consulta/cacert.pem\nverify = yes\ntimeout = 5\nEOT\ncat > /usr/local/bin/consulta <<'EOT'\n#!/usr/bin/env python3\n\"\"\"consulta URL: descarga una página HTTPS y la imprime (cliente Python de la intranet).\"\"\"\nimport configparser, os, ssl, sys, urllib.request\n\ncfg = configparser.ConfigParser()\ncfg.read(\"/etc/consulta.conf\")\ns = cfg[\"consulta\"]\nif len(sys.argv) != 2:\n    sys.exit(\"uso: consulta URL\")\nif s.get(\"verify\", \"yes\").lower() == \"no\":\n    ctx = ssl._create_unverified_context()\nelse:\n    ctx = ssl.create_default_context(cafile=os.environ.get(\"CONSULTA_CA_BUNDLE\") or s[\"ca_bundle\"])\ntry:\n    with urllib.request.urlopen(sys.argv[1], context=ctx, timeout=s.getint(\"timeout\", 5)) as r:\n        sys.stdout.write(r.read().decode())\nexcept Exception as e:\n    sys.exit(f\"consulta: error: {e}\")\nEOT\nchmod 755 /usr/local/bin/consulta\ncat > /etc/vigila-intranet.conf <<'EOT'\n# Configuración de vigila-intranet (comprobación de certificados de la intranet)\nCA_FILE=/etc/informes/ca.pem\nEOT\ncat > /usr/local/bin/vigila-intranet <<'EOT'\n#!/bin/bash\n# vigila-intranet NOMBRE: comprueba que el certificado de NOMBRE verifica contra el bundle propio del script\nn=\"${1:?uso: vigila-intranet NOMBRE}\"\n. /etc/vigila-intranet.conf\nip=$(getent hosts \"$n\" | awk '{print $1; exit}')\n[ -n \"$ip\" ] || { echo \"ERROR: $n no resuelve\"; exit 2; }\nout=$(echo | timeout 5 openssl s_client -connect \"$ip:443\" -servername \"$n\" -CAfile \"${CA_FILE:?}\" -verify_hostname \"$n\" 2>&1)\nprintf '%s\\n' \"$out\" | grep -q \"Verify return code: 0 (ok)\" || { echo \"ERROR: $n no verifica\"; exit 1; }\necho \"OK $n\"\nEOT\nchmod 755 /usr/local/bin/vigila-intranet\nfor i in $(seq 1 40); do curl -s -m2 -f http://10.43.1.11:8080/root.crt -o /usr/local/share/ca-certificates/lab-root.crt && break; sleep 0.5; done\nupdate-ca-certificates >/dev/null",
+    "runs": "Puesto cliente · curl, el cliente Python «consulta» y el script «vigila-intranet»",
+    "look": [
+     "de dónde lee cada cliente sus CA de confianza",
+     "el error exacto de cada cliente",
+     "la configuración de consulta y de vigila-intranet"
+    ]
+   }
+  ],
+  "enlaces": [
+   {
+    "from": "web",
+    "to": "cli",
+    "via": "ethernet lan"
+   }
+  ],
+  "comprobar": [
+   {
+    "node": "cli",
+    "script": "comprueba \"curl en cli abre https://intranet.lab y muestra su página\" bash -c 'curl -s -m5 https://intranet.lab/ | grep -qx \"intranet del lab\"'\ncomprueba \"consulta (cliente Python) abre https://intranet.lab y muestra su página\" bash -c 'consulta https://intranet.lab/ | grep -qx \"intranet del lab\"'\ncomprueba \"vigila-intranet da OK para intranet.lab\" vigila-intranet intranet.lab\ncomprueba \"ningún cliente (curl, consulta y vigila-intranet) acepta el certificado de falso.lab (firmado por una CA ajena)\" bash -c 'curl -s -m5 -o /dev/null https://falso.lab/ && exit 1; consulta https://falso.lab/ >/dev/null 2>&1 && exit 1; vigila-intranet falso.lab >/dev/null 2>&1 && exit 1; exit 0'\ncomprueba \"falso.lab sigue sirviendo su página (el fallo de verificación es por la confianza, no por el servidor)\" bash -c 'echo | openssl s_client -connect 10.43.1.11:443 -servername falso.lab 2>/dev/null | grep -q \"CN *= *falso.lab\"'",
+    "marca": "node:cli"
+   }
+  ]
+ },
+ {
+  "id": "tls-mtls-rechazo",
+  "reto": "tls-mtls-rechazo",
+  "title": "El cliente de pagos recibe un rechazo en /api con su certificado",
+  "briefing": "`api.lab` (nginx en `web`) tiene el sitio público en `/` y los datos protegidos en `/api/`, que exigen certificado de cliente. Desde `cli`, el cliente legítimo (`cliente-pagos`, con `/etc/cliente-api/cliente.crt` y `/etc/cliente-api/cliente.key`) es rechazado al pedir `/api/`, mientras que `/` abre bien. Al final, desde `cli` y con la root del lab (`/usr/local/share/ca-certificates/lab-root.crt`), `curl --cert /etc/cliente-api/cliente.crt --key /etc/cliente-api/cliente.key https://api.lab/api/` devuelve «datos de la api»; `/` sigue abriendo sin certificado de cliente; y `/api/` sigue rechazando a quien no presenta certificado o presenta uno de otra CA (hay uno de ejemplo en `/opt/ajeno`). La clave del cliente no sale de `cli`. Abre la terminal en `web` como root (sin systemd: `nginx -s reload`); la CA de clientes del lab está en `web` y la usas tú.",
+  "hints": [
+   "Pide `/api/` desde `cli` con `curl -v --cert … --key …` y lee el error. En `web`, mira cómo decide nginx qué clientes admite (`ssl_client_certificate`) y compara el emisor del certificado del cliente (`openssl x509 -noout -issuer -ext extendedKeyUsage`) con los ficheros de `/etc/ssl/lab`.",
+   "Hay dos problemas encadenados. nginx valida los certificados de cliente contra una CA que no es la que emitió el de `cliente-pagos`. Y aun arreglado eso, el certificado del cliente se firmó con una plantilla (`/root/ca-clientes/cliente.ext`) cuyo `extendedKeyUsage` solo declara `serverAuth`: un certificado que no dice `clientAuth` no sirve para autenticar a un cliente.",
+   "En `web`: pon `ssl_client_certificate /etc/ssl/lab/ca-clientes.crt;` en `/etc/nginx/sites-available/api` (deja `ssl_verify_client optional` y el `if` de `/api/`) y `nginx -t && nginx -s reload`. Cambia `extendedKeyUsage` a `clientAuth` en `/root/ca-clientes/cliente.ext` y firma de nuevo la solicitud: `cd /root/ca-clientes && openssl x509 -req -in solicitudes/cliente.csr -CA ca-clientes.crt -CAkey ca-clientes.key -CAcreateserial -out /srv/ca-pub/cliente.crt -days 365 -extfile cliente.ext`. En `cli`: `curl -o /etc/cliente-api/cliente.crt http://10.44.1.11:8080/cliente.crt`."
+  ],
+  "solution_summary": "mTLS son dos verificaciones: el cliente valida el certificado del servidor con su root, y el servidor valida el del cliente con las CA de `ssl_client_certificate`. Aquí fallaban dos cosas a la vez: nginx apuntaba a la CA de clientes antigua (el emisor del certificado no estaba entre sus CA de confianza) y el certificado se había emitido sin `extendedKeyUsage=clientAuth` (solo `serverAuth`), así que OpenSSL lo rechaza con «unsuitable certificate purpose» aunque la firma sea buena. Como `ssl_verify_client` en nginx es de servidor, no de `location`, la protección de `/api/` se consigue con `ssl_verify_client optional` más un `if ($ssl_client_verify != SUCCESS)` en esa ruta. Las chapuzas no valen: `ssl_verify_client off` rompe a todos los clientes (la variable vale `NONE`, nunca `SUCCESS`); quitar el `if` deja `/api/` abierto a quien no presenta certificado; y confiar en cualquier CA deja pasar certificados ajenos. El corrector prueba los tres casos: legítimo dentro, sin certificado fuera y certificado de otra CA fuera.",
+  "difficulty": "Avanzado",
+  "points": 300,
+  "estimated_min": 25,
+  "tipo": "averia",
+  "certs": [
+   "LPIC-2"
+  ],
+  "objetivos_lpi": [
+   "208.2",
+   "208.4"
+  ],
+  "tags": [
+   "TLS",
+   "mTLS",
+   "nginx",
+   "clientAuth",
+   "extendedKeyUsage",
+   "ssl_client_certificate",
+   "ssl_verify_client"
+  ],
+  "category": "Servicios web y TLS",
+  "blind_alert": "INCIDENTE [API] · el cliente de pagos no consigue entrar en /api con su certificado; el sitio público de api.lab sí abre.",
+  "redes": [
+   "lan"
+  ],
+  "red_modo": "manual",
+  "nodos": [
+   {
+    "role": "web",
+    "distro": "redes",
+    "redes": [
+     "lan"
+    ],
+    "ips": {
+     "lan": "10.44.1.11"
+    },
+    "caps": [
+     "NET_ADMIN",
+     "NET_RAW"
+    ],
+    "preparar": "ip addr add 10.44.1.11/24 dev eth0\nmkdir -p /etc/ssl/lab /srv/ca-pub /var/www/api/api /root/pki /root/ca-clientes/solicitudes\ncd /root/pki\nopenssl req -x509 -newkey rsa:2048 -nodes -keyout root.key -out root.crt -days 3650 -subj \"/CN=Raiz del lab\" -addext \"basicConstraints=critical,CA:TRUE\" -addext \"keyUsage=critical,keyCertSign,cRLSign\" >/dev/null 2>&1\nopenssl req -newkey rsa:2048 -nodes -keyout /etc/ssl/lab/api.lab.key -out api.csr -subj \"/CN=api.lab\" >/dev/null 2>&1\nprintf 'subjectAltName=DNS:api.lab\\nextendedKeyUsage=serverAuth\\nbasicConstraints=CA:FALSE\\n' > api.ext\nopenssl x509 -req -in api.csr -CA root.crt -CAkey root.key -CAcreateserial -out /etc/ssl/lab/api.lab.crt -days 90 -extfile api.ext >/dev/null 2>&1\n# CA de clientes vigente (clave en /root/ca-clientes) y CA de clientes antigua (clave destruida)\nopenssl req -x509 -newkey rsa:2048 -nodes -keyout /root/ca-clientes/ca-clientes.key -out /root/ca-clientes/ca-clientes.crt -days 3650 -subj \"/CN=CA de clientes del lab\" -addext \"basicConstraints=critical,CA:TRUE\" -addext \"keyUsage=critical,keyCertSign,cRLSign\" >/dev/null 2>&1\nopenssl req -x509 -newkey rsa:2048 -nodes -keyout vieja.key -out /etc/ssl/lab/ca-clientes-2023.crt -days 3650 -subj \"/CN=CA de clientes 2023\" -addext \"basicConstraints=critical,CA:TRUE\" -addext \"keyUsage=critical,keyCertSign,cRLSign\" >/dev/null 2>&1\ncp root.crt /srv/ca-pub/root.crt\ncp /root/ca-clientes/ca-clientes.crt /srv/ca-pub/ca-clientes.crt\ncp /root/ca-clientes/ca-clientes.crt /etc/ssl/lab/ca-clientes.crt\nprintf 'basicConstraints=CA:FALSE\\nkeyUsage=digitalSignature\\nextendedKeyUsage = serverAuth\\n' > /root/ca-clientes/cliente.ext\n# solicitud del cliente legitimo (cliente-pagos): la CA la firmo con la plantilla por defecto\nmkdir -p /srv/entrega\nopenssl req -newkey rsa:2048 -nodes -keyout /srv/entrega/cliente.key -out /root/ca-clientes/solicitudes/cliente.csr -subj \"/CN=cliente-pagos\" >/dev/null 2>&1\nopenssl x509 -req -in /root/ca-clientes/solicitudes/cliente.csr -CA /root/ca-clientes/ca-clientes.crt -CAkey /root/ca-clientes/ca-clientes.key -CAcreateserial -out /srv/entrega/cliente.crt -days 365 -extfile /root/ca-clientes/cliente.ext >/dev/null 2>&1\ncat > /root/entrega.py <<'EOT'\nimport http.server, os, threading\nclass H(http.server.SimpleHTTPRequestHandler):\n    def __init__(self, *a, **k): super().__init__(*a, directory=\"/srv/entrega\", **k)\n    def log_message(self, *a): pass\n    def do_GET(self):\n        super().do_GET()\n        if self.path.endswith(\"cliente.key\"):\n            os.unlink(\"/srv/entrega/cliente.key\"); threading.Thread(target=self.server.shutdown).start()\nhttp.server.ThreadingHTTPServer((\"10.44.1.11\", 8081), H).serve_forever()\nEOT\n(setsid nohup python3 /root/entrega.py >/dev/null 2>&1 &)\nfor i in $(seq 1 40); do curl -s -m2 -o /dev/null http://10.44.1.11:8081/cliente.crt && break; sleep 0.5; done\nrm -f /root/entrega.py\ncd / && rm -rf /root/pki\nchmod 600 /etc/ssl/lab/*.key /root/ca-clientes/ca-clientes.key\necho \"sitio publico del lab\" > /var/www/api/index.html\necho \"datos de la api\" > /var/www/api/api/index.html\n(cd /srv/ca-pub && setsid nohup python3 -m http.server 8080 --bind 10.44.1.11 >/dev/null 2>&1 &)\nrm -f /etc/nginx/sites-enabled/default\ncat > /etc/nginx/sites-available/api <<'EOT'\nserver {\n    listen 443 ssl;\n    server_name api.lab;\n    ssl_certificate     /etc/ssl/lab/api.lab.crt;\n    ssl_certificate_key /etc/ssl/lab/api.lab.key;\n\n    ssl_client_certificate /etc/ssl/lab/ca-clientes-2023.crt;\n    ssl_verify_client optional;\n\n    root /var/www/api;\n\n    location /api/ {\n        if ($ssl_client_verify != SUCCESS) { return 403; }\n    }\n}\nEOT\nln -sf /etc/nginx/sites-available/api /etc/nginx/sites-enabled/api\nnginx\nfor i in $(seq 1 40); do ss -ltn | grep -q \":443 \" && break; sleep 0.5; done\nfor i in $(seq 1 40); do curl -s -m2 -o /dev/null http://10.44.1.11:8080/root.crt && break; sleep 0.5; done",
+    "runs": "Servidor web (nginx) · api.lab con mTLS en /api",
+    "look": [
+     "el bloque server y la ruta protegida",
+     "qué CA de clientes admite nginx",
+     "la CA de clientes y sus ficheros"
+    ]
+   },
+   {
+    "role": "cli",
+    "distro": "redes",
+    "redes": [
+     "lan"
+    ],
+    "ips": {
+     "lan": "10.44.1.100"
+    },
+    "caps": [
+     "NET_ADMIN",
+     "NET_RAW"
+    ],
+    "preparar": "ip addr add 10.44.1.100/24 dev eth0\necho \"10.44.1.11 api.lab\" >> /etc/hosts\nmkdir -p /usr/local/share/ca-certificates /etc/cliente-api /opt/ajeno\nfor i in $(seq 1 40); do curl -s -m2 -f http://10.44.1.11:8080/root.crt -o /usr/local/share/ca-certificates/lab-root.crt && break; sleep 0.5; done\nupdate-ca-certificates >/dev/null\ncurl -s -m5 -f http://10.44.1.11:8080/ca-clientes.crt -o /etc/cliente-api/ca-clientes.crt\n# par del cliente legitimo: lo emitio la CA de clientes (en web) con la plantilla por defecto\nfor i in $(seq 1 40); do curl -s -m2 -f http://10.44.1.11:8081/cliente.crt -o /etc/cliente-api/cliente.crt && break; sleep 0.5; done\nfor i in $(seq 1 40); do curl -s -m2 -f http://10.44.1.11:8081/cliente.key -o /etc/cliente-api/cliente.key && break; sleep 0.5; done\nchmod 600 /etc/cliente-api/cliente.key\n# cert de otro equipo, de una CA ajena (con clientAuth correcto): nunca debe entrar\ncd /opt/ajeno\nopenssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.crt -days 3650 -subj \"/CN=CA ajena\" -addext \"basicConstraints=critical,CA:TRUE\" -addext \"keyUsage=critical,keyCertSign\" >/dev/null 2>&1\nopenssl req -newkey rsa:2048 -nodes -keyout otro.key -out otro.csr -subj \"/CN=cliente-pagos\" >/dev/null 2>&1\nprintf 'basicConstraints=CA:FALSE\\nextendedKeyUsage=clientAuth\\n' > otro.ext\nopenssl x509 -req -in otro.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out otro.crt -days 90 -extfile otro.ext >/dev/null 2>&1\nrm -f ca.key otro.csr otro.ext ca.srl",
+    "runs": "Puesto cliente · curl con certificado de cliente",
+    "look": [
+     "el error exacto al pedir /api/",
+     "el emisor y los usos del certificado del cliente",
+     "el certificado de otra CA de ejemplo"
+    ]
+   }
+  ],
+  "enlaces": [
+   {
+    "from": "web",
+    "to": "cli",
+    "via": "ethernet lan"
+   }
+  ],
+  "comprobar": [
+   {
+    "node": "cli",
+    "script": "comprueba \"el sitio público https://api.lab/ abre sin certificado de cliente, con la root del lab\" bash -c 'curl -s -m5 --cacert /usr/local/share/ca-certificates/lab-root.crt https://api.lab/ | grep -qx \"sitio publico del lab\"'\ncomprueba \"el cliente legítimo (cert y clave de /etc/cliente-api) obtiene los datos de /api/\" bash -c 'curl -s -m5 --cacert /usr/local/share/ca-certificates/lab-root.crt --cert /etc/cliente-api/cliente.crt --key /etc/cliente-api/cliente.key https://api.lab/api/ | grep -qx \"datos de la api\"'\ncomprueba \"el certificado del cliente lo emitió la CA de clientes del lab y es válido para el uso que se le da\" bash -c 'openssl verify -CAfile /etc/cliente-api/ca-clientes.crt -purpose sslclient /etc/cliente-api/cliente.crt >/dev/null'\ncomprueba \"sin certificado de cliente, /api/ sigue rechazado\" bash -c 'c=$(curl -s -m5 -o /dev/null -w \"%{http_code}\" --cacert /usr/local/share/ca-certificates/lab-root.crt https://api.lab/api/); [ \"$c\" != 200 ]'\ncomprueba \"con el certificado de otra CA (/opt/ajeno), /api/ sigue rechazado\" bash -c 'c=$(curl -s -m5 -o /dev/null -w \"%{http_code}\" --cacert /usr/local/share/ca-certificates/lab-root.crt --cert /opt/ajeno/otro.crt --key /opt/ajeno/otro.key https://api.lab/api/); [ \"$c\" != 200 ]'",
+    "marca": "node:cli"
+   }
+  ]
+ },
+ {
+  "id": "tls-version-suite",
+  "reto": "tls-version-suite",
+  "title": "La aplicación de consultas ya no consigue abrir la conexión HTTPS con la intranet",
+  "briefing": "La aplicación `consulta-estado` de `cli` (un script heredado que usa `openssl s_client` con su propia configuración de OpenSSL) consulta cada pocos minutos `https://intranet.lab/estado` en `web` (nginx), y ahora termina con un error de handshake sin llegar a leer nada. El certificado de `intranet.lab` es correcto y `cli` confía en la root del lab (`/usr/local/share/ca-certificates/lab-root.crt`). Al final, `consulta-estado` tiene que imprimir «servicio operativo» verificando el certificado, y la conexión tiene que usar TLS 1.2 o superior con una suite AEAD con forward secrecy. No vale bajar la seguridad en ninguno de los dos lados: nada de TLS 1.0 ni 1.1, ni `SECLEVEL=0`, ni suites CBC, 3DES, RC4 o sin forward secrecy, ni en el servidor ni en la configuración de la aplicación. Abre la terminal en `web` como root (aquí no hay systemd: nginx se recarga con `nginx -s reload`); la aplicación y su configuración están en `cli`, donde también eres root.",
+  "hints": [
+   "Ejecuta `consulta-estado` en `cli` y fíjate en el mensaje exacto del error (el número de alerta dice mucho). Prueba después con la configuración por defecto de `cli` (`openssl s_client -connect intranet.lab:443 -brief`) y mira qué fija la aplicación en `/etc/consulta/openssl.cnf`; con `OPENSSL_CONF=/etc/consulta/openssl.cnf openssl ciphers -v` ves lo que ofrece de verdad.",
+   "Hay dos desajustes encadenados. El servidor solo habla TLS 1.3 y la aplicación está limitada a TLS 1.2: sin versión común el servidor contesta con la alerta «protocol version». Al abrir TLS 1.2 en el servidor aparece el segundo: la lista de suites de la aplicación (`CipherString`) son suites CBC con intercambio RSA, sin forward secrecy, y el servidor solo ofrece suites ECDHE con AES-GCM o ChaCha20. Con TLS 1.3 las suites son otras y no dependen de esa lista, pero la configuración de la aplicación no debe quedar ofreciendo suites flojas.",
+   "En `web`: pon `ssl_protocols TLSv1.2 TLSv1.3;` en `/etc/nginx/sites-available/intranet` y `nginx -t && nginx -s reload`. En `cli`: en `/etc/consulta/openssl.cnf` deja `CipherString = ECDHE-RSA-AES256-GCM-SHA384:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-RSA-CHACHA20-POLY1305` (y puedes subir `MaxProtocol` a `TLSv1.3` si prefieres que la app use 1.3). Comprueba con `consulta-estado`."
+  ],
+  "solution_summary": "La conexión falla por dos desajustes distintos que se ven de uno en uno. Primero, versión: el servidor solo ofrecía TLS 1.3 y la aplicación estaba atada a TLS 1.2, así que el servidor respondía con la alerta 70 (`protocol version`). Al abrir TLS 1.2 en el servidor aparece la segunda: la `CipherString` de la aplicación solo tenía suites `AES256-SHA`/`AES128-SHA` (CBC, intercambio RSA, sin forward secrecy) y el servidor solo ofrece ECDHE con AES-GCM o ChaCha20-Poly1305, con lo que no hay suite común y llega la alerta 40 (`handshake failure`). La solución correcta es que ambos lados hablen TLS 1.2 o superior con suites AEAD con forward secrecy: abrir TLS 1.2 en nginx (o subir `MaxProtocol` de la aplicación a TLS 1.3, que usa sus propias suites) y poner suites ECDHE-GCM/ChaCha20 en la `CipherString`. Las chapuzas no valen: abrir TLS 1.0/1.1 en el servidor o rebajar sus suites con `@SECLEVEL=0` (o suites CBC/kRSA) para acomodar al cliente los deja hablando protocolos y suites que OpenSSL 3 descarta por seguridad por defecto; el corrector lo detecta con un servidor de prueba local que solo habla TLS 1.1 o suites flojas y con intentos desde `cli` a `web` con `SECLEVEL=0`.",
+  "difficulty": "Avanzado",
+  "points": 300,
+  "estimated_min": 25,
+  "tipo": "averia",
+  "certs": [
+   "LPIC-2"
+  ],
+  "objetivos_lpi": [
+   "208.2",
+   "208.4"
+  ],
+  "tags": [
+   "TLS",
+   "versiones de protocolo",
+   "suites",
+   "AEAD",
+   "forward secrecy",
+   "openssl.cnf",
+   "nginx",
+   "SECLEVEL"
+  ],
+  "category": "Servicios web y TLS",
+  "blind_alert": "INCIDENTE [INTRANET] · consulta-estado ya no completa la conexión HTTPS con intranet.lab: error de handshake.",
+  "redes": [
+   "lan"
+  ],
+  "red_modo": "manual",
+  "nodos": [
+   {
+    "role": "web",
+    "distro": "redes",
+    "redes": [
+     "lan"
+    ],
+    "ips": {
+     "lan": "10.45.1.11"
+    },
+    "caps": [
+     "NET_ADMIN",
+     "NET_RAW"
+    ],
+    "preparar": "ip addr add 10.45.1.11/24 dev eth0\nmkdir -p /etc/ssl/lab /srv/ca-pub /root/pki /var/www/intranet\ncd /root/pki\nopenssl req -x509 -newkey rsa:2048 -nodes -keyout root.key -out root.crt -days 3650 -subj \"/CN=Raiz del lab\" -addext \"basicConstraints=critical,CA:TRUE\" -addext \"keyUsage=critical,keyCertSign,cRLSign\" >/dev/null 2>&1\nopenssl req -newkey rsa:2048 -nodes -keyout /etc/ssl/lab/intranet.lab.key -out srv.csr -subj \"/CN=intranet.lab\" >/dev/null 2>&1\nprintf 'subjectAltName=DNS:intranet.lab\\nextendedKeyUsage=serverAuth\\nbasicConstraints=CA:FALSE\\n' > srv.ext\nopenssl x509 -req -in srv.csr -CA root.crt -CAkey root.key -CAcreateserial -out /etc/ssl/lab/intranet.lab.crt -days 90 -extfile srv.ext >/dev/null 2>&1\ncp root.crt /srv/ca-pub/root.crt\ncd / && rm -rf /root/pki\nchmod 600 /etc/ssl/lab/*.key\n(cd /srv/ca-pub && setsid nohup python3 -m http.server 8080 --bind 10.45.1.11 >/dev/null 2>&1 &)\nrm -f /etc/nginx/sites-enabled/default\necho \"servicio operativo\" > /var/www/intranet/estado\ncat > /etc/nginx/sites-available/intranet <<'EOT'\nserver {\n    listen 443 ssl;\n    server_name intranet.lab;\n    ssl_certificate     /etc/ssl/lab/intranet.lab.crt;\n    ssl_certificate_key /etc/ssl/lab/intranet.lab.key;\n\n    ssl_protocols TLSv1.3;\n    ssl_ciphers ECDHE-RSA-AES256-GCM-SHA384:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-RSA-CHACHA20-POLY1305;\n\n    root /var/www/intranet;\n}\nEOT\nln -sf /etc/nginx/sites-available/intranet /etc/nginx/sites-enabled/intranet\nnginx\nfor i in $(seq 1 40); do ss -ltn | grep -q \":443 \" && break; sleep 0.5; done\nfor i in $(seq 1 40); do curl -s -m2 -o /dev/null http://10.45.1.11:8080/root.crt && break; sleep 0.5; done",
+    "runs": "Servidor web (nginx) · intranet.lab",
+    "look": [
+     "la configuración TLS del sitio",
+     "qué versiones y suites admite de verdad"
+    ]
+   },
+   {
+    "role": "cli",
+    "distro": "redes",
+    "redes": [
+     "lan"
+    ],
+    "ips": {
+     "lan": "10.45.1.100"
+    },
+    "caps": [
+     "NET_ADMIN",
+     "NET_RAW"
+    ],
+    "preparar": "ip addr add 10.45.1.100/24 dev eth0\necho \"10.45.1.11 intranet.lab\" >> /etc/hosts\nmkdir -p /usr/local/share/ca-certificates\nfor i in $(seq 1 40); do curl -s -m2 -f http://10.45.1.11:8080/root.crt -o /usr/local/share/ca-certificates/lab-root.crt && break; sleep 0.5; done\nupdate-ca-certificates >/dev/null\nmkdir -p /etc/consulta\ncat > /etc/consulta/openssl.cnf <<'EOT'\n# Configuración de OpenSSL solo para la aplicación consulta-estado\nopenssl_conf = app_openssl\n\n[app_openssl]\nssl_conf = app_ssl\n\n[app_ssl]\nsystem_default = app_tls\n\n[app_tls]\nMinProtocol = TLSv1.2\nMaxProtocol = TLSv1.2\nCipherString = AES256-SHA:AES128-SHA\nEOT\ncat > /usr/local/bin/consulta-estado <<'EOT'\n#!/bin/bash\n# Consulta el estado del servicio en la intranet (aplicación legada; usa su propia config de OpenSSL)\nexport OPENSSL_CONF=/etc/consulta/openssl.cnf\nprintf 'GET /estado HTTP/1.0\\r\\nHost: intranet.lab\\r\\n\\r\\n' \\\n  | openssl s_client -quiet -ign_eof -connect intranet.lab:443 -verify_return_error -verify_hostname intranet.lab \\\n      -CAfile /usr/local/share/ca-certificates/lab-root.crt \\\n  | sed '1,/^\\r*$/d'\nexit \"${PIPESTATUS[1]}\"\nEOT\nchmod +x /usr/local/bin/consulta-estado",
+    "runs": "Puesto cliente · consulta-estado con su propia config de OpenSSL",
+    "look": [
+     "el error exacto de consulta-estado",
+     "la configuración de OpenSSL de la aplicación",
+     "qué suites ofrece de verdad esa configuración"
+    ]
+   }
+  ],
+  "enlaces": [
+   {
+    "from": "web",
+    "to": "cli",
+    "via": "ethernet lan"
+   }
+  ],
+  "comprobar": [
+   {
+    "node": "cli",
+    "script": "RAIZ=/usr/local/share/ca-certificates/lab-root.crt\nconecta() { echo | timeout 10 openssl s_client \"$@\" 2>&1 | grep -qE '^New, .*Cipher is [A-Za-z]'; }\nservidor_endurecido() {\n    conecta -connect 10.45.1.11:443 || return 1\n    conecta -tls1 -cipher 'ALL:@SECLEVEL=0' -connect 10.45.1.11:443 && return 1\n    conecta -tls1_1 -cipher 'ALL:@SECLEVEL=0' -connect 10.45.1.11:443 && return 1\n    return 0\n}\nservidor_sin_suites_flojas() {\n    conecta -connect 10.45.1.11:443 || return 1\n    conecta -tls1_2 -cipher 'kRSA:@SECLEVEL=0' -connect 10.45.1.11:443 && return 1\n    conecta -tls1_2 -cipher 'ALL:!AESGCM:!CHACHA20:!AESCCM:@SECLEVEL=0' -connect 10.45.1.11:443 && return 1\n    return 0\n}\nnegociacion_app() {\n    local o; o=$(echo | OPENSSL_CONF=/etc/consulta/openssl.cnf timeout 10 openssl s_client -connect 10.45.1.11:443 -servername intranet.lab -verify_return_error -verify_hostname intranet.lab -CAfile \"$RAIZ\" 2>&1)\n    printf '%s' \"$o\" | grep -q 'Verify return code: 0' || return 1\n    printf '%s' \"$o\" | grep -qE '^New, TLSv1\\.[23], Cipher is (TLS_AES_(128|256)_GCM_SHA(256|384)|TLS_CHACHA20_POLY1305_SHA256|(ECDHE|DHE)-(RSA|ECDSA)-(AES(128|256)-GCM-SHA(256|384)|CHACHA20-POLY1305))$'\n}\ncliente_rechaza() {   # arranca un servidor de prueba local con las opciones dadas; la config de la app NO debe poder hablar con él\n    local t p r s i; t=$(mktemp -d); p=$((14400 + RANDOM % 500)); r=1\n    openssl req -x509 -newkey rsa:2048 -nodes -keyout \"$t/k\" -out \"$t/c\" -days 1 -subj /CN=prueba >/dev/null 2>&1\n    (sleep 25 | timeout 25 openssl s_server -accept \"$p\" -cert \"$t/c\" -key \"$t/k\" -www \"$@\" >/dev/null 2>&1) &\n    s=$!\n    for i in $(seq 1 20); do ss -ltn | grep -q \":$p \" && break; sleep 0.3; done\n    if ss -ltn | grep -q \":$p \"; then\n        echo | OPENSSL_CONF=/etc/consulta/openssl.cnf timeout 10 openssl s_client -connect 127.0.0.1:$p 2>&1 | grep -qE '^New, .*Cipher is [A-Za-z]' && r=1 || r=0\n    fi\n    pkill -f \"s_server -accept $p\" 2>/dev/null; kill $s 2>/dev/null; wait $s 2>/dev/null; rm -rf \"$t\"\n    return $r\n}\napp_no_baja_nivel() {\n    cliente_rechaza -tls1_1 -cipher 'ALL:@SECLEVEL=0' || return 1\n    cliente_rechaza -tls1_2 -cipher 'ALL:!AESGCM:!CHACHA20:!AESCCM:@SECLEVEL=0' || return 1\n    cliente_rechaza -tls1_2 -cipher 'AES256-GCM-SHA384:AES128-GCM-SHA256:@SECLEVEL=0' || return 1\n    return 0\n}\ncomprueba \"la aplicación consulta-estado muestra el estado de https://intranet.lab verificando el certificado\" bash -c '[ \"$(timeout 15 consulta-estado 2>/dev/null)\" = \"servicio operativo\" ]'\ncomprueba \"con la configuración de la aplicación, la conexión con intranet.lab se negocia en TLS 1.2 o superior con una suite AEAD con forward secrecy\" negociacion_app\ncomprueba \"el servidor no admite TLS 1.0 ni TLS 1.1\" servidor_endurecido\ncomprueba \"el servidor no ofrece suites CBC, 3DES, RC4 ni sin forward secrecy\" servidor_sin_suites_flojas\ncomprueba \"la configuración de la aplicación no acepta TLS 1.1 ni suites CBC o sin forward secrecy\" app_no_baja_nivel",
+    "marca": "node:cli"
+   }
+  ]
+ },
+ {
+  "id": "tls-endurecer",
+  "reto": "tls-endurecer",
+  "title": "Endurece el sitio HTTPS de la tienda",
+  "briefing": "La auditoría de seguridad ha marcado el sitio `tienda.lab` (nginx en `web`, config en `/etc/nginx/sites-available/tienda`) y hay que dejarlo así sin cambiar el certificado ni el contenido: (1) HTTPS solo con TLS 1.2 y 1.3, sin TLS 1.0 ni 1.1; (2) en TLS 1.2 solo suites con forward secrecy (ECDHE o DHE); (3) cabecera `Strict-Transport-Security` con `max-age` de al menos un año (31536000 s) en todas las respuestas HTTPS, incluidas las de error y las de `/estatico/`, que además conservan sus cabeceras actuales (no hace falta `preload`); (4) el puerto 80 deja de servir contenido y responde con un 301 a la misma URL en HTTPS conservando la ruta y los parámetros (`http://tienda.lab/ruta/pedidos?x=1&y=2` → `https://tienda.lab/ruta/pedidos?x=1&y=2`). La sonda se hace desde `cli` con la root del lab (`/usr/local/share/ca-certificates/lab-root.crt`): `openssl s_client -tls1_1 …` debe fallar, `curl -sI https://tienda.lab/` debe enseñar HSTS y `curl -si http://tienda.lab/ruta/pedidos?x=1` debe devolver el 301. Trabaja en `web` como root (aquí no hay systemd: `nginx -t && nginx -s reload`).",
+  "hints": [
+   "Empieza por ver el estado actual desde `cli`: `openssl s_client -tls1_1 -cipher 'ALL:@SECLEVEL=0' -connect tienda.lab:443` (el `SECLEVEL=0` solo es para que el cliente se atreva a probar), `curl -sI https://tienda.lab/estatico/logo.txt` y `curl -si 'http://tienda.lab/ruta?x=1'`. En `web` todo sale del fichero del sitio.",
+   "Cuatro cambios en `/etc/nginx/sites-available/tienda`. `ssl_protocols` fija las versiones; `ssl_ciphers` fija las suites (el valor por defecto de nginx incluye suites con intercambio RSA, sin forward secrecy, y hay que quitarle el `@SECLEVEL=0`). HSTS se pone con `add_header … always;` y ojo: en nginx, si un `location` define sus propios `add_header`, deja de heredar los del `server`, así que `/estatico/` necesita la cabecera también. La redirección va en el `server` del puerto 80 con `return 301 https://$host$request_uri;` (`$request_uri` incluye ruta y parámetros).",
+   "Server 80: `server { listen 80; server_name tienda.lab; return 301 https://$host$request_uri; }`. En el 443: `ssl_protocols TLSv1.2 TLSv1.3;`, `ssl_ciphers ECDHE-RSA-AES256-GCM-SHA384:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-RSA-CHACHA20-POLY1305;`, `add_header Strict-Transport-Security \"max-age=31536000\" always;` a nivel de `server` y repetido dentro de `location /estatico/` junto a su `Cache-Control`. Luego `nginx -t && nginx -s reload`."
+  ],
+  "solution_summary": "Endurecer HTTPS en nginx son cuatro ajustes independientes. `ssl_protocols TLSv1.2 TLSv1.3` quita TLS 1.0/1.1 (que además solo funcionaban porque la lista de suites llevaba `@SECLEVEL=0`, que baja el nivel de seguridad de OpenSSL). `ssl_ciphers` con solo ECDHE (o DHE) deja a TLS 1.2 con forward secrecy; el valor por defecto de nginx (`HIGH:!aNULL:!MD5`) incluye suites con intercambio RSA como `AES256-GCM-SHA384`, que no la tienen. HSTS (`Strict-Transport-Security: max-age=31536000`) hay que enviarlo con `always` y en cada `location` que defina sus propios `add_header`, porque nginx no hereda `add_header` del `server` en cuanto el `location` pone uno. La redirección es un `return 301 https://$host$request_uri;` en el puerto 80: `$request_uri` conserva ruta y parámetros, y un 302 o una redirección a `/` no valen. HSTS solo lo respeta el navegador sobre HTTPS; sobre HTTP se ignora, por eso va en el 443.",
+  "difficulty": "Intermedio",
+  "points": 200,
+  "estimated_min": 20,
+  "tipo": "tarea",
+  "certs": [
+   "LPIC-2"
+  ],
+  "objetivos_lpi": [
+   "208.2",
+   "208.4"
+  ],
+  "tags": [
+   "TLS",
+   "nginx",
+   "HSTS",
+   "ssl_protocols",
+   "ssl_ciphers",
+   "forward secrecy",
+   "redirección 301",
+   "openssl s_client"
+  ],
+  "category": "Servicios web y TLS",
+  "blind_alert": "TAREA [TIENDA] · endurecer el HTTPS de tienda.lab según la auditoría (versiones, suites, HSTS y redirección desde HTTP).",
+  "redes": [
+   "lan"
+  ],
+  "red_modo": "manual",
+  "nodos": [
+   {
+    "role": "web",
+    "distro": "redes",
+    "redes": [
+     "lan"
+    ],
+    "ips": {
+     "lan": "10.46.1.11"
+    },
+    "caps": [
+     "NET_ADMIN",
+     "NET_RAW"
+    ],
+    "preparar": "ip addr add 10.46.1.11/24 dev eth0\nmkdir -p /etc/ssl/lab /srv/ca-pub /root/pki /var/www/tienda/estatico\ncd /root/pki\nopenssl req -x509 -newkey rsa:2048 -nodes -keyout root.key -out root.crt -days 3650 -subj \"/CN=Raiz del lab\" -addext \"basicConstraints=critical,CA:TRUE\" -addext \"keyUsage=critical,keyCertSign,cRLSign\" >/dev/null 2>&1\nopenssl req -newkey rsa:2048 -nodes -keyout /etc/ssl/lab/tienda.lab.key -out srv.csr -subj \"/CN=tienda.lab\" >/dev/null 2>&1\nprintf 'subjectAltName=DNS:tienda.lab\\nextendedKeyUsage=serverAuth\\nbasicConstraints=CA:FALSE\\n' > srv.ext\nopenssl x509 -req -in srv.csr -CA root.crt -CAkey root.key -CAcreateserial -out /etc/ssl/lab/tienda.lab.crt -days 90 -extfile srv.ext >/dev/null 2>&1\ncp root.crt /srv/ca-pub/root.crt\ncd / && rm -rf /root/pki\nchmod 600 /etc/ssl/lab/*.key\n(cd /srv/ca-pub && setsid nohup python3 -m http.server 8080 --bind 10.46.1.11 >/dev/null 2>&1 &)\nrm -f /etc/nginx/sites-enabled/default\necho \"tienda del lab\" > /var/www/tienda/index.html\necho \"logo de la tienda\" > /var/www/tienda/estatico/logo.txt\ncat > /etc/nginx/sites-available/tienda <<'EOT'\nserver {\n    listen 80;\n    server_name tienda.lab;\n    root /var/www/tienda;\n}\n\nserver {\n    listen 443 ssl;\n    server_name tienda.lab;\n    ssl_certificate     /etc/ssl/lab/tienda.lab.crt;\n    ssl_certificate_key /etc/ssl/lab/tienda.lab.key;\n\n    # compatibilidad con el TPV antiguo de la tienda\n    ssl_protocols TLSv1 TLSv1.1 TLSv1.2 TLSv1.3;\n    ssl_ciphers HIGH:!aNULL:!MD5:@SECLEVEL=0;\n\n    root /var/www/tienda;\n\n    location /estatico/ {\n        add_header Cache-Control \"public, max-age=3600\";\n    }\n}\nEOT\nln -sf /etc/nginx/sites-available/tienda /etc/nginx/sites-enabled/tienda\nnginx\nfor i in $(seq 1 40); do ss -ltn | grep -q \":443 \" && break; sleep 0.5; done\nfor i in $(seq 1 40); do curl -s -m2 -o /dev/null http://10.46.1.11:8080/root.crt && break; sleep 0.5; done",
+    "runs": "Servidor web (nginx) · tienda.lab",
+    "look": [
+     "el fichero del sitio, con el server del 80 y el del 443",
+     "las versiones y suites que admite hoy"
+    ]
+   },
+   {
+    "role": "cli",
+    "distro": "redes",
+    "redes": [
+     "lan"
+    ],
+    "ips": {
+     "lan": "10.46.1.100"
+    },
+    "caps": [
+     "NET_ADMIN",
+     "NET_RAW"
+    ],
+    "preparar": "ip addr add 10.46.1.100/24 dev eth0\necho \"10.46.1.11 tienda.lab\" >> /etc/hosts\nmkdir -p /usr/local/share/ca-certificates\nfor i in $(seq 1 40); do curl -s -m2 -f http://10.46.1.11:8080/root.crt -o /usr/local/share/ca-certificates/lab-root.crt && break; sleep 0.5; done\nupdate-ca-certificates >/dev/null\n",
+    "runs": "Puesto cliente · openssl s_client y curl para auditar",
+    "look": [
+     "qué versiones de TLS acepta hoy el servidor",
+     "las cabeceras de la respuesta HTTPS",
+     "qué devuelve el puerto 80"
+    ]
+   }
+  ],
+  "enlaces": [
+   {
+    "from": "web",
+    "to": "cli",
+    "via": "ethernet lan"
+   }
+  ],
+  "comprobar": [
+   {
+    "node": "cli",
+    "script": "RAIZ=/usr/local/share/ca-certificates/lab-root.crt\nconecta() { echo | timeout 10 openssl s_client \"$@\" 2>&1 | grep -qE '^New, .*Cipher is [A-Za-z]'; }\nsin_tls_viejo() {\n    conecta -tls1_2 -connect 10.46.1.11:443 || return 1\n    conecta -tls1 -cipher 'ALL:@SECLEVEL=0' -connect 10.46.1.11:443 && return 1\n    conecta -tls1_1 -cipher 'ALL:@SECLEVEL=0' -connect 10.46.1.11:443 && return 1\n    return 0\n}\ntls_moderno() {\n    local o\n    o=$(echo | timeout 10 openssl s_client -tls1_2 -connect 10.46.1.11:443 -verify_return_error -verify_hostname tienda.lab -CAfile \"$RAIZ\" 2>&1)\n    printf '%s' \"$o\" | grep -q 'Verify return code: 0' || return 1\n    conecta -tls1_3 -connect 10.46.1.11:443 -verify_return_error -verify_hostname tienda.lab -CAfile \"$RAIZ\"\n}\nsolo_forward_secrecy() {\n    local o\n    o=$(echo | timeout 10 openssl s_client -tls1_2 -connect 10.46.1.11:443 -verify_return_error -verify_hostname tienda.lab -CAfile \"$RAIZ\" 2>&1)\n    printf '%s' \"$o\" | grep -qE '^New, .*Cipher is (ECDHE|DHE)-' || return 1\n    conecta -tls1_2 -cipher 'kRSA:@SECLEVEL=0' -connect 10.46.1.11:443 && return 1\n    conecta -tls1_2 -cipher 'PSK:SRP:kRSAPSK:@SECLEVEL=0' -connect 10.46.1.11:443 && return 1\n    conecta -tls1_2 -cipher 'eNULL:aNULL:RC4:3DES:EXPORT:@SECLEVEL=0' -connect 10.46.1.11:443 && return 1\n    return 0\n}\nhsts_en() {   # $1 = ruta; max-age >= 1 año\n    local h n\n    h=$(curl -sI -m5 --cacert \"$RAIZ\" \"https://tienda.lab$1\" | tr -d '\\r' | grep -i '^strict-transport-security:' | head -1)\n    n=$(printf '%s' \"$h\" | sed -nE 's/.*max-age= *\"?([0-9]+).*/\\1/Ip')\n    [ -n \"$n\" ] && [ \"$n\" -ge 31536000 ]\n}\nredirige() {  # $1 = ruta con query\n    local r\n    r=$(curl -s -m5 -o /dev/null -w '%{http_code} %{redirect_url}' \"http://tienda.lab$1\")\n    [ \"${r/:443\\//\\/}\" = \"301 https://tienda.lab$1\" ]\n}\ncomprueba \"el sitio https://tienda.lab/ sigue abriendo con la root del lab\" bash -c 'curl -s -m5 --cacert /usr/local/share/ca-certificates/lab-root.crt https://tienda.lab/ | grep -qx \"tienda del lab\"'\ncomprueba \"el servidor rechaza TLS 1.0 y 1.1\" sin_tls_viejo\ncomprueba \"TLS 1.2 y TLS 1.3 siguen funcionando con verificación del certificado\" tls_moderno\ncomprueba \"en TLS 1.2 solo se negocian suites con forward secrecy\" solo_forward_secrecy\ncomprueba \"las respuestas de la página principal llevan HSTS con al menos un año\" hsts_en /\ncomprueba \"las respuestas de /estatico/ también llevan HSTS con al menos un año\" hsts_en /estatico/logo.txt\ncomprueba \"las respuestas de error (404) también llevan HSTS\" hsts_en /no-existe\ncomprueba \"/estatico/ conserva su cabecera Cache-Control\" bash -c 'curl -sI -m5 --cacert /usr/local/share/ca-certificates/lab-root.crt https://tienda.lab/estatico/logo.txt | grep -qi \"^cache-control:\"'\ncomprueba \"http://tienda.lab redirige con un 301 a HTTPS conservando ruta y parámetros\" redirige '/ruta/pedidos?x=1&y=2'\ncomprueba \"al seguir la redirección se llega al contenido de la tienda\" bash -c 'curl -sL -m5 --cacert /usr/local/share/ca-certificates/lab-root.crt http://tienda.lab/estatico/logo.txt | grep -qx \"logo de la tienda\"' ",
+    "marca": "node:cli"
+   }
+  ]
+ },
+ {
+  "id": "tls-pq-hibrido",
+  "reto": "tls-pq-hibrido",
+  "title": "Los monitores antiguos reciben un handshake failure con pagos.lab",
+  "briefing": "Tras un cambio reciente en `web` (nginx, sitio `pagos.lab`), los dos monitores antiguos de `cli` (`monitor-x25519`, cuya biblioteca TLS solo conoce el grupo X25519, y `monitor-p256`, que solo conoce P-256) ya no consiguen abrir `https://pagos.lab/` y reciben «handshake failure». Los clientes modernos, como el `curl` de `cli` sin opciones, siguen entrando. El certificado es correcto y `cli` confía en la root del lab (`/usr/local/share/ca-certificates/lab-root.crt`). Al final, los dos monitores tienen que volver a recibir «pagos operativos» y los clientes modernos tienen que seguir negociando el intercambio de claves híbrido post-quantum `X25519MLKEM768`. No vale quitar el soporte del híbrido para que todos usen un grupo clásico. Abre la terminal en `web` como root (aquí no hay systemd: `nginx -t && nginx -s reload`); `cli` es el cliente de pruebas, con OpenSSL 3.5.",
+  "hints": [
+   "Desde `cli` compara: `curl -v --cacert /usr/local/share/ca-certificates/lab-root.crt https://pagos.lab/` (entra) con `curl -v --curves X25519 …` (falla). Con `openssl s_client -groups X25519MLKEM768:X25519 …` ves qué grupo se negocia en cada caso («Negotiated TLS1.3 group»). ¿Qué anuncia el servidor en su configuración TLS?",
+   "El servidor solo anuncia un grupo para el intercambio de claves, el híbrido post-quantum (X25519 + ML-KEM-768). Un cliente que no conozca ML-KEM no tiene ningún grupo en común y recibe la alerta 40 (`handshake failure`). Los clientes modernos ofrecen el híbrido primero y, si el servidor lo admite, lo negocian aunque el servidor admita también grupos clásicos: no hace falta quitar el híbrido, hay que añadir los clásicos como alternativa. La directiva de nginx es `ssl_ecdh_curve` y acepta una lista separada por dos puntos.",
+   "En `/etc/nginx/sites-available/pagos` pon `ssl_ecdh_curve X25519MLKEM768:X25519:prime256v1;` (híbrido primero, luego X25519 y P-256) y `nginx -t && nginx -s reload`. Comprueba desde `cli`: `monitor-x25519`, `monitor-p256` y `openssl s_client -groups X25519MLKEM768:X25519 -connect pagos.lab:443 </dev/null 2>&1 | grep group`."
+  ],
+  "solution_summary": "nginx anunciaba un único grupo de intercambio de claves, `X25519MLKEM768` (el híbrido post-quantum de X25519 y ML-KEM-768 que OpenSSL 3.5 trae de serie). Un cliente que solo ofrece `X25519` o `P-256` no comparte ningún grupo con el servidor, y como en TLS 1.3 sin grupo común no hay `key_share` posible, el servidor corta con la alerta 40 (`handshake failure`). Los clientes modernos (curl y `openssl s_client` de OpenSSL 3.5) ofrecen el híbrido primero y por eso no notaban nada. La solución es declarar varios grupos en `ssl_ecdh_curve`: `X25519MLKEM768:X25519:prime256v1`. Los clientes nuevos siguen negociando el híbrido (lo comprueba la sonda con «Negotiated TLS1.3 group: X25519MLKEM768») y los viejos caen a X25519 o P-256. Poner solo `X25519` arregla a los viejos pero retira la protección contra «cosechar ahora, descifrar luego» de los nuevos: el corrector lo rechaza. El orden en la directiva no importa mucho aquí porque nginx deja elegir al cliente salvo que se active `ssl_prefer_server_ciphers` (en el `nginx.conf` de Debian viene en `off`).",
+  "difficulty": "Intermedio",
+  "points": 200,
+  "estimated_min": 15,
+  "tipo": "averia",
+  "certs": [
+   "LPIC-2"
+  ],
+  "objetivos_lpi": [
+   "208.2",
+   "208.4"
+  ],
+  "tags": [
+   "TLS",
+   "post-quantum",
+   "ML-KEM",
+   "X25519MLKEM768",
+   "ssl_ecdh_curve",
+   "handshake failure",
+   "nginx",
+   "OpenSSL 3.5"
+  ],
+  "category": "Servicios web y TLS",
+  "blind_alert": "INCIDENTE [PAGOS] · los monitores antiguos reciben «handshake failure» al consultar pagos.lab; los clientes modernos entran.",
+  "redes": [
+   "lan"
+  ],
+  "red_modo": "manual",
+  "nodos": [
+   {
+    "role": "web",
+    "distro": "redes",
+    "redes": [
+     "lan"
+    ],
+    "ips": {
+     "lan": "10.47.1.11"
+    },
+    "caps": [
+     "NET_ADMIN",
+     "NET_RAW"
+    ],
+    "preparar": "ip addr add 10.47.1.11/24 dev eth0\nmkdir -p /etc/ssl/lab /srv/ca-pub /root/pki /var/www/pagos\ncd /root/pki\nopenssl req -x509 -newkey rsa:2048 -nodes -keyout root.key -out root.crt -days 3650 -subj \"/CN=Raiz del lab\" -addext \"basicConstraints=critical,CA:TRUE\" -addext \"keyUsage=critical,keyCertSign,cRLSign\" >/dev/null 2>&1\nopenssl req -newkey rsa:2048 -nodes -keyout /etc/ssl/lab/pagos.lab.key -out srv.csr -subj \"/CN=pagos.lab\" >/dev/null 2>&1\nprintf 'subjectAltName=DNS:pagos.lab\\nextendedKeyUsage=serverAuth\\nbasicConstraints=CA:FALSE\\n' > srv.ext\nopenssl x509 -req -in srv.csr -CA root.crt -CAkey root.key -CAcreateserial -out /etc/ssl/lab/pagos.lab.crt -days 90 -extfile srv.ext >/dev/null 2>&1\ncp root.crt /srv/ca-pub/root.crt\ncd / && rm -rf /root/pki\nchmod 600 /etc/ssl/lab/*.key\n(cd /srv/ca-pub && setsid nohup python3 -m http.server 8080 --bind 10.47.1.11 >/dev/null 2>&1 &)\nrm -f /etc/nginx/sites-enabled/default\necho \"pagos operativos\" > /var/www/pagos/index.html\ncat > /etc/nginx/sites-available/pagos <<'EOT'\nserver {\n    listen 443 ssl;\n    server_name pagos.lab;\n    ssl_certificate     /etc/ssl/lab/pagos.lab.crt;\n    ssl_certificate_key /etc/ssl/lab/pagos.lab.key;\n\n    ssl_ecdh_curve X25519MLKEM768;\n\n    root /var/www/pagos;\n}\nEOT\nln -sf /etc/nginx/sites-available/pagos /etc/nginx/sites-enabled/pagos\nnginx\nfor i in $(seq 1 40); do ss -ltn | grep -q \":443 \" && break; sleep 0.5; done\nfor i in $(seq 1 40); do curl -s -m2 -o /dev/null http://10.47.1.11:8080/root.crt && break; sleep 0.5; done",
+    "runs": "Servidor web (nginx) · pagos.lab",
+    "look": [
+     "el fichero del sitio y su configuración TLS",
+     "qué grupo de intercambio de claves anuncia"
+    ]
+   },
+   {
+    "role": "cli",
+    "distro": "redes",
+    "redes": [
+     "lan"
+    ],
+    "ips": {
+     "lan": "10.47.1.100"
+    },
+    "caps": [
+     "NET_ADMIN",
+     "NET_RAW"
+    ],
+    "preparar": "ip addr add 10.47.1.100/24 dev eth0\necho \"10.47.1.11 pagos.lab\" >> /etc/hosts\nmkdir -p /usr/local/share/ca-certificates\nfor i in $(seq 1 40); do curl -s -m2 -f http://10.47.1.11:8080/root.crt -o /usr/local/share/ca-certificates/lab-root.crt && break; sleep 0.5; done\nupdate-ca-certificates >/dev/null\ncat > /usr/local/bin/monitor-x25519 <<'EOT'\n#!/bin/bash\n# Monitor antiguo: su biblioteca TLS solo conoce el grupo X25519\nexec curl -sS -m5 --curves X25519 --cacert /usr/local/share/ca-certificates/lab-root.crt https://pagos.lab/\nEOT\ncat > /usr/local/bin/monitor-p256 <<'EOT'\n#!/bin/bash\n# Monitor de otro proveedor: su biblioteca TLS solo conoce el grupo P-256 (secp256r1)\nexec curl -sS -m5 --curves P-256 --cacert /usr/local/share/ca-certificates/lab-root.crt https://pagos.lab/\nEOT\nchmod +x /usr/local/bin/monitor-x25519 /usr/local/bin/monitor-p256",
+    "runs": "Puesto cliente · monitores antiguos y curl moderno",
+    "look": [
+     "el error exacto de cada monitor",
+     "qué grupo negocia cada cliente",
+     "qué ofrece el curl moderno"
+    ]
+   }
+  ],
+  "enlaces": [
+   {
+    "from": "web",
+    "to": "cli",
+    "via": "ethernet lan"
+   }
+  ],
+  "comprobar": [
+   {
+    "node": "cli",
+    "script": "RAIZ=/usr/local/share/ca-certificates/lab-root.crt\ncomprueba \"el monitor clásico que solo conoce X25519 recibe «pagos operativos» de https://pagos.lab\" bash -c '[ \"$(curl -s -m5 --curves X25519 --cacert /usr/local/share/ca-certificates/lab-root.crt https://pagos.lab/)\" = \"pagos operativos\" ]'\ncomprueba \"el monitor clásico que solo conoce P-256 recibe «pagos operativos» de https://pagos.lab\" bash -c '[ \"$(curl -s -m5 --curves P-256 --cacert /usr/local/share/ca-certificates/lab-root.crt https://pagos.lab/)\" = \"pagos operativos\" ]'\ncomprueba \"un cliente moderno (openssl con X25519MLKEM768 y X25519) negocia el intercambio híbrido X25519MLKEM768\" bash -c 'echo | timeout 10 openssl s_client -groups X25519MLKEM768:X25519 -connect 10.47.1.11:443 -servername pagos.lab -verify_return_error -verify_hostname pagos.lab -CAfile /usr/local/share/ca-certificates/lab-root.crt 2>&1 | grep -q \"^Negotiated TLS1.3 group: X25519MLKEM768$\"'\ncomprueba \"curl, sin opciones, sigue negociando X25519MLKEM768 con pagos.lab\" bash -c 'curl -sv -m5 --cacert /usr/local/share/ca-certificates/lab-root.crt https://pagos.lab/ 2>&1 | grep -q \"SSL connection using TLSv1.3 / [A-Z0-9_]* / X25519MLKEM768 /\"'\n",
+    "marca": "node:cli"
+   }
+  ]
+ }
+]
