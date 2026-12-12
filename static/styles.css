@@ -271,6 +271,8 @@ html, body {
 :root[data-theme="light"] .tipo-guiado { color: #92400e; }
 .tipo-ico { width: 13px; height: 13px; margin-right: 4px; flex: none; }
 .pv-cover { float: right; width: 112px; height: 112px; margin: 0 0 6px 14px; border-radius: 10px; border: 1px solid var(--border); object-fit: cover; }
+:root[data-theme="light"] .pv-cover { border: 0; box-shadow: 0 4px 14px rgba(0,0,0,.18); }  /* tarjeta oscura a propósito */
+.pv-brief { display: flow-root; }  /* la portada flotante no se sale por debajo del texto */
 @media (max-width: 560px) { .pv-cover { display: none; } }
 
 /* Historial */

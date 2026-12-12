@@ -40,7 +40,13 @@ const TIPO_ICON_BODY = {
 const tipoIcon = (x) =>
   `<svg class="tipo-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 8.5h18"/>${TIPO_ICON_BODY[tipoDe(x)]}</svg>`;
 // Portadas por categoría (se ven en la ficha de vista previa); la imagen es decorativa
-const PORTADAS = { "Servicios web y TLS": "/static/img/packs/tls.webp" };
+const PORTADAS = Object.fromEntries(Object.entries({
+  "Servicios web y TLS": "tls", "Linux Essentials · 010-160": "essentials",
+  "LPIC-1 · 101-500": "lpic1-101", "LPIC-1 · 102-500": "lpic1-102", "LPIC-2 · 201-450": "lpic2-201", "LPIC-2 · 202-450": "lpic2-202",
+  "IPv6 · Operación": "ipv6", "IPv6 · Scapy": "ipv6", "IPv6 · Escaneo": "ipv6",
+  "Redes y routing": "redes", "DNS": "dns", "Seguridad (Blue Team)": "seguridad",
+  "Sistema y permisos": "sistema", "Incidente mayor": "incidente",
+}).map(([cat, f]) => [cat, `/static/img/packs/${f}`]));  // + .webp
 // Pista n-ésima en el idioma activo (con respaldo al español por pista)
 function hintText(active, idx, es) {
   if (currentLang() === "en") {
@@ -336,7 +342,7 @@ function scenarioPreview(sc) {
   return `
         <div class="sc-preview">
           <div class="pv-label">${escapeHtml(t(sc.tipo === "tarea" ? "pv.task" : sc.tipo === "guiado" ? "pv.guided" : "pv.issue"))}</div>
-          <div class="pv-brief">${PORTADAS[sc.category] ? `<img class="pv-cover" src="${PORTADAS[sc.category]}" alt="" loading="lazy" />` : ""}${code(L(sc, "briefing"))}</div>
+          <div class="pv-brief">${PORTADAS[sc.category] ? `<img class="pv-cover" src="${PORTADAS[sc.category]}.webp" alt="" loading="lazy" />` : ""}${code(L(sc, "briefing"))}</div>
           ${kvmNotice(sc)}
           ${pasosPv}
           ${hasDraw ? `<div class="pv-label pv-label-row">${escapeHtml(t("pv.topo"))}${(sc.machines || []).length > 1 ? `<button type="button" class="btn-ghost-sm" id="btn-pv-svg">${escapeHtml(t("topo.svg"))}</button>` : ""}</div><div class="pv-topo" id="pv-topo"></div>` : ""}
