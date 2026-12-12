@@ -31,6 +31,16 @@ function L(obj, field) {
 const diffName = (d) => tOr("diff." + d, d);
 // Tipo de escenario: averia (por defecto) · tarea · guiado
 const tipoDe = (x) => (x && (x.tipo === "tarea" || x.tipo === "guiado") ? x.tipo : "averia");
+// Icono de la etiqueta de tipo (trazo en currentColor: toma el color de la etiqueta y del tema)
+const TIPO_ICON_BODY = {
+  averia: '<path d="M14 4 11 11l3.5 3L12 20"/>',
+  tarea: '<path d="m8 14 2.5 2.5L16 11"/>',
+  guiado: '<path d="M8 12.5h8M8 16h5"/>',
+};
+const tipoIcon = (x) =>
+  `<svg class="tipo-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 8.5h18"/>${TIPO_ICON_BODY[tipoDe(x)]}</svg>`;
+// Portadas por categoría (se ven en la ficha de vista previa); la imagen es decorativa
+const PORTADAS = { "Servicios web y TLS": "/static/img/packs/tls.webp" };
 // Pista n-ésima en el idioma activo (con respaldo al español por pista)
 function hintText(active, idx, es) {
   if (currentLang() === "en") {
@@ -268,7 +278,7 @@ function renderScenarioList() {
         </div>
         <div class="sc-meta">
           <span class="badge diff-${escapeHtml(sc.difficulty)}">${escapeHtml(diffName(sc.difficulty))}</span>
-          <span class="badge tipo-${tipoDe(sc)}">${escapeHtml(t("type." + tipoDe(sc)))}</span>
+          <span class="badge tipo-${tipoDe(sc)}">${tipoIcon(sc)}${escapeHtml(t("type." + tipoDe(sc)))}</span>
           <span>⚡ ${sc.points} XP</span>
           <span>·</span>
           <span>🖧 ${sc.node_count} ${escapeHtml(sc.node_count > 1 ? t("sc.nodes") : t("sc.node"))}</span>
@@ -326,7 +336,7 @@ function scenarioPreview(sc) {
   return `
         <div class="sc-preview">
           <div class="pv-label">${escapeHtml(t(sc.tipo === "tarea" ? "pv.task" : sc.tipo === "guiado" ? "pv.guided" : "pv.issue"))}</div>
-          <div class="pv-brief">${code(L(sc, "briefing"))}</div>
+          <div class="pv-brief">${PORTADAS[sc.category] ? `<img class="pv-cover" src="${PORTADAS[sc.category]}" alt="" loading="lazy" />` : ""}${code(L(sc, "briefing"))}</div>
           ${kvmNotice(sc)}
           ${pasosPv}
           ${hasDraw ? `<div class="pv-label pv-label-row">${escapeHtml(t("pv.topo"))}${(sc.machines || []).length > 1 ? `<button type="button" class="btn-ghost-sm" id="btn-pv-svg">${escapeHtml(t("topo.svg"))}</button>` : ""}</div><div class="pv-topo" id="pv-topo"></div>` : ""}
@@ -343,7 +353,7 @@ function openPreview(id) {
   $("pv-title").textContent = L(sc, "title");
   $("pv-meta").innerHTML = `
     <span class="badge diff-${escapeHtml(sc.difficulty)}">${escapeHtml(diffName(sc.difficulty))}</span>
-    <span class="badge tipo-${tipoDe(sc)}">${escapeHtml(t("type." + tipoDe(sc)))}</span>
+    <span class="badge tipo-${tipoDe(sc)}">${tipoIcon(sc)}${escapeHtml(t("type." + tipoDe(sc)))}</span>
     <span>⚡ ${sc.points} XP</span><span>·</span><span>~${sc.estimated_min}m</span><span>·</span>
     <span>${escapeHtml(catName(sc.category))}</span>
     ${(sc.certs || []).map((c) => `<span class="cert">${escapeHtml(c)}</span>`).join("")}

@@ -31,3 +31,4 @@ images/ipv6/
 tests/e2e/ipv6_seco.sh
 tests/e2e/chapuzas/ipv6-guiado-*.sh
 tests/e2e/soluciones/ipv6-guiado-*.sh
+docs/img/pruebas-gemini/
