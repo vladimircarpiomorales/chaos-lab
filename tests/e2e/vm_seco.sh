@@ -26,7 +26,7 @@ export PFX=vmseco-
 PACKS=(lpic1_vm lpic2_vm)
 VERB=(); IDS=()
 for a in "$@"; do [ "$a" = "-v" ] && VERB=(-v) || IDS+=("$a"); done
-PY="${PY:-$HOME/MiPanelControl/venv/bin/python}"; [ -x "$PY" ] || PY=python3
+PY="${PY:-$HOME/Proyectos/MiPanelControl/venv/bin/python}"; [ -x "$PY" ] || PY=python3
 REPO="$(cd "$AQUI/../.." && pwd)"
 t0=$(date +%s); rc=0
 for P in "${PACKS[@]}"; do

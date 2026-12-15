@@ -7,7 +7,7 @@
 set -uo pipefail
 ID="${1:?uso: lpic_seco.sh <id lpic1-…> [-v]}"; VERBOSE="${2:-}"
 AQUI="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"; REPO="$(cd "$AQUI/../.." && pwd)"
-PY="${PY:-$HOME/MiPanelControl/venv/bin/python}"; [ -x "$PY" ] || PY=python3
+PY="${PY:-$HOME/Proyectos/MiPanelControl/venv/bin/python}"; [ -x "$PY" ] || PY=python3
 RT="${CHAOS_RUNTIME:-}"; [ -z "$RT" ] && { command -v podman >/dev/null 2>&1 && RT=podman || RT=docker; }
 export RT
 C="lpicseco-${ID#lpic1-}"

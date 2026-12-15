@@ -6,7 +6,7 @@
 # Uso: tests/e2e/ldap_seco.sh [id …] [-v]     (sin ids: todos los del pack; -v muestra la salida del corrector)
 set -uo pipefail
 AQUI="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"; REPO="$(cd "$AQUI/../.." && pwd)"
-PY="${PY:-$HOME/MiPanelControl/venv/bin/python}"; [ -x "$PY" ] || PY=python3
+PY="${PY:-$HOME/Proyectos/MiPanelControl/venv/bin/python}"; [ -x "$PY" ] || PY=python3
 RT="${CHAOS_RUNTIME:-}"; [ -z "$RT" ] && { command -v podman >/dev/null 2>&1 && RT=podman || RT=docker; }
 export RT
 VERBOSE=""; IDS=()
